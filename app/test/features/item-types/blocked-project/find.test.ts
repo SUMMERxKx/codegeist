@@ -45,6 +45,7 @@ describe('naming Jira projects that block apps', () => {
       software: false,
       lead: null,
       blocksApps: true,
+      unassignable: [],
     }))
 
     const { found, calls } = await collectAll(findBlockedProjects, site, me)

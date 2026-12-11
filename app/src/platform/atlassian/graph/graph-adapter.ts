@@ -8,18 +8,42 @@ export type GraphHttp = (
   operationName: string,
 ) => Promise<ProductAnswer>
 
-type TeamsAnswer = {
-  data?: { atlassianUserInTeams?: { edges?: unknown[] } | null } | null
+type Connection<Node> = { edges?: ({ node?: Node | null } | null)[] } | null
+
+type GraphAnswer<Node> = {
+  data?: Record<string, Connection<Node> | undefined> | null
   errors?: { message?: string }[]
 }
+
+export const graphPageSize = 25
 
 export const teamsOfUserOperation = 'handover_teamsOfUser'
 
 export const teamsOfUserQuery = `
   query ${teamsOfUserOperation}($userId: ID!) {
-    atlassianUserInTeams(userId: $userId, first: 25) {
+    atlassianUserInTeams(userId: $userId, first: ${graphPageSize}) {
       edges {
-        __typename
+        node {
+          ... on AtlassianTeam {
+            id
+          }
+        }
+      }
+    }
+  }
+`
+
+export const teamMembersOperation = 'handover_teamMembers'
+
+export const teamMembersQuery = `
+  query ${teamMembersOperation}($teamAri: ID!) {
+    atlassianTeamMembers(teamAri: $teamAri, first: ${graphPageSize}) {
+      edges {
+        node {
+          ... on AtlassianUser {
+            accountId
+          }
+        }
       }
     }
   }
@@ -27,14 +51,15 @@ export const teamsOfUserQuery = `
 
 const userAri = (accountId: string) => `ari:cloud:identity::user/${accountId}`
 
-export const graphAdapter = (http: GraphHttp): GraphPort => ({
-  countTeamsOfUser: async (accountId: string) => {
-    const answer = await http(
-      teamsOfUserQuery,
-      { userId: userAri(accountId) },
-      teamsOfUserOperation,
-    )
-    const body = (await readJson(answer)) as TeamsAnswer
+export const graphAdapter = (http: GraphHttp): GraphPort => {
+  // Teamwork Graph answers 200 with an errors list for refusals and outages alike.
+  const nodes = async <Node>(
+    field: string,
+    query: string,
+    variables: Record<string, unknown>,
+    operationName: string,
+  ): Promise<Node[]> => {
+    const body = (await readJson(await http(query, variables, operationName))) as GraphAnswer<Node>
     if (body.errors?.length) {
       console.warn(
         'Teamwork Graph errors',
@@ -42,6 +67,27 @@ export const graphAdapter = (http: GraphHttp): GraphPort => ({
       )
       throw new AppError('PRODUCT_UNAVAILABLE')
     }
-    return body.data?.atlassianUserInTeams?.edges?.length ?? 0
-  },
-})
+    return (body.data?.[field]?.edges ?? []).flatMap((edge) => edge?.node ?? [])
+  }
+
+  return {
+    listTeamsOf: async (accountId) =>
+      (
+        await nodes<{ id?: string }>(
+          'atlassianUserInTeams',
+          teamsOfUserQuery,
+          { userId: userAri(accountId) },
+          teamsOfUserOperation,
+        )
+      ).flatMap(({ id }) => id ?? []),
+    listTeamMembers: async (teamId) =>
+      (
+        await nodes<{ accountId?: string }>(
+          'atlassianTeamMembers',
+          teamMembersQuery,
+          { teamAri: teamId },
+          teamMembersOperation,
+        )
+      ).flatMap(({ accountId }) => accountId ?? []),
+  }
+}

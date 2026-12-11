@@ -1,27 +1,39 @@
-import type { GraphHttp } from '../../src/platform/atlassian/graph/graph-adapter'
+import {
+  teamMembersOperation,
+  teamsOfUserOperation,
+  type GraphHttp,
+} from '../../src/platform/atlassian/graph/graph-adapter'
 import { recordedHttp, type HttpFailure, type Recording } from './recorded-http'
 
+export type GraphOperation = typeof teamsOfUserOperation | typeof teamMembersOperation
+
+export type GraphRecordings = Record<GraphOperation, Recording>
+
 export type RecordedGraph = GraphHttp & {
-  answerNext: (recording: Recording) => void
-  failNext: (failure: HttpFailure) => void
+  answerNext: (operation: GraphOperation, recording: Recording) => void
+  failNext: (operation: GraphOperation, failure: HttpFailure) => void
   variables: Record<string, unknown>[]
 }
 
-const route = 'GET /gateway/api/graphql/twg'
+const routeOf = (operation: string) => `POST /gateway/api/graphql/twg ${operation}`
 
-export const recordedGraph = (recording: Recording): RecordedGraph => {
-  const http = recordedHttp({ [route]: recording })
+export const recordedGraph = (recordings: GraphRecordings): RecordedGraph => {
+  const http = recordedHttp(
+    Object.fromEntries(
+      Object.entries(recordings).map(([operation, recording]) => [routeOf(operation), recording]),
+    ),
+  )
   const variables: Record<string, unknown>[] = []
-  const graph: GraphHttp = (_query, sent) => {
+  const graph: GraphHttp = (_query, sent, operationName) => {
     variables.push(sent)
-    return http({ method: 'GET', path: '/gateway/api/graphql/twg' })
+    return http({ method: 'POST', path: `/gateway/api/graphql/twg ${operationName}` })
   }
   return Object.assign(graph, {
-    answerNext: (next: Recording) => {
-      http.answerNext(route, next)
+    answerNext: (operation: GraphOperation, next: Recording) => {
+      http.answerNext(routeOf(operation), next)
     },
-    failNext: (failure: HttpFailure) => {
-      http.failNext(route, failure)
+    failNext: (operation: GraphOperation, failure: HttpFailure) => {
+      http.failNext(routeOf(operation), failure)
     },
     variables,
   })

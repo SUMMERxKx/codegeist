@@ -12,6 +12,9 @@ const answering =
   (request) =>
     recordedHttp({ [`${request.method} ${request.path}`]: recording })(request)
 
+const graphAnswering = (recording: Recording) =>
+  recordedGraph({ handover_teamsOfUser: recording, handover_teamMembers: recording })
+
 const newWorkItem = {
   projectId: '1',
   typeId: '2',
@@ -49,7 +52,13 @@ const operations: [string, (recording: Recording) => Promise<unknown>][] = [
   ['Confluence spaces', (r) => confluenceAdapter(answering(r)).listSpaces(1)],
   ['Confluence pages', (r) => confluenceAdapter(answering(r)).findPages('1', 't')],
   ['Confluence page create', (r) => confluenceAdapter(answering(r)).createPage(newPage)],
-  ['Teamwork Graph teams', (r) => graphAdapter(recordedGraph(r)).countTeamsOfUser('712020:a')],
+  ['Confluence page editors', (r) => confluenceAdapter(answering(r)).listPageEditors('1')],
+  ['Jira comment authors', (r) => jiraAdapter(answering(r)).listCommentAuthors('1')],
+  ['Jira project lead', (r) => jiraAdapter(answering(r)).getProjectLead('P')],
+  ['Jira recent assignees', (r) => jiraAdapter(answering(r)).listRecentAssignees('P', 'a')],
+  ['Jira assignable', (r) => jiraAdapter(answering(r)).isAssignable('P', 'a')],
+  ['Teamwork Graph teams', (r) => graphAdapter(graphAnswering(r)).listTeamsOf('712020:a')],
+  ['Teamwork Graph members', (r) => graphAdapter(graphAnswering(r)).listTeamMembers('team-1')],
 ]
 
 const answers: [Recording, Record<string, unknown>][] = [

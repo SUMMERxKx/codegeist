@@ -4,6 +4,8 @@ export type { ItemMode, ItemType, Product }
 
 export type ItemKind = { product: Product; mode: ItemMode }
 
+export const products: readonly Product[] = ['jira', 'confluence', 'jsm']
+
 const jira = (mode: ItemMode): ItemKind => ({ product: 'jira', mode })
 const confluence = (mode: ItemMode): ItemKind => ({ product: 'confluence', mode })
 

@@ -22,12 +22,15 @@ export type FakeWorkItem = WorkItem & {
   labels: string[]
   open: boolean
   approvers: string[]
+  commentAuthors: string[]
+  daysSinceUpdate: number
 }
 
 export type FakeProject = JiraProject & {
   software: boolean
   lead: string | null
   blocksApps: boolean
+  unassignable: string[]
 }
 
 export type FakeShared = NamedObject & { owner: string; projectId: string | null }
@@ -98,16 +101,18 @@ export const fakeJira = (initial: JiraState): FakeJira => {
     tokenPageFrom(state.workItems.filter(keep).sort(byNumber).map(asWorkItem), token)
   const addWorkItem = (
     projectKey: string,
-    item: Omit<FakeWorkItem, 'id' | 'key' | 'projectKey' | 'open' | 'approvers'>,
+    item: Pick<FakeWorkItem, 'summary' | 'reporter' | 'assignee' | 'labels'>,
   ) => {
     const id = nextId()
-    const created = {
+    const created: FakeWorkItem = {
       ...item,
       id,
       key: `${projectKey}-${id}`,
       projectKey,
       open: true,
       approvers: [],
+      commentAuthors: [],
+      daysSinceUpdate: 0,
     }
     state.workItems.push(created)
     return { id, key: created.key, summary: created.summary }
@@ -293,6 +298,35 @@ export const fakeJira = (initial: JiraState): FakeJira => {
           .filter(({ id, blocksApps }) => blocksApps && projectIds.includes(id))
           .map(({ id }) => id),
       ),
+    listCommentAuthors: (workItemId) =>
+      answer('listCommentAuthors', () => [
+        ...(state.workItems.find(({ id }) => id === workItemId) ?? notVisible()).commentAuthors,
+      ]),
+    getProjectLead: (projectKey) => answer('getProjectLead', () => projectByKey(projectKey).lead),
+    listRecentAssignees: (projectKey, leaverAccountId) =>
+      answer('listRecentAssignees', () => {
+        projectByKey(projectKey)
+        return state.workItems
+          .filter(
+            (item) =>
+              item.projectKey === projectKey &&
+              item.assignee !== leaverAccountId &&
+              item.daysSinceUpdate <= 90,
+          )
+          .sort((a, b) => a.daysSinceUpdate - b.daysSinceUpdate || byNumber(b, a))
+          .flatMap(({ assignee }) => assignee ?? [])
+      }),
+    isAssignable: (projectKey, accountId) =>
+      answer('isAssignable', () => {
+        const { unassignable } = projectByKey(projectKey)
+        const user = state.users.find((known) => known.accountId === accountId)
+        return (
+          user !== undefined &&
+          user.active &&
+          user.accountType === 'atlassian' &&
+          !unassignable.includes(accountId)
+        )
+      }),
   }
 }
 
@@ -314,6 +348,8 @@ const recordedItems = (
     labels: [],
     open: true,
     approvers: [],
+    commentAuthors: [],
+    daysSinceUpdate: 0,
     ...fields,
   }))
 
@@ -333,14 +369,17 @@ export const jiraStateFrom = async (recordings: Recordings): Promise<JiraState> 
     software: id === software?.id,
     lead: leadAccountId,
     blocksApps: blocking.has(id),
+    unassignable: [],
   }))
   const perProject = async <Value>(list: (key: string) => Promise<Value[]>) =>
     (
       await Promise.all(projects.map(async ({ key }) => (await list(key)).map((v) => ({ v, key }))))
     ).flat()
-  const reportedInSoftware = software
-    ? (await jira.listWorkItemsReportedBy(software.key, me)).reverse()
-    : []
+  const reportedInSoftware = await Promise.all(
+    (software ? (await jira.listWorkItemsReportedBy(software.key, me)).reverse() : []).map(
+      async (item) => ({ item, commentAuthors: await jira.listCommentAuthors(item.id) }),
+    ),
+  )
   const requests = (await jira.findOpenRequestsReportedBy(recordedServiceProjects, me, null)).values
   const awaiting = (await jira.findRequestsAwaitingApprovalBy(recordedServiceProjects, me, null))
     .values
@@ -356,7 +395,9 @@ export const jiraStateFrom = async (recordings: Recordings): Promise<JiraState> 
     projects,
     workItemTypes: software ? { [software.id]: await jira.listWorkItemTypes(software.id) } : {},
     workItems: [
-      ...recordedItems(reportedInSoftware, keyPrefix, { reporter: me, assignee: me }),
+      ...reportedInSoftware.flatMap(({ item, commentAuthors }) =>
+        recordedItems([item], keyPrefix, { reporter: me, assignee: me, commentAuthors }),
+      ),
       ...recordedItems(requests, keyPrefix, { reporter: me }),
       ...recordedItems(awaiting, keyPrefix, { approvers: [me] }),
     ],

@@ -50,6 +50,7 @@ describe('finding components the leaver leads', () => {
       software: true,
       lead: null,
       blocksApps: false,
+      unassignable: [],
     }))
     site.jira.state.projects = projects
     site.jira.state.components = [

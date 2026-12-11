@@ -92,6 +92,48 @@ describe('Get started screen', () => {
     expect(textOf(doc())).toContain('Atlassian asked Handover to slow down')
   })
 
+  test.each([
+    [
+      'NOT_ALLOWED',
+      'Teamwork Graph refused Handover. An organization admin may need to approve its access.',
+    ],
+    ['PRODUCT_UNAVAILABLE', 'Teamwork Graph did not answer.'],
+  ] as const)(
+    'Teamwork Graph failing with %s says suggestions go on without shared teams',
+    async (code, words) => {
+      const backend = site()
+      backend.answer('getReadiness', {
+        ok: true,
+        value: {
+          ...readySite,
+          teamworkGraph: { state: 'attention', reason: 'FAILED', code, count: 0, names: [] },
+        },
+      })
+
+      const doc = await renderScreen(<GetStarted />)
+
+      expect(textOf(doc())).toContain(
+        `${words} Suggestions use Jira and Confluence history, then the default successor, without shared teams.`,
+      )
+    },
+  )
+
+  test('Teamwork Graph that knows no team says suggestions go on without shared teams', async () => {
+    const backend = site()
+    backend.answer('getReadiness', {
+      ok: true,
+      value: {
+        ...readySite,
+        teamworkGraph: { state: 'attention', reason: 'NO_TEAMS', count: 0, names: [] },
+      },
+    })
+
+    const doc = await renderScreen(<GetStarted />)
+
+    expect(textOf(doc())).toContain('It answered, but knows no team you are in.')
+    expect(textOf(doc())).toContain('without shared teams.')
+  })
+
   test('a caller who is not a Jira admin sees only that row, amber, and nothing more is asked', async () => {
     const backend = site()
     backend.answer('getReadiness', { ok: false, code: 'NOT_ALLOWED' })

@@ -6,6 +6,7 @@ import { migrations } from '../../../src/platform/db/migrations'
 import { sampleRecordsIn } from '../../../src/platform/db/sample-records'
 import { settingsIn } from '../../../src/platform/db/settings'
 import { stepStatesIn } from '../../../src/platform/db/step-states'
+import { suggestionsIn } from '../../../src/platform/db/suggestions'
 import { repositoryContract } from './repositories.contract'
 import { emptyDatabase, tidbSql } from './tidb'
 
@@ -22,6 +23,7 @@ const migratedDatabase = async () => {
     steps: stepStatesIn(sql),
     handovers: handoversIn(sql),
     items: itemsIn(sql),
+    suggestions: suggestionsIn(sql),
   }
 }
 

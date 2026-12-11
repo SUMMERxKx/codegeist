@@ -77,6 +77,8 @@ describe('finding requests waiting on the leaver’s approval', () => {
       labels: [],
       open: true,
       approvers: [me],
+      commentAuthors: [],
+      daysSinceUpdate: 0,
     }))
     site.jsm.state.waitingApprovers = Object.fromEntries(
       keys.map((key, index) => [key, index % 2 === 0 ? [me] : []]),

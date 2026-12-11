@@ -88,6 +88,7 @@ describe('removing the sample', () => {
       owner: me,
       type: 'page',
       path: null,
+      editors: [],
     })
     const before = productObjects(site)
 

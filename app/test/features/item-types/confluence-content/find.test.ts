@@ -13,6 +13,7 @@ const owned = (id: string, type: 'page' | 'embed' | 'folder') => ({
   owner: me,
   type,
   path: `/wiki/spaces/IT/x/${id}`,
+  editors: [],
 })
 
 describe('finding Confluence content the leaver owns', () => {

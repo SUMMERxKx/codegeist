@@ -15,6 +15,7 @@ export type FakePage = ConfluencePage & {
   owner: string
   type: ContentType
   path: string | null
+  editors: string[]
 }
 
 export type FakeSpace = ConfluenceSpace & { owner: string | null; blocksApps: boolean }
@@ -58,6 +59,7 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
           owner: state.me,
           type: 'page' as const,
           path: `/wiki/spaces/${space.key}/pages/${String(nextId)}`,
+          editors: [state.me],
         }
         state.pages.push(created)
         return { id: created.id, title: created.title }
@@ -88,6 +90,12 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
       failures.answer('listSpacesBlockingApps', () =>
         tokenPageFrom(state.spaces.filter(({ blocksApps }) => blocksApps).map(asSpace), cursor),
       ),
+    listPageEditors: (pageId) =>
+      failures.answer('listPageEditors', () => {
+        const page = state.pages.find(({ id, type }) => id === pageId && type === 'page')
+        if (!page) throw new AppError('NOT_VISIBLE')
+        return [...page.editors]
+      }),
   }
 }
 
@@ -109,13 +117,16 @@ export const confluenceStateFrom = async (
   const spaceIdOf = (key: string | null) => spaces.find((space) => space.key === key)?.id ?? ''
   const [first] = spaces
   const recordedPages = first
-    ? (await confluence.findPages(first.id, recordedPageTitle)).map((page) => ({
-        ...page,
-        spaceId: first.id,
-        owner: 'someone-else',
-        type: 'page' as const,
-        path: null,
-      }))
+    ? await Promise.all(
+        (await confluence.findPages(first.id, recordedPageTitle)).map(async (page) => ({
+          ...page,
+          spaceId: first.id,
+          owner: 'someone-else',
+          type: 'page' as const,
+          path: null,
+          editors: await confluence.listPageEditors(page.id),
+        })),
+      )
     : []
   const ownedByMe = (await confluence.findContentOwnedBy(me, null)).values.map(
     ({ id, type, title, spaceKey, path }) => ({
@@ -125,6 +136,7 @@ export const confluenceStateFrom = async (
       spaceId: spaceIdOf(spaceKey),
       owner: me,
       path,
+      editors: [],
     }),
   )
   return { spaces, pages: [...recordedPages, ...ownedByMe], me }

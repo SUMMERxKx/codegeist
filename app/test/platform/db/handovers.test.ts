@@ -72,4 +72,22 @@ describe('handovers in handover', () => {
 
     expect(sql.changes).toEqual([['9']])
   })
+
+  test('marking scanning again moves only a prepared handover back', async () => {
+    const sql = scriptedSql()
+
+    await handoversIn(sql).markScanning('9')
+
+    expect(sql.changes).toEqual([['9']])
+  })
+
+  test('someone is leaving while a handover for them is open', async () => {
+    const sql = scriptedSql()
+    sql.answer([row], [])
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(true)
+    await expect(handovers.isLeaving('712020:staying')).resolves.toBe(false)
+    expect(sql.selects).toEqual([['712020:leaver'], ['712020:staying']])
+  })
 })

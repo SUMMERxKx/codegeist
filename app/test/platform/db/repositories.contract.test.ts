@@ -4,6 +4,7 @@ import { fakeItems } from '../../fakes/fake-items'
 import { fakeSampleRecords } from '../../fakes/fake-sample-records'
 import { fakeSettings } from '../../fakes/fake-settings'
 import { fakeStepStates } from '../../fakes/fake-step-states'
+import { fakeSuggestions } from '../../fakes/fake-suggestions'
 import { repositoryContract } from './repositories.contract'
 
 describe('repository contract, in-memory fakes', () => {
@@ -15,6 +16,7 @@ describe('repository contract, in-memory fakes', () => {
       steps: fakeStepStates(),
       handovers: fakeHandovers(items),
       items,
+      suggestions: fakeSuggestions(),
     })
   })
 })

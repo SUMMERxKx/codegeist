@@ -86,4 +86,8 @@ export type JiraPort = {
   ) => Promise<Paged<WorkItem, string>>
   anyContentBlocked: () => Promise<boolean>
   projectsBlockingApps: (projectIds: string[]) => Promise<string[]>
+  listCommentAuthors: (workItemId: string) => Promise<string[]>
+  getProjectLead: (projectKey: string) => Promise<string | null>
+  listRecentAssignees: (projectKey: string, leaverAccountId: string) => Promise<string[]>
+  isAssignable: (projectKey: string, accountId: string) => Promise<boolean>
 }

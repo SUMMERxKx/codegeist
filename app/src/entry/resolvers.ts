@@ -12,8 +12,11 @@ import { getSampleSummary } from '../features/sample/sample-summary'
 import type { SamplePorts } from '../features/sample/sample-ports'
 import { choosePageSpace, readSpaceChoice } from '../features/settings/choose-page-space'
 import { listPageSpaces } from '../features/settings/list-page-spaces'
+import { scanAgain } from '../features/scan/scan-again'
 import { scanHandover } from '../features/scan/scan-handover'
 import type { ScanPorts } from '../features/scan/scan-ports'
+import { suggestHandover } from '../features/suggest/suggest-handover'
+import type { SuggestPorts } from '../features/suggest/suggest-ports'
 import { checkReadiness } from '../features/setup/check-readiness'
 import { summarizeReadiness } from '../features/setup/summarize-readiness'
 import { productPortsAsUser } from '../platform/atlassian/product-ports-as-user'
@@ -24,19 +27,21 @@ import { sampleRecordsIn } from '../platform/db/sample-records'
 import { schema } from '../platform/db/schema'
 import { settingsIn } from '../platform/db/settings'
 import { stepStatesIn } from '../platform/db/step-states'
+import { suggestionsIn } from '../platform/db/suggestions'
 import { runSlice } from '../platform/steps/run-slice'
 import { systemClock } from '../shared/clock'
 import { defineRoute, runRoute, type Caller, type Route } from '../shared/pipeline'
 import { routeLog } from '../shared/route-log'
 import type { Step } from '../shared/step'
 
-const ports = (): SamplePorts & ScanPorts => ({
+const ports = (): SamplePorts & ScanPorts & SuggestPorts => ({
   ...productPortsAsUser(),
   settings: settingsIn(forgeSql),
   sampleRecords: sampleRecordsIn(forgeSql),
   handovers: handoversIn(forgeSql),
   items: itemsIn(forgeSql),
   steps: stepStatesIn(forgeSql),
+  suggestions: suggestionsIn(forgeSql),
   clock: systemClock,
 })
 
@@ -141,9 +146,11 @@ serve(
     access: 'admin',
     readInput: readHandoverRef,
     run: (_caller, ref) => getPlan(ports(), ref),
-    summarize: ({ handover, scan }) => ({
+    summarize: ({ handover, scan, suggest }) => ({
       handoverId: handover.id,
       searched: scan.searched,
+      suggested: suggest.finished,
+      teams: suggest.team,
       notSearched: scan.notSearched.map(({ collector, reason }) => `${collector} ${reason}`),
     }),
   }),
@@ -165,6 +172,26 @@ serve(
     access: 'admin',
     readInput: readHandoverRef,
     run: (_caller, ref) => scanHandover(ports(), ref),
+    summarize: summarizeStep,
+  }),
+)
+
+serve(
+  'scanAgain',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (_caller, ref) => scanAgain(ports(), ref),
+    summarize: ({ restarted }) => ({ restarted }),
+  }),
+)
+
+serve(
+  'suggestHandover',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (_caller, ref) => suggestHandover(ports(), ref),
     summarize: summarizeStep,
   }),
 )

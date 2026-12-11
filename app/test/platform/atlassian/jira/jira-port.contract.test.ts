@@ -17,6 +17,7 @@ const filterName = 'Sample: team sprint filter'
 const dashboardName = 'Sample: team dashboard'
 const reportedByMe = `project = "PAY" AND reporter = "${me}" ORDER BY created DESC`
 const someoneElse = '712020:aaaaaaaa-0000-4000-8000-000000000002'
+const ana = '712020:aaaaaaaa-0000-4000-8000-000000000003'
 const scanSearch = (jql: string) =>
   `GET ${productPath`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=${50}`}`
 const firstPage = { startAt: 0, maxResults: 50 }
@@ -72,6 +73,10 @@ const routes: Record<keyof JiraPort, string> = {
   ),
   anyContentBlocked: 'GET /rest/api/3/data-policy',
   projectsBlockingApps: `GET ${productPath`/rest/api/3/data-policy/project?ids=${'10002,10000'}`}`,
+  listCommentAuthors: 'GET /rest/api/3/issue/10020/comment?orderBy=-created&maxResults=100',
+  getProjectLead: 'GET /rest/api/3/project/PAY',
+  listRecentAssignees: `GET ${productPath`/rest/api/3/search/jql?jql=${`project = "PAY" AND assignee IS NOT EMPTY AND assignee != "${someoneElse}" AND updated >= -90d ORDER BY updated DESC`}&fields=assignee&maxResults=${100}`}`,
+  isAssignable: `GET ${productPath`/rest/api/3/user/assignable/search?project=PAY&accountId=${me}&maxResults=${1}`}`,
 }
 
 const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
@@ -106,6 +111,10 @@ const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
   findRequestsAwaitingApprovalBy: (port) => port.findRequestsAwaitingApprovalBy(['ITH'], me, null),
   anyContentBlocked: (port) => port.anyContentBlocked(),
   projectsBlockingApps: (port) => port.projectsBlockingApps(['10002', '10000']),
+  listCommentAuthors: (port) => port.listCommentAuthors('10020'),
+  getProjectLead: (port) => port.getProjectLead('PAY'),
+  listRecentAssignees: (port) => port.listRecentAssignees('PAY', someoneElse),
+  isAssignable: (port) => port.isAssignable('PAY', me),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -314,6 +323,31 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     await expect(port.projectsBlockingApps(['10002', '10000'])).resolves.toEqual([])
   })
 
+  test('lists who wrote each comment on a work item, newest first', async () => {
+    const { port } = await make()
+
+    await expect(port.listCommentAuthors('10020')).resolves.toEqual([someoneElse, ana, someoneElse])
+    await expect(port.listCommentAuthors('10021')).resolves.toEqual([])
+  })
+
+  test('reads a project’s lead', async () => {
+    const { port } = await make()
+
+    await expect(port.getProjectLead('PAY')).resolves.toBe(someoneElse)
+  })
+
+  test('lists who else was assigned work updated in a project lately, most recent first', async () => {
+    const { port } = await make()
+
+    await expect(port.listRecentAssignees('PAY', someoneElse)).resolves.toEqual([me, me])
+  })
+
+  test('says whether a person can be assigned work in a project', async () => {
+    const { port } = await make()
+
+    await expect(port.isAssignable('PAY', me)).resolves.toBe(true)
+  })
+
   test.each(['deleteWorkItem', 'deleteFilter', 'deleteDashboard', 'deleteComponent'] as const)(
     '%s deletes what was just created',
     async (operation) => {
@@ -336,6 +370,42 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
 })
 
 describe('Jira fake keeps state', () => {
+  test('only active people who are not barred from a project can be assigned there', async () => {
+    const state = await jiraStateFrom(site)
+    const jira = fakeJira({
+      ...state,
+      projects: state.projects.map((p) => (p.key === 'PAY' ? { ...p, unassignable: [ana] } : p)),
+    })
+
+    await expect(jira.isAssignable('PAY', ana)).resolves.toBe(false)
+    await expect(
+      jira.isAssignable('PAY', '712020:aaaaaaaa-0000-4000-8000-000000000004'),
+    ).resolves.toBe(false)
+    await expect(
+      jira.isAssignable('PAY', '557058:bbbbbbbb-0000-4000-8000-000000000001'),
+    ).resolves.toBe(false)
+    await expect(jira.isAssignable('PAY', 'nobody')).resolves.toBe(false)
+    await expect(jira.isAssignable('NOPE', me)).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+
+  test('work updated more than 90 days ago, or unassigned, names nobody as active', async () => {
+    const state = await jiraStateFrom(site)
+    const jira = fakeJira({
+      ...state,
+      workItems: state.workItems.map((item, index) =>
+        index === 0 ? { ...item, daysSinceUpdate: 91 } : { ...item, assignee: null },
+      ),
+    })
+
+    await expect(jira.listRecentAssignees('PAY', someoneElse)).resolves.toEqual([])
+  })
+
+  test('comments on a work item that is not there are not visible', async () => {
+    const jira = fakeJira(await jiraStateFrom(site))
+
+    await expect(jira.listCommentAuthors('404')).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+
   test('a created work item is listed for its reporter until it is deleted', async () => {
     const jira = fakeJira(await jiraStateFrom(site))
 

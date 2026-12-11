@@ -82,5 +82,13 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
         [id],
       )
     },
+    markScanning: async (id) => {
+      await sql.change(
+        `UPDATE handover SET status = 'scanning', updated_at = CURRENT_TIMESTAMP(3)
+         WHERE id = ? AND status = 'preparing' LIMIT 1`,
+        [id],
+      )
+    },
+    isLeaving: async (accountId) => (await openFor(accountId)) !== undefined,
   }
 }

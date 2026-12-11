@@ -14,7 +14,7 @@ const failRow: Record<keyof Readiness, (site: DevSite, failure: Failure) => void
     site.confluence.failNext('listSpaces', failure)
   },
   teamworkGraph: (site, failure) => {
-    site.graph.failNext('countTeamsOfUser', failure)
+    site.graph.failNext('listTeamsOf', failure)
   },
   otherUsers: (site, failure) => {
     site.jira.failNext('listUsers', failure)
@@ -108,7 +108,7 @@ describe('readiness', () => {
 
   test('a graph that knows no team for the caller is a row to act on', async () => {
     const site = await devSite()
-    site.graph.state.teamCountByAccount = {}
+    site.graph.state.teams = {}
 
     await expect(check(site)).resolves.toMatchObject({
       teamworkGraph: { state: 'attention', reason: 'NO_TEAMS' },
