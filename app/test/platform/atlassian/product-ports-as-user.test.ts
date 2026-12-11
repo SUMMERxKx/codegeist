@@ -64,6 +64,37 @@ describe('product ports as the user', () => {
     )
   })
 
+  test('a write sends its body as JSON and says so', async () => {
+    forge.user.requestJira.mockResolvedValue(forge.response({ id: '1', key: 'P-1' }, 201))
+
+    await productPortsAsUser().jira.createWorkItem({
+      projectId: '1',
+      typeId: '2',
+      summary: 's',
+      assigneeAccountId: 'a',
+      labels: [],
+    })
+
+    expect(forge.user.requestJira).toHaveBeenCalledWith(
+      { value: '/rest/api/3/issue' },
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: expect.stringContaining('"summary":"s"') as string,
+      },
+    )
+  })
+
+  test('a delete answered 204 succeeds without reading a body', async () => {
+    forge.user.requestJira.mockResolvedValue(forge.response(undefined, 204))
+
+    await expect(productPortsAsUser().jira.deleteWorkItem('10101')).resolves.toBeUndefined()
+    expect(forge.user.requestJira).toHaveBeenCalledWith(
+      { value: '/rest/api/3/issue/10101' },
+      { method: 'DELETE', headers: { Accept: 'application/json' } },
+    )
+  })
+
   test('Teamwork Graph calls go to requestTeamworkGraph as the user', async () => {
     forge.user.requestTeamworkGraph.mockResolvedValue(
       forge.response({ data: { atlassianUserInTeams: { edges: [{}] } } }),

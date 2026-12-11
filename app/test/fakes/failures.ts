@@ -49,7 +49,7 @@ export const failureQueue = <Operation extends string>(): FailureQueue<Operation
     },
     answer: (operation, value) => {
       const [next, ...rest] = queued.get(operation) ?? []
-      if (next === undefined) return Promise.resolve(value())
+      if (next === undefined) return Promise.resolve().then(value)
       queued.set(operation, rest)
       return Promise.reject(errorFor(next))
     },

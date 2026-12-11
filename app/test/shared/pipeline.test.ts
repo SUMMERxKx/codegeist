@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../../src/shared/errors'
-import { runRoute, type Route } from '../../src/shared/pipeline'
+import { defineRoute, runRoute, type Route } from '../../src/shared/pipeline'
 
 const caller = { accountId: '712020:admin' }
 const admin = { isJiraAdmin: () => Promise.resolve(true) }
@@ -50,5 +50,44 @@ describe('pipeline', () => {
     const route = adminRoute(() => Promise.reject(consent))
 
     await expect(runRoute(route, caller, admin)).rejects.toBe(consent)
+  })
+
+  test('a route that reads input gets the payload as its reader made it', async () => {
+    const route = defineRoute({
+      access: 'admin',
+      readInput: (payload) => (payload as { name: string }).name,
+      run: (_caller, name: string) => Promise.resolve(`hello ${name}`),
+    })
+
+    await expect(runRoute(route, caller, admin, { name: 'Sam' })).resolves.toEqual({
+      ok: true,
+      value: 'hello Sam',
+    })
+  })
+
+  test('input the reader refuses is answered with its code, and the route never runs', async () => {
+    const run = vi.fn(() => Promise.resolve('done'))
+    const route = defineRoute({
+      access: 'admin',
+      readInput: () => {
+        throw new AppError('INVALID_INPUT')
+      },
+      run,
+    })
+
+    await expect(runRoute(route, caller, admin, {})).resolves.toEqual({
+      ok: false,
+      code: 'INVALID_INPUT',
+    })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  test('input is read only after the caller is allowed', async () => {
+    const readInput = vi.fn(() => 'x')
+    const route = defineRoute({ access: 'admin', readInput, run: () => Promise.resolve('done') })
+
+    await runRoute(route, caller, notAdmin, {})
+
+    expect(readInput).not.toHaveBeenCalled()
   })
 })

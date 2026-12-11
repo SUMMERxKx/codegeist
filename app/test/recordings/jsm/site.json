@@ -12,9 +12,86 @@
           "projectId": "10002",
           "projectName": "IT Help",
           "projectKey": "ITH",
-          "_links": { "self": "https://example.atlassian.net/rest/servicedeskapi/servicedesk/1" }
+          "_links": {
+            "self": "https://example.atlassian.net/rest/servicedeskapi/servicedesk/1"
+          }
         }
       ]
+    }
+  },
+  "GET /rest/servicedeskapi/servicedesk/1/requesttype?limit=50": {
+    "status": 200,
+    "body": {
+      "size": 2,
+      "start": 0,
+      "limit": 50,
+      "isLastPage": true,
+      "values": [
+        {
+          "id": "11",
+          "name": "Get IT help",
+          "serviceDeskId": "1",
+          "groupIds": ["1"]
+        },
+        {
+          "id": "12",
+          "name": "Offboard an employee",
+          "serviceDeskId": "1",
+          "groupIds": ["1"]
+        }
+      ]
+    }
+  },
+  "GET /rest/servicedeskapi/servicedesk/1/requesttype/11/field": {
+    "status": 200,
+    "body": {
+      "canRaiseOnBehalfOf": true,
+      "canAddRequestParticipants": true,
+      "requestTypeFields": [
+        {
+          "fieldId": "summary",
+          "name": "Summary",
+          "required": true,
+          "visible": true
+        },
+        {
+          "fieldId": "customfield_10050",
+          "name": "Laptop asset tag",
+          "required": true,
+          "visible": true
+        }
+      ]
+    }
+  },
+  "GET /rest/servicedeskapi/servicedesk/1/requesttype/12/field": {
+    "status": 200,
+    "body": {
+      "canRaiseOnBehalfOf": true,
+      "canAddRequestParticipants": true,
+      "requestTypeFields": [
+        {
+          "fieldId": "summary",
+          "name": "Summary",
+          "required": true,
+          "visible": true
+        },
+        {
+          "fieldId": "description",
+          "name": "Description",
+          "required": false,
+          "visible": true
+        }
+      ]
+    }
+  },
+  "POST /rest/servicedeskapi/request": {
+    "status": 201,
+    "body": {
+      "issueId": "10500",
+      "issueKey": "ITH-4",
+      "requestTypeId": "12",
+      "serviceDeskId": "1",
+      "summary": "Offboarding: Ines Garcia"
     }
   }
 }

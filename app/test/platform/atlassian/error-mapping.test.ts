@@ -12,11 +12,43 @@ const answering =
   (request) =>
     recordedHttp({ [`${request.method} ${request.path}`]: recording })(request)
 
+const newWorkItem = {
+  projectId: '1',
+  typeId: '2',
+  summary: 's',
+  assigneeAccountId: 'a',
+  labels: [],
+}
+const shared = { name: 'n', description: 'd', projectId: '1' }
+const newComponent = { name: 'n', description: 'd', projectKey: 'P', leadAccountId: 'a' }
+const newRequest = { serviceDeskId: '1', requestTypeId: '2', summary: 's' }
+const newPage = { spaceId: '1', title: 't', storageBody: '<p/>' }
+
 const operations: [string, (recording: Recording) => Promise<unknown>][] = [
   ['Jira permissions', (r) => jiraAdapter(answering(r)).hasGlobalPermission('ADMINISTER')],
   ['Jira users', (r) => jiraAdapter(answering(r)).listUsers(10)],
+  ['Jira myself', (r) => jiraAdapter(answering(r)).getMyself()],
+  ['Jira software project', (r) => jiraAdapter(answering(r)).findSoftwareProject()],
+  ['Jira work item types', (r) => jiraAdapter(answering(r)).listWorkItemTypes('1')],
+  ['Jira work item create', (r) => jiraAdapter(answering(r)).createWorkItem(newWorkItem)],
+  ['Jira work items reported', (r) => jiraAdapter(answering(r)).listWorkItemsReportedBy('P', 'a')],
+  ['Jira work item delete', (r) => jiraAdapter(answering(r)).deleteWorkItem('1')],
+  ['Jira filter create', (r) => jiraAdapter(answering(r)).createFilter({ ...shared, jql: 'x' })],
+  ['Jira filter search', (r) => jiraAdapter(answering(r)).findFilters('x', 'a')],
+  ['Jira filter delete', (r) => jiraAdapter(answering(r)).deleteFilter('1')],
+  ['Jira dashboard create', (r) => jiraAdapter(answering(r)).createDashboard(shared)],
+  ['Jira dashboard search', (r) => jiraAdapter(answering(r)).findDashboards('x', 'a')],
+  ['Jira dashboard delete', (r) => jiraAdapter(answering(r)).deleteDashboard('1')],
+  ['Jira component create', (r) => jiraAdapter(answering(r)).createComponent(newComponent)],
+  ['Jira components', (r) => jiraAdapter(answering(r)).listComponents('P')],
+  ['Jira component delete', (r) => jiraAdapter(answering(r)).deleteComponent('1')],
   ['JSM service desks', (r) => jsmAdapter(answering(r)).listServiceDesks(10)],
+  ['JSM request types', (r) => jsmAdapter(answering(r)).listRequestTypes('1')],
+  ['JSM required fields', (r) => jsmAdapter(answering(r)).listRequiredFields('1', '2')],
+  ['JSM request create', (r) => jsmAdapter(answering(r)).createRequest(newRequest)],
   ['Confluence spaces', (r) => confluenceAdapter(answering(r)).listSpaces(1)],
+  ['Confluence pages', (r) => confluenceAdapter(answering(r)).findPages('1', 't')],
+  ['Confluence page create', (r) => confluenceAdapter(answering(r)).createPage(newPage)],
   ['Teamwork Graph teams', (r) => graphAdapter(recordedGraph(r)).countTeamsOfUser('712020:a')],
 ]
 

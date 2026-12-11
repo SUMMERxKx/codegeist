@@ -44,8 +44,13 @@ resources:
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
+    - manage:jira-project
     - read:jira-user
     - read:servicedesk-request
+    - write:servicedesk-request
     - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
     - read:graph:user:atlassian
     - read:graph:team:atlassian

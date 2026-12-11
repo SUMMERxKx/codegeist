@@ -4,9 +4,10 @@ export type Caller = { accountId: string }
 
 export type Access = 'admin'
 
-export type Route<Value> = {
+export type Route<Value, Input = undefined> = {
   access: Access
-  run: (caller: Caller) => Promise<Value>
+  readInput?: (payload: unknown) => Input
+  run: (caller: Caller, input: Input) => Promise<Value>
   summarize?: (value: Value) => Record<string, unknown>
 }
 
@@ -26,20 +27,28 @@ const mayCall: Record<Access, (check: AccessCheck) => Promise<boolean>> = {
   admin: (check) => check.isJiraAdmin(),
 }
 
-export const runRoute = async <Value>(
-  route: Route<Value>,
+export const runRoute = async <Value, Input>(
+  route: Route<Value, Input>,
   caller: Caller | undefined,
   check: AccessCheck,
+  payload?: unknown,
 ): Promise<Envelope<Value>> => {
   try {
     if (!caller || !(await mayCall[route.access](check))) {
       return failure(new AppError('NOT_ALLOWED'))
     }
-    return { ok: true, value: await route.run(caller) }
+    const input = route.readInput ? route.readInput(payload) : (undefined as Input)
+    return { ok: true, value: await route.run(caller, input) }
   } catch (error) {
     if (error instanceof AppError) return failure(error)
     throw error
   }
 }
 
-export const defineRoute = <Value>(route: Route<Value>): Route<Value> => route
+export function defineRoute<Value>(route: Route<Value>): Route<Value>
+export function defineRoute<Value, Input>(
+  route: Route<Value, Input> & { readInput: (payload: unknown) => Input },
+): Route<Value, Input>
+export function defineRoute<Value, Input>(route: Route<Value, Input>): Route<Value, Input> {
+  return route
+}

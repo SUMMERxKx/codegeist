@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { jiraAdapter } from '../../../../src/platform/atlassian/jira/jira-adapter'
 import type { JiraPort } from '../../../../src/platform/atlassian/jira/jira-port'
+import { productPath } from '../../../../src/platform/atlassian/product-http'
 import { fakeJira, jiraStateFrom } from '../../../fakes/fake-jira'
 import { expectedError, portFailures } from '../../../fakes/failures'
 import { recordedHttp, type HttpFailure } from '../../../fakes/recorded-http'
@@ -11,9 +12,68 @@ type Subject = {
   failNext: (operation: keyof JiraPort, failure: HttpFailure) => void
 }
 
+const me = '712020:aaaaaaaa-0000-4000-8000-000000000001'
+const filterName = 'Sample: team sprint filter'
+const dashboardName = 'Sample: team dashboard'
+const reportedByMe = `project = "PAY" AND reporter = "${me}" ORDER BY created DESC`
+
+const newWorkItem = {
+  projectId: '10000',
+  typeId: '10002',
+  summary: 'Payments retry job drops failed webhooks',
+  assigneeAccountId: me,
+  labels: ['handover-sample'],
+}
+const shared = { description: 'Made by Handover', projectId: '10000' }
+const newComponent = {
+  name: 'Sample Payments API',
+  description: 'Made by Handover',
+  projectKey: 'PAY',
+  leadAccountId: me,
+}
+
 const routes: Record<keyof JiraPort, string> = {
   hasGlobalPermission: 'GET /rest/api/3/mypermissions?permissions=ADMINISTER',
   listUsers: 'GET /rest/api/3/users/search?startAt=0&maxResults=100',
+  getMyself: 'GET /rest/api/3/myself',
+  findSoftwareProject:
+    'GET /rest/api/3/project/search?typeKey=software&action=create&orderBy=key&maxResults=1',
+  listWorkItemTypes: 'GET /rest/api/3/issue/createmeta/10000/issuetypes?maxResults=50',
+  createWorkItem: 'POST /rest/api/3/issue',
+  listWorkItemsReportedBy: `GET ${productPath`/rest/api/3/search/jql?jql=${reportedByMe}&fields=summary&maxResults=${100}`}`,
+  deleteWorkItem: 'DELETE /rest/api/3/issue/10101',
+  createFilter: 'POST /rest/api/3/filter',
+  findFilters: `GET ${productPath`/rest/api/3/filter/search?filterName=${filterName}&accountId=${me}&maxResults=${50}`}`,
+  deleteFilter: 'DELETE /rest/api/3/filter/10200',
+  createDashboard: 'POST /rest/api/3/dashboard',
+  findDashboards: `GET ${productPath`/rest/api/3/dashboard/search?dashboardName=${dashboardName}&accountId=${me}&maxResults=${50}`}`,
+  deleteDashboard: 'DELETE /rest/api/3/dashboard/10300',
+  createComponent: 'POST /rest/api/3/component',
+  listComponents: 'GET /rest/api/3/project/PAY/components',
+  deleteComponent: 'DELETE /rest/api/3/component/10400',
+}
+
+const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
+  hasGlobalPermission: (port) => port.hasGlobalPermission('ADMINISTER'),
+  listUsers: (port) => port.listUsers(1000),
+  getMyself: (port) => port.getMyself(),
+  findSoftwareProject: (port) => port.findSoftwareProject(),
+  listWorkItemTypes: (port) => port.listWorkItemTypes('10000'),
+  createWorkItem: (port) => port.createWorkItem(newWorkItem),
+  listWorkItemsReportedBy: (port) => port.listWorkItemsReportedBy('PAY', me),
+  deleteWorkItem: async (port) => port.deleteWorkItem((await port.createWorkItem(newWorkItem)).id),
+  createFilter: (port) => port.createFilter({ ...shared, name: filterName, jql: 'project = PAY' }),
+  findFilters: (port) => port.findFilters(filterName, me),
+  deleteFilter: async (port) =>
+    port.deleteFilter((await port.createFilter({ ...shared, name: filterName, jql: 'x' })).id),
+  createDashboard: (port) => port.createDashboard({ ...shared, name: dashboardName }),
+  findDashboards: (port) => port.findDashboards(dashboardName, me),
+  deleteDashboard: async (port) =>
+    port.deleteDashboard((await port.createDashboard({ ...shared, name: dashboardName })).id),
+  createComponent: (port) => port.createComponent(newComponent),
+  listComponents: (port) => port.listComponents('PAY'),
+  deleteComponent: async (port) =>
+    port.deleteComponent((await port.createComponent(newComponent)).id),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -37,11 +97,6 @@ const subjects: [string, () => Promise<Subject>][] = [
     },
   ],
 ]
-
-const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
-  hasGlobalPermission: (port) => port.hasGlobalPermission('ADMINISTER'),
-  listUsers: (port) => port.listUsers(1000),
-}
 
 describe.each(subjects)('JiraPort contract, %s', (_, make) => {
   test('the recorded admin holds Administer Jira', async () => {
@@ -68,6 +123,90 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     await expect(port.listUsers(2)).resolves.toHaveLength(2)
   })
 
+  test('says who is calling, by account id and display name', async () => {
+    const { port } = await make()
+
+    await expect(port.getMyself()).resolves.toEqual({ accountId: me, displayName: 'Ines Garcia' })
+  })
+
+  test('finds the first software project the caller can create in', async () => {
+    const { port } = await make()
+
+    await expect(port.findSoftwareProject()).resolves.toEqual({
+      id: '10000',
+      key: 'PAY',
+      name: 'Payments',
+    })
+  })
+
+  test('lists a project’s work item types with whether each is a subtask', async () => {
+    const { port } = await make()
+
+    await expect(port.listWorkItemTypes('10000')).resolves.toEqual([
+      { id: '10001', name: 'Epic', subtask: false },
+      { id: '10003', name: 'Subtask', subtask: true },
+      { id: '10002', name: 'Task', subtask: false },
+    ])
+  })
+
+  test('creates a work item and answers its id, key and summary', async () => {
+    const { port } = await make()
+
+    await expect(port.createWorkItem(newWorkItem)).resolves.toEqual({
+      id: expect.any(String) as string,
+      key: expect.stringMatching(/^PAY-\d+$/) as string,
+      summary: newWorkItem.summary,
+    })
+  })
+
+  test('lists the work items a person reported in a project, newest first', async () => {
+    const { port } = await make()
+
+    await expect(port.listWorkItemsReportedBy('PAY', me)).resolves.toEqual([
+      { id: '10021', key: 'PAY-2', summary: 'Card form rejects valid postcodes' },
+      { id: '10020', key: 'PAY-1', summary: 'Payments retry job drops failed webhooks (old)' },
+    ])
+  })
+
+  test.each([
+    ['filter', (port: JiraPort) => port.createFilter({ ...shared, name: filterName, jql: 'x' })],
+    ['dashboard', (port: JiraPort) => port.createDashboard({ ...shared, name: dashboardName })],
+    ['component', (port: JiraPort) => port.createComponent(newComponent)],
+  ])('creates a %s and answers its id and name', async (_kind, create) => {
+    const { port } = await make()
+
+    await expect(create(port)).resolves.toEqual({
+      id: expect.any(String) as string,
+      name: expect.stringMatching(/^Sample/) as string,
+    })
+  })
+
+  test('finds filters and dashboards by name and owner, partly matching like Jira does', async () => {
+    const { port } = await make()
+
+    await expect(port.findFilters(filterName, me)).resolves.toEqual([
+      { id: '10050', name: 'Sample: team sprint filter (copy)' },
+    ])
+    await expect(port.findDashboards(dashboardName, me)).resolves.toEqual([
+      { id: '10060', name: 'Sample: team dashboard v1' },
+    ])
+  })
+
+  test('lists a project’s components', async () => {
+    const { port } = await make()
+
+    await expect(port.listComponents('PAY')).resolves.toEqual([{ id: '10001', name: 'Billing' }])
+  })
+
+  test.each(['deleteWorkItem', 'deleteFilter', 'deleteDashboard', 'deleteComponent'] as const)(
+    '%s deletes what was just created',
+    async (operation) => {
+      const { port } = await make()
+
+      await expect(call[operation](port)).resolves.toBeUndefined()
+    },
+  )
+
   const cases = (Object.keys(call) as (keyof JiraPort)[]).flatMap((operation) =>
     portFailures.map((failure): [keyof JiraPort, HttpFailure] => [operation, failure]),
   )
@@ -77,5 +216,53 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     failNext(operation, failure)
 
     await expect(call[operation](port)).rejects.toMatchObject(expectedError(failure))
+  })
+})
+
+describe('Jira fake keeps state', () => {
+  test('a created work item is listed for its reporter until it is deleted', async () => {
+    const jira = fakeJira(await jiraStateFrom(site))
+
+    const created = await jira.createWorkItem(newWorkItem)
+    expect((await jira.listWorkItemsReportedBy('PAY', me))[0]).toEqual(created)
+    await jira.deleteWorkItem(created.id)
+
+    expect(await jira.listWorkItemsReportedBy('PAY', me)).not.toContainEqual(created)
+  })
+
+  test('deleting something that is not there is not visible, as in Jira', async () => {
+    const jira = fakeJira(await jiraStateFrom(site))
+
+    await expect(jira.deleteFilter('404')).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+
+  test('creating in a project the caller cannot see is not visible', async () => {
+    const jira = fakeJira(await jiraStateFrom(site))
+
+    await expect(jira.createWorkItem({ ...newWorkItem, projectId: '999' })).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+    await expect(
+      jira.createFilter({ ...shared, projectId: '999', name: 'x', jql: 'x' }),
+    ).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+    await expect(
+      jira.createDashboard({ ...shared, projectId: '999', name: 'x' }),
+    ).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+  })
+
+  test('a site without a software project finds none', async () => {
+    const jira = fakeJira({ ...(await jiraStateFrom(site)), softwareProjects: [] })
+
+    await expect(jira.findSoftwareProject()).resolves.toBeUndefined()
+    await expect(jira.listWorkItemTypes('10000')).resolves.toEqual([
+      { id: '10001', name: 'Epic', subtask: false },
+      { id: '10003', name: 'Subtask', subtask: true },
+      { id: '10002', name: 'Task', subtask: false },
+    ])
+    await expect(jira.listWorkItemTypes('404')).resolves.toEqual([])
   })
 })

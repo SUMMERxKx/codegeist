@@ -12,10 +12,14 @@ const toAnswer = (response: APIResponse): ProductAnswer => ({
   json: () => response.json() as Promise<unknown>,
 })
 
-const toInit = ({ method }: ProductRequest): RequestInit => ({
-  method,
-  headers: { Accept: 'application/json' },
-})
+const toInit = ({ method, body }: ProductRequest): RequestInit =>
+  body === undefined
+    ? { method, headers: { Accept: 'application/json' } }
+    : {
+        method,
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
 
 export const productPortsAsUser = (): ProductPorts => {
   const user = api.asUser()

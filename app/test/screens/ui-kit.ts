@@ -43,3 +43,19 @@ export const press = async (button: ForgeDoc | undefined): Promise<void> => {
   })
   await settle()
 }
+
+export const choose = async (select: ForgeDoc | undefined, option: unknown): Promise<void> => {
+  const onChange = select?.props['onChange']
+  if (typeof onChange !== 'function') throw new Error('Not a select with onChange')
+  await act(() => {
+    ;(onChange as (value: unknown) => void)(option)
+    return Promise.resolve()
+  })
+  await settle()
+}
+
+export const withText = (doc: ForgeDoc, type: string, text: string): ForgeDoc | undefined =>
+  ofType(doc, type).find((node) => textOf(node).includes(text))
+
+export const titlesOf = (doc: ForgeDoc, type: string): unknown[] =>
+  ofType(doc, type).map((node) => node.props['title'])

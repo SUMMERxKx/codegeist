@@ -1,8 +1,9 @@
 import { AppError } from '../../shared/errors'
 
 export type ProductRequest = {
-  method: 'GET'
+  method: 'GET' | 'POST' | 'DELETE'
   path: string
+  body?: unknown
 }
 
 export type ProductAnswer = {
@@ -34,7 +35,15 @@ export const errorForAnswer = (answer: ProductAnswer): AppError => {
   return new AppError('UNKNOWN')
 }
 
-export const readJson = async (answer: ProductAnswer): Promise<unknown> => {
+const expectSuccess = (answer: ProductAnswer): void => {
   if (answer.status < 200 || answer.status > 299) throw errorForAnswer(answer)
+}
+
+export const readJson = async (answer: ProductAnswer): Promise<unknown> => {
+  expectSuccess(answer)
   return answer.json()
+}
+
+export const readNothing = (answer: ProductAnswer): void => {
+  expectSuccess(answer)
 }

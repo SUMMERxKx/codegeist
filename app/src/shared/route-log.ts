@@ -1,8 +1,8 @@
 import type { Envelope, Route } from './pipeline'
 
-export const routeLog = <Value>(
+export const routeLog = <Value, Input>(
   name: string,
-  route: Route<Value>,
+  route: Route<Value, Input>,
   envelope: Envelope<Value>,
 ): Record<string, unknown> =>
   envelope.ok
