@@ -62,3 +62,13 @@ The site admin opened Get started on 2026-12-11 at 21:16 UTC, on app version 3. 
 | Database is set up | Ready | All seven migrations applied |
 
 Teamwork Graph refused the query, logging `You must set an operation name of the shape [company]_[operation] with company >= 3 chars and operation >= 4 chars`. The query was named `HandoverTeamsOfUser` and was sent without an operation name. It is now `handover_teamsOfUser`, sent as the operation name, and a test holds it to the gateway's rule. The row shows Ready once that change is deployed.
+
+## C2: the scan
+
+On 2026-12-11, main at `5bed831` (C2) was deployed to development as version 4.0.0. The new scope `search:confluence` made it a major version, acknowledged with `--approve MAJOR_VERSION_RULE`. `forge install --upgrade` was then run for Jira and for Confluence on this site, and `forge install list` shows both installations on version 4, up to date.
+
+To see the scan, open **Apps → Handover** in Jira as a Jira admin, pick yourself under "Who is leaving?" and press **Start a handover**. What the plan should show after Create sample is in [sample-data.md](sample-data.md#what-a-scan-of-the-sample-shows). On this site the admin owns more than the sample, so the counts there are the least the plan shows, not the exact counts.
+
+Each scan slice writes one log line with the step state only, for example `{"route":"scanHandover","outcome":"ok","step":"running"}`. Opening a plan logs the handover id, how many of the twelve searches ran, and any search not run with its reason, such as `"notSearched":["filters NOT_VISIBLE"]`. No names or titles are logged.
+
+No scan had run on version 4 when this was written, so nothing is recorded here yet as observed. The first scan on the site also settles two answers the tests take from Atlassian's reference: that `approvals = pendingBy(accountId)` accepts an account id, and that the component list accepts `componentSource=jira`. If either search is refused, the plan names it as not searched rather than counting it as zero.
