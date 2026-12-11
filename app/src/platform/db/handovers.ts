@@ -6,7 +6,7 @@ import { sqlText } from './sql-text'
 export const recentLimit = 50
 const numberAttempts = 5
 
-const columns = 'id, number, leaver_account_id, leaver_name, prepared_by, status'
+const columns = 'id, number, leaver_account_id, leaver_name, prepared_by, status, default_successor'
 
 const toHandover = (row: SqlRow): Handover => ({
   id: sqlText(row['id']),
@@ -15,6 +15,7 @@ const toHandover = (row: SqlRow): Handover => ({
   leaverName: row['leaver_name'] === null ? null : sqlText(row['leaver_name']),
   preparedBy: sqlText(row['prepared_by']),
   status: row['status'] as Handover['status'],
+  defaultSuccessor: row['default_successor'] === null ? null : sqlText(row['default_successor']),
 })
 
 export const handoversIn = (sql: SqlPort): HandoversPort => {
@@ -75,18 +76,19 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
           [],
         )
       ).map((row) => ({ ...toHandover(row), items: Number(row['items']) })),
-    markScanned: async (id) => {
+    move: async (id, from, to) =>
+      (await sql.change(
+        `UPDATE handover SET status = ?, updated_at = CURRENT_TIMESTAMP(3),
+           last_activity_at = CURRENT_TIMESTAMP(3)
+         WHERE id = CAST(? AS SIGNED) AND status = ? LIMIT 1`,
+        [to, id, from],
+      )) > 0,
+    setDefaultSuccessor: async (id, accountId) => {
       await sql.change(
-        `UPDATE handover SET status = 'preparing', updated_at = CURRENT_TIMESTAMP(3)
-         WHERE id = ? AND status = 'scanning' LIMIT 1`,
-        [id],
-      )
-    },
-    markScanning: async (id) => {
-      await sql.change(
-        `UPDATE handover SET status = 'scanning', updated_at = CURRENT_TIMESTAMP(3)
-         WHERE id = ? AND status = 'preparing' LIMIT 1`,
-        [id],
+        `UPDATE handover SET default_successor = ?, updated_at = CURRENT_TIMESTAMP(3),
+           last_activity_at = CURRENT_TIMESTAMP(3)
+         WHERE id = CAST(? AS SIGNED) LIMIT 1`,
+        [accountId, id],
       )
     },
     isLeaving: async (accountId) => (await openFor(accountId)) !== undefined,

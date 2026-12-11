@@ -34,6 +34,8 @@ export const answerFor = (failure: Exclude<HttpFailure, 'consent-required'>): Re
       return { status: 404 }
     case 'refused':
       return { status: 400 }
+    case 'conflict':
+      return { status: 409 }
   }
 }
 

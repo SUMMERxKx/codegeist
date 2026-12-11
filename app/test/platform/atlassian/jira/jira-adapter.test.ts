@@ -37,8 +37,24 @@ describe('jira adapter', () => {
     })
 
     await expect(jiraAdapter(http).listUsers(10)).resolves.toEqual([
-      { accountId: '1', displayName: '', accountType: 'unknown', active: false },
+      { accountId: '1', displayName: '', email: null, accountType: 'unknown', active: false },
     ])
+  })
+
+  test('an email Jira hides, or gives as empty, reads as none', async () => {
+    const http = recordedHttp({
+      [usersPage(0)]: {
+        status: 200,
+        body: [
+          { accountId: '1', accountType: 'atlassian', emailAddress: '' },
+          { accountId: '2', accountType: 'atlassian', emailAddress: 'two@example.com' },
+        ],
+      },
+    })
+
+    const users = await jiraAdapter(http).listUsers(10)
+
+    expect(users.map(({ email }) => email)).toEqual([null, 'two@example.com'])
   })
 
   test('a permission missing from the answer is not held', async () => {
@@ -301,5 +317,84 @@ describe('jira adapter writes', () => {
     await expect(jira.listRecentAssignees('P', 'a')).resolves.toEqual(['c'])
     await expect(jira.listRecentAssignees('Q', 'a')).resolves.toEqual([])
     await expect(jira.isAssignable('P', 'a')).resolves.toBe(false)
+  })
+})
+
+describe('jira adapter, owners and bulk moves', () => {
+  test('a dashboard Jira names in its entity errors was not moved', async () => {
+    const http = recordedHttp({
+      'PUT /rest/api/3/dashboard/bulk/edit': {
+        status: 200,
+        body: { entityErrors: { '10060': { errorMessages: ['nope'] } } },
+      },
+    })
+
+    await expect(jiraAdapter(http).changeDashboardOwner('10060', 'b')).rejects.toMatchObject({
+      code: 'REFUSED',
+    })
+    expect(http.sent[0]?.body).toEqual({
+      action: 'changeOwner',
+      entityIds: [10060],
+      changeOwnerDetails: { newOwner: 'b', autofixName: true },
+      extendAdminPermissions: true,
+    })
+  })
+
+  test('a filter the admin may not override sharing on is not visible', async () => {
+    const http = recordedHttp({
+      'GET /rest/api/3/filter/1?overrideSharePermissions=true': {
+        status: 400,
+        body: {
+          errorMessages: ['You do not have permissions to use the overrideSharePermissions flag'],
+        },
+      },
+    })
+
+    await expect(jiraAdapter(http).readFilterOwner('1')).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+  })
+
+  test('a bulk task still queued or running is running; work items it failed are named', async () => {
+    const http = recordedHttp({
+      'GET /rest/api/3/bulk/queue/1': { status: 200, body: { status: 'ENQUEUED' } },
+      'GET /rest/api/3/bulk/queue/2': { status: 200, body: { status: 'RUNNING' } },
+      'GET /rest/api/3/bulk/queue/3': {
+        status: 200,
+        body: { status: 'COMPLETE', failedAccessibleIssues: { '10020': ['Not assignable'] } },
+      },
+      'GET /rest/api/3/bulk/queue/4': { status: 200, body: { status: 'FAILED' } },
+    })
+    const jira = jiraAdapter(http)
+
+    await expect(jira.readBulkTask('1')).resolves.toEqual({ state: 'running', refused: [] })
+    await expect(jira.readBulkTask('2')).resolves.toEqual({ state: 'running', refused: [] })
+    await expect(jira.readBulkTask('3')).resolves.toEqual({ state: 'finished', refused: ['10020'] })
+    await expect(jira.readBulkTask('4')).resolves.toEqual({ state: 'finished', refused: [] })
+  })
+
+  test('work items without an assignee, or missing from the answer, read as unassigned or absent', async () => {
+    const http = recordedHttp({
+      [`GET ${productPath`/rest/api/3/search/jql?jql=${'id IN (1, 2)'}&fields=assignee&maxResults=${50}`}&reconcileIssues=1&reconcileIssues=2`]:
+        { status: 200, body: { issues: [{ id: '1', fields: {} }] } },
+    })
+
+    await expect(jiraAdapter(http).readAssignees(['1', '2'])).resolves.toEqual({ '1': null })
+  })
+
+  test('a bulk move assigns every work item to one person and notifies as Jira would', async () => {
+    const http = recordedHttp({
+      'POST /rest/api/3/bulk/issues/fields': { status: 201, body: { taskId: '9' } },
+    })
+
+    await expect(jiraAdapter(http).assignWorkItems(['1', '2'], 'b')).resolves.toBe('9')
+    expect(http.sent[0]?.body).toEqual({
+      selectedActions: ['assignee'],
+      selectedIssueIdsOrKeys: ['1', '2'],
+      editedFieldsInput: {
+        singleSelectClearableUserPickerFields: [{ fieldId: 'assignee', user: { accountId: 'b' } }],
+      },
+      sendBulkNotification: true,
+    })
   })
 })

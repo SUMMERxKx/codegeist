@@ -16,6 +16,8 @@ export const scanAgain = async (
   if (!handover) throw new AppError('NOT_VISIBLE')
   const keys = [scanStepKey(handoverId), suggestStepKey(handoverId)]
   return {
-    restarted: await restartSteps(ports, keys, () => ports.handovers.markScanning(handoverId)),
+    restarted: await restartSteps(ports, keys, async () => {
+      await ports.handovers.move(handoverId, 'preparing', 'scanning')
+    }),
   }
 }

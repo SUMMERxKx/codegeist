@@ -1,0 +1,33 @@
+import type { ItemReason, ItemStatus } from './items-port'
+
+export type LogAction =
+  | 'choose'
+  | 'include'
+  | 'exclude'
+  | 'note'
+  | 'default'
+  | 'submit'
+  | 'send_back'
+  | 'approve'
+  | 'move'
+  | 'retry'
+  | 'check'
+
+export type LogResult = 'ok' | ItemStatus
+
+export type LogEntry = {
+  handoverId: string
+  itemId: string | null
+  actor: string
+  action: LogAction
+  result: LogResult
+  from: string | null
+  to: string | null
+  detail: ItemReason | null
+}
+
+export type ActionLogPort = {
+  add: (entry: LogEntry) => Promise<void>
+  list: (handoverId: string) => Promise<LogEntry[]>
+  count: (handoverId: string) => Promise<number>
+}

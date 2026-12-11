@@ -6,12 +6,18 @@ import { itemKinds, products } from '../item-types/item-kinds'
 import { takesSuccessor } from '../suggest/takes-successor'
 import type { HandoverPorts } from './handover-ports'
 import { readHandoverRef, type HandoverRef } from './handover-ref'
+import { itemStateOf, type ItemState } from './item-state'
+import { labelPeople, type PeopleLabels } from './people-labels'
 
 export type ItemsPage = HandoverRef & { product: Product; after: ItemPlace | null }
 
-export type PlannedItem = StoredItem & { takesSuccessor: boolean; suggestions: Suggestion[] }
+export type PlannedItem = StoredItem & {
+  takesSuccessor: boolean
+  suggestions: Suggestion[]
+  state: ItemState
+}
 
-export type ItemsAnswer = { items: PlannedItem[]; next: ItemPlace | null }
+export type ItemsAnswer = { items: PlannedItem[]; next: ItemPlace | null; people: PeopleLabels }
 
 const isProduct = (value: unknown): value is Product =>
   (products as readonly unknown[]).includes(value)
@@ -34,7 +40,7 @@ export const readItemsPage = (payload: unknown): ItemsPage => {
 }
 
 export const listItems = async (
-  ports: Pick<HandoverPorts, 'items' | 'suggestions'>,
+  ports: Pick<HandoverPorts, 'jira' | 'items' | 'suggestions'>,
   { handoverId, product, after }: ItemsPage,
 ): Promise<ItemsAnswer> => {
   const items = await ports.items.list(handoverId, product, after)
@@ -48,7 +54,12 @@ export const listItems = async (
       ...item,
       takesSuccessor: takesSuccessor[item.itemType],
       suggestions: suggested[item.id] ?? [],
+      state: itemStateOf(item),
     })),
     next: last && items.length === itemPageSize ? { itemType: last.itemType, id: last.id } : null,
+    people: await labelPeople(
+      ports.jira,
+      items.map(({ successor }) => successor),
+    ),
   }
 }

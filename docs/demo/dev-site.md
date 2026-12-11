@@ -98,3 +98,20 @@ The owner ran them on 2026-12-11 at about 22:21Z, on version 3.1.0, as the site 
 The logs showed only `"step":"failed"`. They now also carry the step's error code, and one line for each failed product call with its method, path, status, and the fields and message keys of the refusal, never its text.
 
 Left on the site from this run, all still recorded in `sample_record`: HAND-3 to HAND-8, component 10116, and pages 5931009 and 5636108. Once the fixed version is deployed, Remove sample deletes the component, and the work items too once the admin has Delete work items in HAND. The pages stay, as designed.
+
+## C4: review, preview and apply
+
+C4 had not been deployed to development when this was written. Once it is, this applies the sample handover to test account two ([ADR 0008](../adr/0008-review-and-apply.md)):
+
+1. As the site admin, press **Create sample** in Get started if the sample is not there. Reassigning the work items needs the admin to hold the Edit work items and Assign work items permissions in the sample's project, which a Jira admin outside the project's roles may lack (see the first sample run above); without them those rows end as not moved and stay with the admin. To see a board survive the move, make a board in Jira from the saved filter "Sample: team sprint filter" (Handover makes no board).
+2. Open **Apps → Handover**, and open the site admin's own handover, or start one by picking yourself under "Who is leaving?". Wait for the scan and the suggestions to finish.
+3. Under **Default successor**, search for test account two. Each person is shown with their email, or their account id when Jira hides it. Pick them, untick "Only rows without a choice", and press **Use for these rows**. Each row's Successor column now names them. A row can be changed, excluded with its Include box, or given a note.
+4. Press **Submit for approval**. Handover checks every item again as you and lists anything changed, new, or not yours to apply. Press **Approve and start applying**, and keep the tab open and in front until it says Applied. If the tab closes, open the plan again and press **Continue**.
+5. Check the result:
+   - In Jira, the filter "Sample: team sprint filter" is owned by test account two, and the board made from it still shows the sample's work items.
+   - The component "Sample Payments API" has test account two as its lead.
+   - The six sample work items (`labels = handover-sample`) are assigned to test account two.
+   - In Confluence, the two sample pages are owned by test account two, each with a new version "Owner changed by Handover".
+   - The offboarding request stays on the checklist.
+
+Each row then says Moved, Skipped (someone else owned it by then) or why it was not moved, and **Retry items not moved** tries those again. Every action is in `action_log`. Each apply slice writes one log line with the step state and its progress, for example `{"route":"applyHandover","outcome":"ok","step":"running","done":3,"total":11}`. Undo is not in C4: to move the sample back, start a handover for test account two with the site admin as successor.

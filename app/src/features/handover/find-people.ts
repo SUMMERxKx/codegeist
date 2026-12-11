@@ -5,7 +5,7 @@ import type { HandoverPorts } from './handover-ports'
 
 export type PeopleQuery = { query: string }
 
-export type Person = Pick<JiraUser, 'accountId' | 'displayName' | 'active'>
+export type Person = Pick<JiraUser, 'accountId' | 'displayName' | 'email' | 'active'>
 
 export const peopleLimit = 20
 export const usersSearched = 1000
@@ -18,9 +18,10 @@ export const readPeopleQuery = (payload: unknown): PeopleQuery => {
   return { query: query.trim() }
 }
 
-const toPerson = ({ accountId, displayName, active }: JiraUser): Person => ({
+const toPerson = ({ accountId, displayName, email, active }: JiraUser): Person => ({
   accountId,
   displayName,
+  email,
   active,
 })
 

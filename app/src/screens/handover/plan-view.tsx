@@ -15,6 +15,7 @@ import {
 import { useNavigate, useParams } from '@forge/react/router'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Plan, SuggestProgress } from '../../features/handover/get-plan'
+import type { HandoverStatus } from '../../features/handover/list-handovers'
 import type { ScanAgainAnswer } from '../../features/scan/scan-again'
 import type { ErrorCode } from '../../shared/errors'
 import type { Envelope } from '../../shared/pipeline'
@@ -30,7 +31,13 @@ import {
   wordsForError,
 } from '../ui/messages'
 import { useSteps } from '../ui/use-steps'
+import { ApplySection } from './apply-section'
+import { ApproveSection } from './approve-section'
+import { ChecklistTab } from './checklist-tab'
+import { DoneSection } from './done-section'
+import type { Editing, Item } from './item-cells'
 import { ProductItems } from './product-items'
+import { ReviewSection } from './review-section'
 import { ScanBanner } from './scan-banner'
 import { SuggestBanner } from './suggest-banner'
 
@@ -49,7 +56,17 @@ const SuggestionNotes = ({ suggest }: { suggest: SuggestProgress }) => (
   </Stack>
 )
 
-const PlanBody = ({ plan, loaded }: { plan: Plan; loaded: number }) => (
+const editingIn =
+  (status: HandoverStatus, settled: boolean) =>
+  (item: Item): Editing => {
+    if (status === 'preparing' && settled) return 'all'
+    const needsSuccessor = item.state === 'choose' || item.state === 'refused'
+    return status === 'waiting' && needsSuccessor ? 'successor' : 'none'
+  }
+
+type BodyProps = { plan: Plan; loaded: number; settled: boolean; onEdited: () => void }
+
+const PlanBody = ({ plan, loaded, settled, onEdited }: BodyProps) => (
   <Stack space="space.200">
     {plan.scan.finished && (
       <Text>{planSummaryWords(countOf(plan, 'auto'), countOf(plan, 'manual'))}</Text>
@@ -60,6 +77,7 @@ const PlanBody = ({ plan, loaded }: { plan: Plan; loaded: number }) => (
         {plan.products.map(({ product, total }) => (
           <Tab key={product}>{`${productWords[product]} ${total}`}</Tab>
         ))}
+        <Tab>Checklist</Tab>
       </TabList>
       {plan.products.map(({ product, total }) => (
         <TabPanel key={product}>
@@ -69,9 +87,14 @@ const PlanBody = ({ plan, loaded }: { plan: Plan; loaded: number }) => (
             total={total}
             loaded={loaded}
             suggesting={!plan.suggest.finished}
+            editing={editingIn(plan.handover.status, settled)}
+            onEdited={onEdited}
           />
         </TabPanel>
       ))}
+      <TabPanel>
+        <ChecklistTab />
+      </TabPanel>
     </Tabs>
   </Stack>
 )
@@ -80,23 +103,29 @@ export const PlanView = () => {
   const { handoverId = '' } = useParams()
   const navigate = useNavigate()
   const payload = useMemo(() => ({ handoverId }), [handoverId])
-  const [loaded, setLoaded] = useState<{ answer: Envelope<Plan>; times: number } | undefined>()
+  const [answer, setAnswer] = useState<Envelope<Plan> | undefined>()
+  const [itemsLoaded, setItemsLoaded] = useState(0)
+  const [autoApply, setAutoApply] = useState(false)
+
+  const loadPlan = useCallback(() => {
+    void callBackend<Plan>('getPlan', payload).then(setAnswer)
+  }, [payload])
 
   const load = useCallback(() => {
-    void callBackend<Plan>('getPlan', payload).then((answer) => {
-      setLoaded((last) => ({ answer, times: (last?.times ?? 0) + 1 }))
-    })
-  }, [payload])
+    loadPlan()
+    setItemsLoaded((times) => times + 1)
+  }, [loadPlan])
 
   useEffect(load, [load])
 
   const scanning = useSteps('scanHandover', load, payload)
   const suggesting = useSteps('suggestHandover', load, payload)
   const [again, setAgain] = useState<ErrorCode | 'busy' | undefined>()
-  const answer = loaded?.answer
   const plan = answer?.ok === true ? answer.value : undefined
+  const status = plan?.handover.status
   const unscanned = plan !== undefined && !plan.scan.finished
-  const unsuggested = plan?.scan.finished === true && !plan.suggest.finished
+  const unsuggested =
+    status === 'preparing' && plan?.scan.finished === true && !plan.suggest.finished
   const scanStarted = useRef(false)
   const suggestStarted = useRef(false)
   const startScan = scanning.start
@@ -129,8 +158,13 @@ export const PlanView = () => {
     })
   }, [payload, load])
 
-  const status = plan && statusLozenges[plan.handover.status]
+  const lozenge = status && statusLozenges[status]
   const settled = plan?.scan.finished === true && plan.suggest.finished
+  const preparing = status === 'scanning' || status === 'preparing'
+  const startApplying = useCallback(() => {
+    setAutoApply(true)
+    load()
+  }, [load])
 
   return (
     <Stack space="space.200">
@@ -151,14 +185,14 @@ export const PlanView = () => {
           <Button onClick={load}>Try again</Button>
         </SectionMessage>
       )}
-      {plan && status && (
+      {plan && lozenge && (
         <Stack space="space.200">
           <Inline spread="space-between" alignBlock="center">
             <Inline space="space.100" alignBlock="center">
               <Heading size="large">{handoverLabel(plan.handover)}</Heading>
-              <Lozenge appearance={status.appearance}>{status.words}</Lozenge>
+              <Lozenge appearance={lozenge.appearance}>{lozenge.words}</Lozenge>
             </Inline>
-            {settled && <Button onClick={scanAgain}>Scan again</Button>}
+            {settled && status === 'preparing' && <Button onClick={scanAgain}>Scan again</Button>}
           </Inline>
           {again === 'busy' && (
             <SectionMessage appearance="information" title="Already working on this handover">
@@ -170,9 +204,26 @@ export const PlanView = () => {
               <Text>{wordsForError(again)}</Text>
             </SectionMessage>
           )}
-          <ScanBanner scan={plan.scan} view={scanning.view} onRetry={startScan} />
-          {plan.scan.finished && <SuggestBanner view={suggesting.view} onRetry={startSuggest} />}
-          <PlanBody plan={plan} loaded={loaded?.times ?? 0} />
+          {preparing && <ScanBanner scan={plan.scan} view={scanning.view} onRetry={startScan} />}
+          {preparing && plan.scan.finished && (
+            <SuggestBanner view={suggesting.view} onRetry={startSuggest} />
+          )}
+          {status === 'preparing' && settled && (
+            <ReviewSection plan={plan} onChosen={load} onSubmitted={load} />
+          )}
+          {status === 'waiting' && (
+            <ApproveSection
+              plan={plan}
+              onChecked={load}
+              onApproved={startApplying}
+              onSentBack={load}
+            />
+          )}
+          {status === 'applying' && (
+            <ApplySection plan={plan} autoStart={autoApply} onSettled={load} />
+          )}
+          {status === 'done' && <DoneSection plan={plan} onRetried={startApplying} />}
+          <PlanBody plan={plan} loaded={itemsLoaded} settled={settled} onEdited={loadPlan} />
         </Stack>
       )}
     </Stack>

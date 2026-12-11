@@ -1,17 +1,10 @@
-import type { StoredItem } from '../../platform/db/items-port'
+import type { Refusal, StoredItem } from '../../platform/db/items-port'
 import { itemProject } from './item-project'
 import type { Lookups } from './lookups'
 import { orWhenMissing } from './missing'
 import type { SuggestPorts } from './suggest-ports'
 
-export type Refusal =
-  | 'leaver'
-  | 'unknown'
-  | 'not_a_person'
-  | 'inactive'
-  | 'leaving'
-  | 'not_assignable'
-  | 'owns_filter_named_alike'
+export type { Refusal }
 
 export type SuccessorChecks = {
   ports: Pick<SuggestPorts, 'jira'>
@@ -21,15 +14,18 @@ export type SuccessorChecks = {
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-// Jira refuses to give someone a filter when they already own one with that name.
-const ownsFilterNamed = async ({ jira }: SuccessorChecks['ports'], owner: string, name: string) =>
-  (await orWhenMissing(jira.findFilters(name, owner), [])).some((filter) =>
-    sameName(filter.name, name),
+// Jira refuses to give someone a filter when they already own another one with that name.
+const ownsFilterNamed = async (
+  { jira }: SuccessorChecks['ports'],
+  owner: string,
+  { refId, title }: StoredItem,
+) =>
+  (await orWhenMissing(jira.findFilters(title, owner), [])).some(
+    (filter) => filter.id !== refId && sameName(filter.name, title),
   )
 
-export const refusalFor = async (
-  { ports, lookups, leaver }: SuccessorChecks,
-  item: StoredItem,
+export const personRefusal = async (
+  { lookups, leaver }: Pick<SuccessorChecks, 'lookups' | 'leaver'>,
   accountId: string,
 ): Promise<Refusal | null> => {
   if (accountId === leaver) return 'leaver'
@@ -38,11 +34,22 @@ export const refusalFor = async (
   if (person.accountType !== 'atlassian') return 'not_a_person'
   if (!person.active) return 'inactive'
   if (await lookups.leaving(accountId)) return 'leaving'
+  return null
+}
+
+export const refusalFor = async (
+  checks: SuccessorChecks,
+  item: StoredItem,
+  accountId: string,
+): Promise<Refusal | null> => {
+  const { ports, lookups } = checks
+  const refused = await personRefusal(checks, accountId)
+  if (refused !== null) return refused
   const projectKey = itemProject(item)
   if (projectKey !== null && !(await lookups.assignable(projectKey, accountId))) {
     return 'not_assignable'
   }
-  if (item.itemType === 'filter' && (await ownsFilterNamed(ports, accountId, item.title))) {
+  if (item.itemType === 'filter' && (await ownsFilterNamed(ports, accountId, item))) {
     return 'owns_filter_named_alike'
   }
   return null

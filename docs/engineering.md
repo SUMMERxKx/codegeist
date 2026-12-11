@@ -105,7 +105,7 @@ docs/
   engineering.md      this page
 ```
 
-Later chunks add `features/` folders (`handover`, `item-types`, `scan`, `suggest`, `apply`, `page`, `maintenance`).
+Later chunks add `features/` folders (`handover`, `item-types`, `scan`, `suggest`, `review`, `apply`, `page`, `maintenance`). `review` holds what the admin changes in a plan before it is approved, and `apply` holds the fresh sweep, approval and the moves.
 
 Imports only point down: `screens` may import types from `features` and anything from `shared`, `entry` imports `features`, `features` import `platform`, and everything may import `shared`. One exported unit per file, named after the file. `features/item-types/filter/find.ts` is tested by `test/features/item-types/filter/find.test.ts`.
 
@@ -169,6 +169,7 @@ Or, without Docker, use the standalone server from `https://tiup-mirrors.pingcap
 | Only `platform/atlassian` imports `@forge/api` | Same rule. `@forge/sql` and `@forge/events` only in `platform/db`, `@forge/resolver` only in `entry`, UI Kit only in `screens` |
 | `features/maintenance` imports only `platform/db` | Same rule. The daily job never calls a product |
 | Jira's retired search endpoint is never used | ESLint `no-restricted-syntax` on the old `/rest/api/3/search` path |
+| Every product call runs as the person using the screen | ESLint `no-restricted-syntax` on `.asApp`, and `test/platform/atlassian/product-ports-as-user.test.ts` checks no source names it |
 | One format | Prettier, checked in `npm run lint` |
 | Behaviour | Vitest: `npm test` (with coverage thresholds) and `npm run test:db` (TiDB) |
 | Scopes match docs/scopes.md | `test/manifest.test.ts` |

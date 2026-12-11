@@ -22,6 +22,16 @@ export type OwnedSpace = ConfluenceSpace & { ownerAccountId: string | null }
 
 export type NewPage = { spaceId: string; title: string; storageBody: string }
 
+export type LivePage = {
+  id: string
+  title: string
+  status: string
+  ownerId: string | null
+  version: number
+  storageBody: string
+  canEdit: boolean
+}
+
 export type ConfluencePort = {
   listSpaces: (limit: number) => Promise<ConfluenceSpace[]>
   findPages: (spaceId: string, title: string) => Promise<ConfluencePage[]>
@@ -33,4 +43,6 @@ export type ConfluencePort = {
   listSpaceOwners: (cursor: string | null) => Promise<Paged<OwnedSpace, string>>
   listSpacesBlockingApps: (cursor: string | null) => Promise<Paged<ConfluenceSpace, string>>
   listPageEditors: (pageId: string) => Promise<string[]>
+  readPage: (pageId: string) => Promise<LivePage>
+  changePageOwner: (page: LivePage, accountId: string, message: string) => Promise<void>
 }

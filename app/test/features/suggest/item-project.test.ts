@@ -11,6 +11,12 @@ const item = (itemType: StoredItem['itemType'], context: StoredItem['context']):
   title: 't',
   url: null,
   context,
+  included: true,
+  successor: null,
+  chosenBy: null,
+  note: null,
+  status: 'planned',
+  reason: null,
 })
 
 describe('the project an item belongs to', () => {

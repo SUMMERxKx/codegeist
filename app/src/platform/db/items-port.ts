@@ -1,3 +1,5 @@
+import type { ErrorCode } from '../../shared/errors'
+
 export type Product = 'jira' | 'confluence' | 'jsm'
 
 export type ItemMode = 'auto' | 'manual'
@@ -35,14 +37,83 @@ export type ItemRow = {
   context: ItemContext
 }
 
-export type StoredItem = ItemRow & { id: string }
+export type ItemStatus =
+  'planned' | 'applied' | 'changed' | 'not_visible' | 'not_allowed' | 'archived' | 'failed'
+
+export type ChosenBy = 'suggestion' | 'person' | 'default'
+
+export type Refusal =
+  | 'leaver'
+  | 'unknown'
+  | 'not_a_person'
+  | 'inactive'
+  | 'leaving'
+  | 'not_assignable'
+  | 'owns_filter_named_alike'
+
+export type ItemReason = Refusal | ErrorCode
+
+export type ItemPlan = {
+  included: boolean
+  successor: string | null
+  chosenBy: ChosenBy | null
+  note: string | null
+  status: ItemStatus
+  reason: ItemReason | null
+}
+
+export type StoredItem = ItemRow & ItemPlan & { id: string }
+
+export type ChosenItem = StoredItem & { successor: string }
 
 export type ItemCount = { product: Product; itemType: ItemType; mode: ItemMode; count: number }
 
 export type ItemPlace = { itemType: ItemType; id: string }
 
+export type ItemRef = Pick<ItemRow, 'itemType' | 'refId'>
+
+export type ItemTally = {
+  mode: ItemMode
+  included: boolean
+  status: ItemStatus
+  chosen: boolean
+  flagged: boolean
+  count: number
+}
+
+export type SuccessorCount = { accountId: string; count: number }
+
+export type Outcome = {
+  status: ItemStatus
+  reason: ItemReason | null
+  previousOwner: string | null
+}
+
 export type ItemsPort = {
   save: (handoverId: string, foundAs: FoundAs, items: ItemRow[]) => Promise<void>
   count: (handoverId: string) => Promise<ItemCount[]>
   list: (handoverId: string, product: Product, after: ItemPlace | null) => Promise<StoredItem[]>
+  get: (handoverId: string, itemId: string) => Promise<StoredItem | undefined>
+  known: (handoverId: string, refs: ItemRef[]) => Promise<ItemRef[]>
+  suggest: (handoverId: string, itemId: string, successor: string | null) => Promise<void>
+  choose: (handoverId: string, itemId: string, successor: string | null) => Promise<void>
+  chooseForAll: (
+    handoverId: string,
+    successor: string,
+    itemTypes: ItemType[],
+    onlyUnchosen: boolean,
+  ) => Promise<number>
+  include: (handoverId: string, itemId: string, included: boolean) => Promise<void>
+  note: (handoverId: string, itemId: string, note: string | null) => Promise<void>
+  flag: (
+    handoverId: string,
+    itemId: string,
+    status: ItemStatus,
+    reason: ItemReason | null,
+  ) => Promise<void>
+  pending: (handoverId: string, itemType: ItemType, limit: number) => Promise<ChosenItem[]>
+  record: (handoverId: string, itemId: string, outcome: Outcome) => Promise<void>
+  retryFailed: (handoverId: string) => Promise<number>
+  tally: (handoverId: string) => Promise<ItemTally[]>
+  successors: (handoverId: string) => Promise<SuccessorCount[]>
 }

@@ -174,5 +174,51 @@
       ],
       "_links": {}
     }
+  },
+  "GET /wiki/api/v2/pages/200001?body-format=storage&include-operations=true": {
+    "status": 200,
+    "body": {
+      "id": "200001",
+      "title": "Runbook: payments",
+      "spaceId": "98305",
+      "status": "current",
+      "ownerId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+      "authorId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+      "version": {
+        "number": 1,
+        "authorId": "712020:aaaaaaaa-0000-4000-8000-000000000003"
+      },
+      "body": {
+        "storage": {
+          "representation": "storage",
+          "value": "<p>Restart the retry job first.</p>"
+        }
+      },
+      "operations": {
+        "results": [
+          {
+            "operation": "read",
+            "targetType": "page"
+          },
+          {
+            "operation": "update",
+            "targetType": "page"
+          }
+        ]
+      }
+    }
+  },
+  "PUT /wiki/api/v2/pages/200001": {
+    "status": 200,
+    "body": {
+      "id": "200001",
+      "title": "Runbook: payments",
+      "spaceId": "98305",
+      "status": "current",
+      "ownerId": "712020:aaaaaaaa-0000-4000-8000-000000000003",
+      "version": {
+        "number": 4
+      }
+    }
   }
 }

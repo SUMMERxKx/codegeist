@@ -31,9 +31,14 @@ export type FakeProject = JiraProject & {
   lead: string | null
   blocksApps: boolean
   unassignable: string[]
+  archived?: boolean
 }
 
-export type FakeShared = NamedObject & { owner: string; projectId: string | null }
+export type FakeShared = NamedObject & {
+  owner: string
+  projectId: string | null
+  private?: boolean
+}
 
 export type FakeComponent = NamedObject & { projectKey: string; lead: string | null }
 
@@ -57,14 +62,27 @@ export type JiraState = {
   nextId: number
 }
 
+export type FakeBulkTask = {
+  id: string
+  workItemIds: string[]
+  accountId: string
+  pollsLeft: number
+  refused: string[] | null
+}
+
 export type FakeJira = JiraPort &
   FailureQueue<keyof JiraPort> & {
     state: JiraState
     addRequest: (projectKey: string, summary: string) => WorkItem
+    bulk: { runningPolls: number; tasks: FakeBulkTask[] }
   }
 
 const notVisible = (): never => {
   throw new AppError('NOT_VISIBLE')
+}
+
+const refused = (): never => {
+  throw new AppError('REFUSED')
 }
 
 const without = (items: { id: string }[], id: string): void => {
@@ -96,7 +114,27 @@ export const fakeJira = (initial: JiraState): FakeJira => {
   const nextId = () => String((state.nextId += 1))
   const project = (id: string) =>
     state.projects.find((p) => p.id === id && p.software) ?? notVisible()
-  const projectByKey = (key: string) => state.projects.find((p) => p.key === key) ?? notVisible()
+  const projectByKey = (key: string) =>
+    state.projects.find((p) => p.key === key || p.id === key) ?? notVisible()
+  const person = (accountId: string) =>
+    state.users.find(
+      (user) => user.accountId === accountId && user.active && user.accountType === 'atlassian',
+    )
+  const found = <Item extends { id: string }>(items: Item[], id: string) =>
+    items.find((item) => item.id === id) ?? notVisible()
+  const bulk = { runningPolls: 0, tasks: [] as FakeBulkTask[] }
+  const assignable = (item: FakeWorkItem, accountId: string) => {
+    const owner = state.projects.find((p) => p.key === item.projectKey)
+    return person(accountId) !== undefined && !owner?.unassignable.includes(accountId)
+  }
+  const finish = (task: FakeBulkTask) => {
+    const items = state.workItems.filter(({ id }) => task.workItemIds.includes(id))
+    const refusedIds = items.filter((item) => !assignable(item, task.accountId)).map(({ id }) => id)
+    for (const item of items) {
+      if (!refusedIds.includes(item.id)) item.assignee = task.accountId
+    }
+    task.refused = refusedIds
+  }
   const workItems = (keep: (item: FakeWorkItem) => boolean, token: string | null) =>
     tokenPageFrom(state.workItems.filter(keep).sort(byNumber).map(asWorkItem), token)
   const addWorkItem = (
@@ -122,6 +160,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
   return {
     failNext: failures.failNext,
     state,
+    bulk,
     addRequest: (projectKey, summary) =>
       addWorkItem(projectKey, {
         summary,
@@ -200,7 +239,10 @@ export const fakeJira = (initial: JiraState): FakeJira => {
     findDashboards: (name, owner) =>
       answer('findDashboards', () =>
         state.dashboards
-          .filter((dashboard) => dashboard.owner === owner && nameMatches(dashboard.name, name))
+          .filter(
+            (dashboard) =>
+              !dashboard.private && dashboard.owner === owner && nameMatches(dashboard.name, name),
+          )
           .map(named),
       ),
     deleteDashboard: (id) =>
@@ -270,7 +312,12 @@ export const fakeJira = (initial: JiraState): FakeJira => {
       ),
     findDashboardsOwnedBy: (accountId, startAt) =>
       answer('findDashboardsOwnedBy', () =>
-        pageFrom(state.dashboards.filter(({ owner }) => owner === accountId).map(named), startAt),
+        pageFrom(
+          state.dashboards
+            .filter((dashboard) => !dashboard.private && dashboard.owner === accountId)
+            .map(named),
+          startAt,
+        ),
       ),
     findOpenRequestsReportedBy: (projectKeys, accountId, token) =>
       answer('findOpenRequestsReportedBy', () =>
@@ -302,7 +349,8 @@ export const fakeJira = (initial: JiraState): FakeJira => {
       answer('listCommentAuthors', () => [
         ...(state.workItems.find(({ id }) => id === workItemId) ?? notVisible()).commentAuthors,
       ]),
-    getProjectLead: (projectKey) => answer('getProjectLead', () => projectByKey(projectKey).lead),
+    getProjectLead: (projectIdOrKey) =>
+      answer('getProjectLead', () => projectByKey(projectIdOrKey).lead),
     listRecentAssignees: (projectKey, leaverAccountId) =>
       answer('listRecentAssignees', () => {
         projectByKey(projectKey)
@@ -315,6 +363,85 @@ export const fakeJira = (initial: JiraState): FakeJira => {
           )
           .sort((a, b) => a.daysSinceUpdate - b.daysSinceUpdate || byNumber(b, a))
           .flatMap(({ assignee }) => assignee ?? [])
+      }),
+    changeProjectLead: (projectIdOrKey, accountId) =>
+      answer('changeProjectLead', () => {
+        const project = projectByKey(projectIdOrKey)
+        if (person(accountId) === undefined) refused()
+        project.lead = accountId
+      }),
+    readComponentLead: (componentId) =>
+      answer('readComponentLead', () => found(state.components, componentId).lead),
+    changeComponentLead: (componentId, accountId) =>
+      answer('changeComponentLead', () => {
+        const component = found(state.components, componentId)
+        if (person(accountId) === undefined) refused()
+        component.lead = accountId
+      }),
+    readFilterOwner: (filterId) =>
+      answer('readFilterOwner', () => found(state.filters, filterId).owner).catch(
+        (error: unknown) => {
+          // Jira answers 400, not 404, for a filter it cannot find or show the caller.
+          throw error instanceof AppError && error.code === 'REFUSED'
+            ? new AppError('NOT_VISIBLE')
+            : error
+        },
+      ),
+    changeFilterOwner: (filterId, accountId) =>
+      answer('changeFilterOwner', () => {
+        const filter = found(state.filters, filterId)
+        if (person(accountId) === undefined) notVisible()
+        const clash = state.filters.some(
+          (other) =>
+            other.owner === accountId && other.name.toLowerCase() === filter.name.toLowerCase(),
+        )
+        if (clash) refused()
+        filter.owner = accountId
+      }),
+    readDashboardOwner: (dashboardId) =>
+      answer('readDashboardOwner', () => {
+        const dashboard = found(state.dashboards, dashboardId)
+        return dashboard.private ? notVisible() : dashboard.owner
+      }),
+    changeDashboardOwner: (dashboardId, accountId) =>
+      answer('changeDashboardOwner', () => {
+        const dashboard = state.dashboards.find(({ id }) => id === dashboardId) ?? refused()
+        if (person(accountId) === undefined) refused()
+        dashboard.owner = accountId
+      }),
+    readAssignees: (workItemIds) =>
+      answer('readAssignees', () => {
+        const hidden = new Set(state.projects.filter((p) => p.archived).map(({ key }) => key))
+        return Object.fromEntries(
+          state.workItems
+            .filter(
+              ({ id, projectKey }) =>
+                workItemIds.slice(0, 50).includes(id) && !hidden.has(projectKey),
+            )
+            .map(({ id, assignee }) => [id, assignee]),
+        )
+      }),
+    assignWorkItems: (workItemIds, accountId) =>
+      answer('assignWorkItems', () => {
+        const id = nextId()
+        bulk.tasks.push({
+          id,
+          workItemIds: [...workItemIds],
+          accountId,
+          pollsLeft: bulk.runningPolls,
+          refused: null,
+        })
+        return id
+      }),
+    readBulkTask: (taskId) =>
+      answer('readBulkTask', () => {
+        const task = found(bulk.tasks, taskId)
+        if (task.pollsLeft > 0) {
+          task.pollsLeft -= 1
+          return { state: 'running' as const, refused: [] }
+        }
+        if (task.refused === null) finish(task)
+        return { state: 'finished' as const, refused: [...(task.refused ?? [])] }
       }),
     isAssignable: (projectKey, accountId) =>
       answer('isAssignable', () => {

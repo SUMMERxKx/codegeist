@@ -5,6 +5,7 @@ import type {
   ConfluencePort,
   ConfluenceSpace,
   ContentType,
+  LivePage,
   OwnedContent,
 } from './confluence-port'
 
@@ -21,6 +22,16 @@ type SpaceAnswer = ConfluenceSpace & {
 }
 
 type VersionAnswer = { authorId?: string }
+
+type PageAnswer = {
+  id: string
+  title: string
+  status: string
+  ownerId?: string | null
+  version?: { number?: number }
+  body?: { storage?: { value?: string } }
+  operations?: { results?: { operation?: string }[] }
+}
 
 const pageLimit = 5
 export const versionLimit = 50
@@ -67,6 +78,23 @@ const toOwnedContent = ({ content, resultGlobalContainer }: SearchResult): Owned
 const cqlText = (value: string) => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 
 const toSpace = ({ id, key, name }: SpaceAnswer): ConfluenceSpace => ({ id, key, name })
+
+// Confluence lists what the caller may do with a page. An empty list says nothing either way,
+// so only a list without "update" counts as no edit right.
+const mayEdit = (operations: PageAnswer['operations']) => {
+  const listed = operations?.results ?? []
+  return listed.length === 0 || listed.some(({ operation }) => operation === 'update')
+}
+
+const toLivePage = (page: PageAnswer): LivePage => ({
+  id: page.id,
+  title: page.title,
+  status: page.status,
+  ownerId: page.ownerId ?? null,
+  version: page.version?.number ?? 0,
+  storageBody: page.body?.storage?.value ?? '',
+  canEdit: mayEdit(page.operations),
+})
 
 export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
   const get = async (path: string) => readJson(await http({ method: 'GET', path }))
@@ -129,6 +157,30 @@ export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
         cursor,
         (space) => (space.dataPolicy?.anyContentBlocked === true ? [toSpace(space)] : []),
       ),
+
+    readPage: async (pageId) =>
+      toLivePage(
+        (await get(
+          productPath`/wiki/api/v2/pages/${pageId}?body-format=storage&include-operations=true`,
+        )) as PageAnswer,
+      ),
+
+    changePageOwner: async (page, accountId, message) => {
+      await readJson(
+        await http({
+          method: 'PUT',
+          path: productPath`/wiki/api/v2/pages/${page.id}`,
+          body: {
+            id: page.id,
+            status: 'current',
+            title: page.title,
+            body: { representation: 'storage', value: page.storageBody },
+            version: { number: page.version + 1, message },
+            ownerId: accountId,
+          },
+        }),
+      )
+    },
 
     listPageEditors: async (pageId) => {
       const body = (await get(

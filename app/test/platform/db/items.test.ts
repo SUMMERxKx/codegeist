@@ -38,11 +38,27 @@ describe('items in item', () => {
         title: 'Team filter',
         url: null,
         context_json: '{"key":"PAY"}',
+        included: 1,
+        chosen_account_id: null,
+        chosen_by: null,
+        note: null,
+        status: 'planned',
+        error_code: null,
       },
     ])
 
     await expect(itemsIn(sql).list('9', 'jira', null)).resolves.toEqual([
-      { ...item, id: '12', context: { key: 'PAY' } },
+      {
+        ...item,
+        id: '12',
+        context: { key: 'PAY' },
+        included: true,
+        successor: null,
+        chosenBy: null,
+        note: null,
+        status: 'planned',
+        reason: null,
+      },
     ])
     expect(sql.selects).toEqual([['9', 'jira', '', '', '0']])
   })
@@ -81,5 +97,117 @@ describe('items in item', () => {
 
     const [values] = sql.changes
     expect(values?.slice(3, 6).map((value) => String(value).length)).toEqual([255, 512, 1024])
+  })
+
+  const row = {
+    id: 12n,
+    item_type: 'filter',
+    product: 'jira',
+    mode: 'auto',
+    ref_id: '10050',
+    title: 'Team filter',
+    url: null,
+    context_json: '{}',
+    included: 0,
+    chosen_account_id: '712020:sam',
+    chosen_by: 'person',
+    note: 'Ask Sam first',
+    status: 'failed',
+    error_code: 'REFUSED',
+  }
+
+  test('a planned item reads back with its choice, note, status and reason', async () => {
+    const sql = scriptedSql()
+    sql.answer([row], [])
+    const items = itemsIn(sql)
+
+    await expect(items.get('9', '12')).resolves.toEqual({
+      ...item,
+      id: '12',
+      included: false,
+      successor: '712020:sam',
+      chosenBy: 'person',
+      note: 'Ask Sam first',
+      status: 'failed',
+      reason: 'REFUSED',
+    })
+    await expect(items.get('9', '13')).resolves.toBeUndefined()
+    expect(sql.selects).toEqual([
+      ['9', '12'],
+      ['9', '13'],
+    ])
+  })
+
+  test('pending asks for a literal number of rows, never a bound one', async () => {
+    const sql = scriptedSql()
+    sql.answer([row])
+
+    await expect(itemsIn(sql).pending('9', 'filter', 50)).resolves.toHaveLength(1)
+    expect(sql.selects).toEqual([['9', 'filter']])
+  })
+
+  test('known asks for each found item by kind and id, and asks nothing for none', async () => {
+    const sql = scriptedSql()
+    sql.answer([{ item_type: 'filter', ref_id: 10050 }])
+    const items = itemsIn(sql)
+
+    await expect(items.known('9', [item, { ...item, refId: '1' }])).resolves.toEqual([
+      { itemType: 'filter', refId: '10050' },
+    ])
+    await expect(items.known('9', [])).resolves.toEqual([])
+    expect(sql.selects).toEqual([['9', 'filter', '10050', 'filter', '1']])
+  })
+
+  test('the tally and who gets what are read as booleans and numbers', async () => {
+    const sql = scriptedSql()
+    sql.answer(
+      [{ mode: 'auto', included: 1, status: 'planned', chosen: 1, flagged: 0, found: '4' }],
+      [{ chosen_account_id: '712020:sam', found: 4n }],
+    )
+    const items = itemsIn(sql)
+
+    await expect(items.tally('9')).resolves.toEqual([
+      { mode: 'auto', included: true, status: 'planned', chosen: true, flagged: false, count: 4 },
+    ])
+    await expect(items.successors('9')).resolves.toEqual([{ accountId: '712020:sam', count: 4 }])
+  })
+
+  test('each change names the handover and the item, after the values it sets', async () => {
+    const sql = scriptedSql()
+    sql.changed(1, 1, 1, 1, 1, 1, 3, 2)
+    const items = itemsIn(sql)
+
+    await items.suggest('9', '12', '712020:sam')
+    await items.choose('9', '12', null)
+    await items.include('9', '12', false)
+    await items.note('9', '12', 'n'.repeat(1200))
+    await items.flag('9', '12', 'changed', null)
+    await items.record('9', '12', {
+      status: 'applied',
+      reason: null,
+      previousOwner: '712020:leaver',
+    })
+    await expect(items.chooseForAll('9', '712020:sam', ['filter', 'page'], true)).resolves.toBe(3)
+    await expect(items.retryFailed('9')).resolves.toBe(2)
+    await expect(items.chooseForAll('9', '712020:sam', [], false)).resolves.toBe(0)
+
+    expect(sql.changes).toEqual([
+      ['712020:sam', '712020:sam', '9', '12'],
+      [null, '9', '12'],
+      [false, '9', '12'],
+      ['n'.repeat(1000), '9', '12'],
+      ['changed', null, '9', '12'],
+      ['applied', null, '712020:leaver', 'applied', '9', '12'],
+      ['712020:sam', '9', 'filter', 'page'],
+      ['9'],
+    ])
+  })
+
+  test('a cleared note is stored as none', async () => {
+    const sql = scriptedSql()
+
+    await itemsIn(sql).note('9', '12', null)
+
+    expect(sql.changes).toEqual([[null, '9', '12']])
   })
 })

@@ -20,19 +20,22 @@
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
         "accountType": "atlassian",
         "active": true,
-        "displayName": "Ines Garcia"
+        "displayName": "Ines Garcia",
+        "emailAddress": "ines@example.com"
       },
       {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
         "accountType": "atlassian",
         "active": true,
-        "displayName": "Sam Okafor"
+        "displayName": "Sam Okafor",
+        "emailAddress": "sam@example.com"
       },
       {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003",
         "accountType": "atlassian",
         "active": true,
-        "displayName": "Ana Silva"
+        "displayName": "Ana Silva",
+        "emailAddress": "ana@example.com"
       },
       {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000004",
@@ -257,7 +260,8 @@
       "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
       "accountType": "atlassian",
       "displayName": "Ines Garcia",
-      "active": true
+      "active": true,
+      "emailAddress": "ines@example.com"
     }
   },
   "GET /rest/api/3/search/jql?jql=assignee%20%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22%20AND%20statusCategory%20!%3D%20Done%20ORDER%20BY%20key&fields=summary&maxResults=50": {
@@ -570,6 +574,125 @@
           }
         }
       ]
+    }
+  },
+  "PUT /rest/api/3/project/10000": {
+    "status": 200,
+    "body": {
+      "id": "10000",
+      "key": "PAY",
+      "name": "Payments",
+      "lead": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003"
+      }
+    }
+  },
+  "GET /rest/api/3/component/10001": {
+    "status": 200,
+    "body": {
+      "id": "10001",
+      "name": "Billing",
+      "project": "PAY",
+      "projectId": 10000,
+      "lead": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
+      },
+      "leadAccountId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
+    }
+  },
+  "PUT /rest/api/3/component/10001": {
+    "status": 200,
+    "body": {
+      "id": "10001",
+      "name": "Billing",
+      "project": "PAY",
+      "projectId": 10000,
+      "lead": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003"
+      },
+      "leadAccountId": "712020:aaaaaaaa-0000-4000-8000-000000000003"
+    }
+  },
+  "GET /rest/api/3/filter/10050?overrideSharePermissions=true": {
+    "status": 200,
+    "body": {
+      "id": "10050",
+      "name": "Sample: team sprint filter (copy)",
+      "owner": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+        "active": true
+      },
+      "jql": "project = PAY"
+    }
+  },
+  "PUT /rest/api/3/filter/10050/owner": {
+    "status": 204
+  },
+  "GET /rest/api/3/dashboard/10060": {
+    "status": 200,
+    "body": {
+      "id": "10060",
+      "name": "Sample: team dashboard v1",
+      "owner": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+        "active": true
+      },
+      "sharePermissions": [
+        {
+          "type": "loggedin"
+        }
+      ]
+    }
+  },
+  "PUT /rest/api/3/dashboard/bulk/edit": {
+    "status": 200,
+    "body": {
+      "action": "changeOwner",
+      "entityErrors": {}
+    }
+  },
+  "GET /rest/api/3/search/jql?jql=id%20IN%20(10020%2C%2010021)&fields=assignee&maxResults=50&reconcileIssues=10020&reconcileIssues=10021": {
+    "status": 200,
+    "body": {
+      "issues": [
+        {
+          "id": "10020",
+          "key": "PAY-20",
+          "fields": {
+            "assignee": {
+              "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001"
+            }
+          }
+        },
+        {
+          "id": "10021",
+          "key": "PAY-21",
+          "fields": {
+            "assignee": {
+              "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      ],
+      "isLast": true
+    }
+  },
+  "POST /rest/api/3/bulk/issues/fields": {
+    "status": 201,
+    "body": {
+      "taskId": "10641"
+    }
+  },
+  "GET /rest/api/3/bulk/queue/10641": {
+    "status": 200,
+    "body": {
+      "taskId": "10641",
+      "status": "COMPLETE",
+      "progressPercent": 100,
+      "processedAccessibleIssues": [10020, 10021],
+      "failedAccessibleIssues": {},
+      "invalidOrInaccessibleIssueCount": 0,
+      "totalIssueCount": 2
     }
   }
 }

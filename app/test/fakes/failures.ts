@@ -8,6 +8,7 @@ export type Failure =
   | 'refused'
   | 'not-connected'
   | 'consent-required'
+  | 'conflict'
 
 export const rateLimitSeconds = 30
 
@@ -30,6 +31,8 @@ export const errorFor = (failure: Failure): Error => {
       return new AppError('PRODUCT_NOT_CONNECTED')
     case 'consent-required':
       return consentRequired()
+    case 'conflict':
+      return new AppError('CONFLICT')
   }
 }
 

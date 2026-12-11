@@ -16,6 +16,7 @@ const row = {
   leaver_name: null,
   prepared_by: '712020:admin',
   status: 'scanning',
+  default_successor: null,
 }
 
 describe('handovers in handover', () => {
@@ -30,6 +31,7 @@ describe('handovers in handover', () => {
       leaverName: null,
       preparedBy: '712020:admin',
       status: 'scanning',
+      defaultSuccessor: null,
     })
   })
 
@@ -65,20 +67,28 @@ describe('handovers in handover', () => {
     await expect(handoversIn(sql).listRecent()).resolves.toMatchObject([{ items: 12 }])
   })
 
-  test('marking scanned moves only a scanning handover on', async () => {
+  test('a move names where the handover goes, and happens only from the status named', async () => {
     const sql = scriptedSql()
+    sql.changed(1, 0)
+    const handovers = handoversIn(sql)
 
-    await handoversIn(sql).markScanned('9')
-
-    expect(sql.changes).toEqual([['9']])
+    await expect(handovers.move('9', 'preparing', 'waiting')).resolves.toBe(true)
+    await expect(handovers.move('9', 'preparing', 'waiting')).resolves.toBe(false)
+    expect(sql.changes).toEqual([
+      ['waiting', '9', 'preparing'],
+      ['waiting', '9', 'preparing'],
+    ])
   })
 
-  test('marking scanning again moves only a prepared handover back', async () => {
+  test('the default successor is kept on the handover', async () => {
     const sql = scriptedSql()
+    sql.answer([{ ...row, default_successor: '712020:sam' }])
+    const handovers = handoversIn(sql)
 
-    await handoversIn(sql).markScanning('9')
+    await handovers.setDefaultSuccessor('9', '712020:sam')
 
-    expect(sql.changes).toEqual([['9']])
+    expect(sql.changes).toEqual([['712020:sam', '9']])
+    await expect(handovers.get('9')).resolves.toMatchObject({ defaultSuccessor: '712020:sam' })
   })
 
   test('someone is leaving while a handover for them is open', async () => {

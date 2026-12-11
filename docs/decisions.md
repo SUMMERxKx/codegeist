@@ -11,3 +11,4 @@
 | 2026-12-11 | Sample footprint | Each object recorded before it is made, removed only by recorded id, pages kept ([ADR 0005](adr/0005-sample-footprint.md)) |
 | 2026-12-11 | Scan | Twelve resumable searches; a search refused with 404 or 403 is named as not searched, never counted as zero ([ADR 0006](adr/0006-scan.md)) |
 | 2026-12-11 | Suggestions | Up to three people an item, ranked by evidence with a chip per reason and its source; Teamwork Graph only adds the team signal; the default successor when there is no evidence ([ADR 0007](adr/0007-suggestions.md)) |
+| 2026-12-11 | Review and apply | Edit, default successor, include and note per row; a fresh sweep as the approving admin before Approve; apply from the admin's screen in resumable slices, every call as that admin, each item read back and logged; what cannot move is a checklist row with the reason ([ADR 0008](adr/0008-review-and-apply.md)) |

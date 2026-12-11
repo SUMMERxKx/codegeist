@@ -1,6 +1,9 @@
+import { AppError } from '../../../shared/errors'
 import { productPath, readJson, readNothing, type ProductHttp } from '../product-http'
 import type { Paged } from '../paged'
 import type {
+  Assignees,
+  BulkTask,
   GlobalPermission,
   JiraPort,
   JiraProject,
@@ -20,6 +23,7 @@ type MyPermissionsAnswer = {
 type UserAnswer = {
   accountId: string
   displayName?: string
+  emailAddress?: string
   accountType?: string
   active?: boolean
 }
@@ -46,7 +50,15 @@ type NamedAnswer = { id: string | number; name: string }
 
 type CommentsAnswer = { comments?: { author?: LeadAnswer }[] }
 
-type AssigneesAnswer = { issues?: { fields?: { assignee?: LeadAnswer | null } }[] }
+type AssigneesAnswer = {
+  issues?: { id: string; fields?: { assignee?: LeadAnswer | null } }[]
+}
+
+type OwnedAnswer = { owner?: LeadAnswer }
+
+type EntityErrors = { entityErrors?: Record<string, unknown> }
+
+type BulkTaskAnswer = { status?: string; failedAccessibleIssues?: Record<string, unknown> }
 
 const usersPerPage = 100
 const listLimit = 50
@@ -54,6 +66,9 @@ const workItemLimit = 100
 export const commentLimit = 100
 export const recentLimit = 100
 export const scanPageSize = 50
+export const assigneeBatch = 50
+
+const unfinishedTasks: readonly (string | undefined)[] = ['ENQUEUED', 'RUNNING']
 
 const accountTypeOf = (value: string | undefined): JiraUser['accountType'] =>
   value === 'atlassian' || value === 'app' || value === 'customer' ? value : 'unknown'
@@ -61,6 +76,7 @@ const accountTypeOf = (value: string | undefined): JiraUser['accountType'] =>
 const toJiraUser = (user: UserAnswer): JiraUser => ({
   accountId: user.accountId,
   displayName: user.displayName ?? '',
+  email: user.emailAddress === undefined || user.emailAddress === '' ? null : user.emailAddress,
   accountType: accountTypeOf(user.accountType),
   active: user.active === true,
 })
@@ -105,6 +121,11 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
   const remove = async (path: string) => {
     readNothing(await http({ method: 'DELETE', path }))
   }
+  const put = async (path: string, body: unknown) => {
+    const answer = await http({ method: 'PUT', path, body })
+    return answer.status === 204 ? undefined : readJson(answer)
+  }
+  const ownerOf = async (path: string) => ledBy(((await get(path)) as OwnedAnswer).owner)
 
   const hasGlobalPermission = async (permission: GlobalPermission) => {
     const body = (await get(
@@ -304,14 +325,77 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
       )) as CommentsAnswer
       return accountIdsOf((body.comments ?? []).map(({ author }) => author))
     },
-    getProjectLead: async (projectKey) =>
-      ledBy(((await get(productPath`/rest/api/3/project/${projectKey}`)) as ProjectAnswer).lead),
+    getProjectLead: async (projectIdOrKey) =>
+      ledBy(
+        ((await get(productPath`/rest/api/3/project/${projectIdOrKey}`)) as ProjectAnswer).lead,
+      ),
     listRecentAssignees: async (projectKey, leaverAccountId) => {
       const jql = `project = ${jqlText(projectKey)} AND assignee IS NOT EMPTY AND assignee != ${jqlText(leaverAccountId)} AND updated >= -90d ORDER BY updated DESC`
       const body = (await get(
         productPath`/rest/api/3/search/jql?jql=${jql}&fields=assignee&maxResults=${recentLimit}`,
       )) as AssigneesAnswer
       return accountIdsOf((body.issues ?? []).map(({ fields }) => fields?.assignee))
+    },
+    changeProjectLead: async (projectIdOrKey, accountId) => {
+      await put(productPath`/rest/api/3/project/${projectIdOrKey}`, { leadAccountId: accountId })
+    },
+    readComponentLead: async (componentId) =>
+      ledBy(((await get(productPath`/rest/api/3/component/${componentId}`)) as LedAnswer).lead),
+    changeComponentLead: async (componentId, accountId) => {
+      await put(productPath`/rest/api/3/component/${componentId}`, { leadAccountId: accountId })
+    },
+    readFilterOwner: async (filterId) => {
+      try {
+        return await ownerOf(
+          `${productPath`/rest/api/3/filter/${filterId}`}?overrideSharePermissions=true`,
+        )
+      } catch (error) {
+        // Jira answers 400, not 404, for a filter it cannot find or show the caller.
+        if (error instanceof AppError && error.code === 'REFUSED') throw new AppError('NOT_VISIBLE')
+        throw error
+      }
+    },
+    changeFilterOwner: async (filterId, accountId) => {
+      await put(productPath`/rest/api/3/filter/${filterId}/owner`, { accountId })
+    },
+    readDashboardOwner: (dashboardId) => ownerOf(productPath`/rest/api/3/dashboard/${dashboardId}`),
+    changeDashboardOwner: async (dashboardId, accountId) => {
+      const answer = (await put('/rest/api/3/dashboard/bulk/edit', {
+        action: 'changeOwner',
+        entityIds: [Number(dashboardId)],
+        changeOwnerDetails: { newOwner: accountId, autofixName: true },
+        extendAdminPermissions: true,
+      })) as EntityErrors
+      if (answer.entityErrors?.[dashboardId] !== undefined) throw new AppError('REFUSED')
+    },
+    readAssignees: async (workItemIds): Promise<Assignees> => {
+      if (workItemIds.length === 0) return {}
+      const ids = workItemIds.slice(0, assigneeBatch)
+      const reconcile = ids.map((id) => productPath`&reconcileIssues=${id}`).join('')
+      const body = (await get(
+        `${productPath`/rest/api/3/search/jql?jql=${`id IN (${ids.join(', ')})`}&fields=assignee&maxResults=${assigneeBatch}`}${reconcile}`,
+      )) as AssigneesAnswer
+      return Object.fromEntries(
+        (body.issues ?? []).map(({ id, fields }) => [id, ledBy(fields?.assignee)]),
+      )
+    },
+    assignWorkItems: async (workItemIds, accountId) =>
+      (
+        (await post('/rest/api/3/bulk/issues/fields', {
+          selectedActions: ['assignee'],
+          selectedIssueIdsOrKeys: workItemIds,
+          editedFieldsInput: {
+            singleSelectClearableUserPickerFields: [{ fieldId: 'assignee', user: { accountId } }],
+          },
+          sendBulkNotification: true,
+        })) as { taskId: string }
+      ).taskId,
+    readBulkTask: async (taskId): Promise<BulkTask> => {
+      const body = (await get(productPath`/rest/api/3/bulk/queue/${taskId}`)) as BulkTaskAnswer
+      return {
+        state: unfinishedTasks.includes(body.status) ? 'running' : 'finished',
+        refused: Object.keys(body.failedAccessibleIssues ?? {}),
+      }
     },
     isAssignable: async (projectKey, accountId) =>
       (

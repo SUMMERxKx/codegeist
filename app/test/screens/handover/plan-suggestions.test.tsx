@@ -43,7 +43,9 @@ describe('suggested successors in the plan', () => {
       'Kind',
       'Suggested, and why',
       'Alternatives',
-      'How it moves',
+      'Successor',
+      'Note',
+      'Status',
     ])
   })
 

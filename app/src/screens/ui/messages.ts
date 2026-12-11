@@ -1,4 +1,11 @@
 import type { TeamSignal } from '../../features/handover/get-plan'
+import type {
+  ItemReason,
+  ItemState,
+  Refusal,
+  StateCounts,
+} from '../../features/handover/item-state'
+import type { PersonLabel } from '../../features/handover/people-labels'
 import type { Handover, HandoverStatus } from '../../features/handover/list-handovers'
 import type { SkipReason as ScanSkipReason } from '../../features/item-types/collector'
 import type { SkipReason } from '../../features/sample/plan-sample'
@@ -25,8 +32,10 @@ const errorWords: Record<ErrorCode, string> = {
   INVALID_INPUT: 'Handover could not read that request. Reload the page and try again.',
   NOT_VISIBLE:
     'The product answered "not found". It may not be on this site, or you cannot see it.',
-  REFUSED: 'Atlassian turned this down. The app logs say which call and why.',
+  REFUSED:
+    'Atlassian turned this down. Check the item there and try again. The app logs say which call and why.',
   RATE_LIMITED: 'Atlassian asked Handover to slow down. Try again in a minute.',
+  CONFLICT: 'Someone changed it at the same moment. Try again.',
   PRODUCT_NOT_CONNECTED: 'Handover is not installed in this product on this site.',
   PRODUCT_UNAVAILABLE: 'The product did not answer. Try again in a minute.',
   SCHEMA_NOT_READY: 'The database is still being set up. Try again in a minute.',
@@ -179,10 +188,196 @@ export const kindWords: Record<ItemType, string> = {
   request: 'Open request they raised',
 }
 
-export const modeLozenges: Record<ItemMode, { words: string; appearance: 'success' | 'moved' }> = {
-  auto: { words: 'Automatic', appearance: 'success' },
-  manual: { words: 'Checklist', appearance: 'moved' },
+export const modeWords: Record<ItemMode, string> = {
+  auto: 'Moves automatically',
+  manual: 'On the checklist',
 }
+
+const stateLozenge = (words: string, appearance: Appearance) => ({ words, appearance })
+
+export const stateLozenges: Record<ItemState, { words: string; appearance: Appearance }> = {
+  ready: stateLozenge('Ready', 'success'),
+  choose: stateLozenge('Fix needed', 'removed'),
+  refused: stateLozenge('Fix needed', 'removed'),
+  failed: stateLozenge('Fix needed', 'removed'),
+  excluded: stateLozenge('Excluded', 'default'),
+  by_hand: stateLozenge('Checklist', 'moved'),
+  moved: stateLozenge('Moved', 'success'),
+  changed: stateLozenge('Skipped', 'default'),
+  gone: stateLozenge('Checklist', 'moved'),
+  not_allowed: stateLozenge('Checklist', 'moved'),
+}
+
+export const refusalWords: Record<Refusal, string> = {
+  leaver: 'That is the person who is leaving.',
+  unknown: 'Jira does not know this person.',
+  not_a_person: 'That account is an app or a customer, not a person.',
+  inactive: 'That account is deactivated.',
+  leaving: 'That person has a handover of their own.',
+  not_assignable: 'That person cannot be assigned work in this project.',
+  owns_filter_named_alike:
+    'That person already owns a filter with this name. Rename one of the two filters in Jira first.',
+}
+
+const isRefusal = (reason: ItemReason): reason is Refusal => Object.hasOwn(refusalWords, reason)
+
+export const itemReasonWords = (reason: ItemReason): string =>
+  isRefusal(reason) ? refusalWords[reason] : wordsForError(reason)
+
+const stateWords: Partial<Record<ItemState, string>> = {
+  choose: 'Choose a person.',
+  changed: 'Changed since the scan: someone else owns it now, so Handover leaves it alone.',
+  gone: 'You cannot see it, or it is archived. Check it by hand.',
+  not_allowed: 'You are not allowed to change it. Ask someone who can.',
+}
+
+export const itemStateWords = (state: ItemState, reason: ItemReason | null): string | undefined =>
+  reason !== null && state !== 'changed' ? itemReasonWords(reason) : stateWords[state]
+
+export const personWords = (accountId: string, label: PersonLabel | undefined): string => {
+  const name = label?.name === undefined || label.name === '' ? 'Unnamed account' : label.name
+  return `${name} · ${label?.email ?? accountId}`
+}
+
+export const noSuccessorChosenWords = 'Nobody yet'
+
+export const successorPickerWords = 'Search by name, email or account id'
+
+export const notePlaceholderWords = 'Add a note for the successor'
+
+export const defaultSuccessorWords =
+  'Give one person every item that has no successor yet, or every item in this plan.'
+
+export const onlyUnchosenWords = 'Only rows without a choice'
+
+export const defaultChosenWords = (count: number): string =>
+  count === 1
+    ? 'The default successor now has 1 item.'
+    : `The default successor now has ${count} items.`
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
+
+export const whoGetsWhatWords = (
+  successors: { accountId: string; count: number }[],
+  people: Record<string, PersonLabel>,
+): string =>
+  successors.length === 0
+    ? 'Nobody has been chosen yet.'
+    : successors
+        .map(
+          ({ accountId, count }) =>
+            `${personWords(accountId, people[accountId])}: ${itemsWords(count)}`,
+        )
+        .join('. ')
+
+export const reviewCountsWords = (states: StateCounts): string => {
+  const fix = states.choose + states.refused + states.failed
+  const checklist = states.by_hand + states.gone + states.not_allowed
+  return [
+    `${states.ready} ready`,
+    `${fix} ${plural(fix, 'needs', 'need')} a fix`,
+    `${states.excluded} excluded`,
+    `${checklist} on the checklist`,
+  ].join(', ')
+}
+
+export const submitWords =
+  'Submitting locks the plan. A Jira admin then checks every item again as themselves, approves it and applies it.'
+
+export const changedSinceScanWords = (states: StateCounts, appeared: number): string[] =>
+  [
+    states.changed > 0 &&
+      `${plural(states.changed, '1 now belongs', `${states.changed} now belong`)} to someone else. ${plural(states.changed, 'It', 'They')} will be skipped.`,
+    states.gone > 0 &&
+      `${plural(states.gone, '1 is', `${states.gone} are`)} archived or hidden from you. ${plural(states.gone, 'It goes', 'They go')} to the checklist.`,
+    states.not_allowed > 0 &&
+      `${plural(states.not_allowed, '1 is', `${states.not_allowed} are`)} not yours to change. ${plural(states.not_allowed, 'It goes', 'They go')} to the checklist.`,
+    appeared > 0 && `${plural(appeared, '1 is', `${appeared} are`)} new since the scan.`,
+  ].filter((line): line is string => typeof line === 'string')
+
+export const blockersWords = (states: StateCounts): string => {
+  const blocking = states.choose + states.refused
+  return `${plural(blocking, '1 item needs', `${blocking} items need`)} a successor from you before you can approve. Use the tabs below.`
+}
+
+export const checkProgressWords = (done: number, total: number): string =>
+  `Checking every item again as you: ${done} of ${total}`
+
+export const checkBusyWords =
+  'Someone else is checking this plan right now. This carries on when they finish.'
+
+export const approveWords =
+  'Approving starts moving items from this tab, as you. Leads move first, then filters, dashboards, work items and pages.'
+
+export const planChangedWords =
+  'The plan changed since you opened it. It has been reloaded: look again, then approve.'
+
+export const applyOrderWords =
+  'Leads first, then filters, dashboards, work items and pages. Each item is read again just before it moves, and skipped if someone else owns it now.'
+
+export const keepOpenWords =
+  'Keep this tab open and in front. Only your open screen can act as you. If it closes, nothing is lost: Continue picks up where it stopped.'
+
+export const movedProgressWords = (done: number, total: number): string =>
+  `${done} of ${total} done`
+
+export const resumeWords = (done: number, total: number): string =>
+  `Applying stopped at ${done} of ${total}. The tab closed or lost its place. Nothing is lost.`
+
+export const applyBusyWords =
+  'Someone else is applying this handover right now. This carries on when they finish.'
+
+export const outcomeWords = (states: StateCounts): string => {
+  const checklist = states.by_hand + states.gone + states.not_allowed
+  return [
+    `${states.moved} moved`,
+    `${states.changed} skipped`,
+    `${checklist} on the checklist`,
+    `${states.failed} not moved`,
+  ].join(', ')
+}
+
+export const retryWords = (failed: number): string =>
+  `${plural(failed, '1 item was', `${failed} items were`)} not moved. Each row says why. Retry once the cause is fixed.`
+
+export const checklistIntroWords =
+  'Handover cannot find or move these, so it never counts them as covered. Check each one by hand.'
+
+export const cannotMove: { what: string; why: string; where: string }[] = [
+  {
+    what: 'Private dashboards the leaver owns',
+    why: 'Jira leaves private dashboards out of search, even for an admin.',
+    where: 'Ask the leaver to share or hand them over in Jira before they go.',
+  },
+  {
+    what: 'Board admins and board settings',
+    why: 'Handover moves the filter behind a board, and the board keeps working, but it does not change board admins.',
+    where: 'Board settings, in each board the leaver administers.',
+  },
+  {
+    what: 'Filter subscriptions',
+    why: 'A subscription belongs to the person who set it up and stops when their account does.',
+    where: 'Each filter’s Subscriptions, set up again by the successor.',
+  },
+  {
+    what: 'Automation rules',
+    why: 'Handover cannot read or change automation rules.',
+    where: 'Jira settings, then System, then Automation rules.',
+  },
+  {
+    what: 'Release drivers',
+    why: 'Handover lists them, and the successor sets themselves as driver.',
+    where: 'Each project’s Releases page.',
+  },
+  {
+    what: 'Confluence content restricted from you, and unpublished drafts',
+    why: 'Confluence hides restricted content and other people’s drafts from search.',
+    where: 'Ask a space admin, or the leaver before they go.',
+  },
+]
+
+export const pageVersionNoteWords =
+  'Each page that moves gets a new version in its history, made by you.'
 
 export const searchWords: Record<CollectorName, string> = {
   project_leads: 'Project leads',
@@ -217,12 +412,14 @@ export const scanProgressWords = (searched: number, total: number): string =>
 export const scanBusyWords =
   'Someone else is scanning this handover right now. This carries on when they finish.'
 
-export const statusLozenges: Record<
-  HandoverStatus,
-  { words: string; appearance: 'inprogress' | 'new' }
-> = {
+type Appearance = 'default' | 'inprogress' | 'moved' | 'new' | 'removed' | 'success'
+
+export const statusLozenges: Record<HandoverStatus, { words: string; appearance: Appearance }> = {
   scanning: { words: 'Scanning', appearance: 'inprogress' },
   preparing: { words: 'Preparing', appearance: 'new' },
+  waiting: { words: 'Waiting', appearance: 'moved' },
+  applying: { words: 'Applying', appearance: 'inprogress' },
+  done: { words: 'Done', appearance: 'success' },
 }
 
 export const handoverLabel = ({ number, leaverName }: Pick<Handover, 'number' | 'leaverName'>) =>

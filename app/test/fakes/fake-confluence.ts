@@ -16,6 +16,10 @@ export type FakePage = ConfluencePage & {
   type: ContentType
   path: string | null
   editors: string[]
+  status?: string
+  version?: number
+  canEdit?: boolean
+  body?: string
 }
 
 export type FakeSpace = ConfluenceSpace & { owner: string | null; blocksApps: boolean }
@@ -26,6 +30,7 @@ export type FakeConfluence = ConfluencePort &
   FailureQueue<keyof ConfluencePort> & { state: ConfluenceState }
 
 export const recordedPageTitle = 'Runbook: payments'
+export const recordedPageOwner = '712020:aaaaaaaa-0000-4000-8000-000000000002'
 
 const asSpace = ({ id, key, name }: ConfluenceSpace): ConfluenceSpace => ({ id, key, name })
 
@@ -34,6 +39,11 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
   const failures = failureQueue<keyof ConfluencePort>()
   let nextId = 300000
   const spaceKeyOf = (spaceId: string) => state.spaces.find(({ id }) => id === spaceId)?.key ?? null
+  const pageOf = (pageId: string) => {
+    const page = state.pages.find(({ id, type }) => id === pageId && type === 'page')
+    if (!page) throw new AppError('NOT_VISIBLE')
+    return page
+  }
   return {
     failNext: failures.failNext,
     state,
@@ -90,6 +100,26 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
       failures.answer('listSpacesBlockingApps', () =>
         tokenPageFrom(state.spaces.filter(({ blocksApps }) => blocksApps).map(asSpace), cursor),
       ),
+    readPage: (pageId) =>
+      failures.answer('readPage', () => {
+        const page = pageOf(pageId)
+        return {
+          id: page.id,
+          title: page.title,
+          status: page.status ?? 'current',
+          ownerId: page.owner,
+          version: page.version ?? 1,
+          storageBody: page.body ?? '',
+          canEdit: page.canEdit ?? true,
+        }
+      }),
+    changePageOwner: (live, accountId) =>
+      failures.answer('changePageOwner', () => {
+        const page = pageOf(live.id)
+        if (page.canEdit === false) throw new AppError('NOT_VISIBLE')
+        if (live.version !== (page.version ?? 1)) throw new AppError('CONFLICT')
+        Object.assign(page, { owner: accountId, version: live.version + 1 })
+      }),
     listPageEditors: (pageId) =>
       failures.answer('listPageEditors', () => {
         const page = state.pages.find(({ id, type }) => id === pageId && type === 'page')
@@ -121,7 +151,7 @@ export const confluenceStateFrom = async (
         (await confluence.findPages(first.id, recordedPageTitle)).map(async (page) => ({
           ...page,
           spaceId: first.id,
-          owner: 'someone-else',
+          owner: recordedPageOwner,
           type: 'page' as const,
           path: null,
           editors: await confluence.listPageEditors(page.id),

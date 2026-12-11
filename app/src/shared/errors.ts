@@ -4,6 +4,7 @@ export type ErrorCode =
   | 'NOT_VISIBLE'
   | 'REFUSED'
   | 'RATE_LIMITED'
+  | 'CONFLICT'
   | 'PRODUCT_NOT_CONNECTED'
   | 'PRODUCT_UNAVAILABLE'
   | 'SCHEMA_NOT_READY'

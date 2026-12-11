@@ -142,3 +142,64 @@ describe('confluence adapter, scan reads', () => {
     await expect(confluence.listPageEditors('2')).resolves.toEqual([])
   })
 })
+
+describe('confluence adapter, page owners', () => {
+  const pagePath = '/wiki/api/v2/pages/7?body-format=storage&include-operations=true'
+  const page = (operations: unknown, extra: Record<string, unknown> = {}) =>
+    recordedHttp({
+      [`GET ${pagePath}`]: {
+        status: 200,
+        body: { id: '7', title: 't', status: 'current', operations, ...extra },
+      },
+    })
+
+  test('a page lists update among what the caller may do, so they may edit it', async () => {
+    const http = page({ results: [{ operation: 'read' }, { operation: 'update' }] })
+
+    await expect(confluenceAdapter(http).readPage('7')).resolves.toMatchObject({ canEdit: true })
+  })
+
+  test('a list without update means the caller may not edit it', async () => {
+    const http = page({ results: [{ operation: 'read' }] })
+
+    await expect(confluenceAdapter(http).readPage('7')).resolves.toMatchObject({ canEdit: false })
+  })
+
+  test('no list says nothing either way, and missing fields read as none', async () => {
+    const http = page(undefined)
+
+    await expect(confluenceAdapter(http).readPage('7')).resolves.toEqual({
+      id: '7',
+      title: 't',
+      status: 'current',
+      ownerId: null,
+      version: 0,
+      storageBody: '',
+      canEdit: true,
+    })
+  })
+
+  test('a new owner is written with the same title and body, as the next version', async () => {
+    const http = recordedHttp({ 'PUT /wiki/api/v2/pages/7': { status: 200, body: {} } })
+    const live = {
+      id: '7',
+      title: 'Runbook',
+      status: 'current',
+      ownerId: 'a',
+      version: 4,
+      storageBody: '<p>b</p>',
+      canEdit: true,
+    }
+
+    await confluenceAdapter(http).changePageOwner(live, 'b', 'Owner changed by Handover')
+
+    expect(http.sent[0]?.body).toEqual({
+      id: '7',
+      status: 'current',
+      title: 'Runbook',
+      body: { representation: 'storage', value: '<p>b</p>' },
+      version: { number: 5, message: 'Owner changed by Handover' },
+      ownerId: 'b',
+    })
+  })
+})
