@@ -7,6 +7,7 @@ export type Access = 'admin'
 export type Route<Value> = {
   access: Access
   run: (caller: Caller) => Promise<Value>
+  summarize?: (value: Value) => Record<string, unknown>
 }
 
 export type Envelope<Value> =
@@ -40,3 +41,5 @@ export const runRoute = async <Value>(
     throw error
   }
 }
+
+export const defineRoute = <Value>(route: Route<Value>): Route<Value> => route
