@@ -1,8 +1,9 @@
 import Resolver from '@forge/resolver'
+import { jiraAccessCheck } from '../features/access/jira-access-check'
 import { checkReadiness } from '../features/setup/check-readiness'
 import { productPortsAsUser } from '../platform/atlassian/product-ports-as-user'
 import { schema } from '../platform/db/schema'
-import { runRoute, type AccessCheck, type Caller, type Route } from '../shared/pipeline'
+import { runRoute, type Caller, type Route } from '../shared/pipeline'
 
 const routes = {
   getReadiness: {
@@ -14,13 +15,11 @@ const routes = {
 const callerFrom = (context: { accountId?: unknown }): Caller | undefined =>
   typeof context.accountId === 'string' ? { accountId: context.accountId } : undefined
 
-const accessAsUser = (): AccessCheck => ({
-  isJiraAdmin: () => productPortsAsUser().jira.hasGlobalPermission('ADMINISTER'),
-})
-
 const resolver = new Resolver()
 for (const [name, route] of Object.entries(routes)) {
-  resolver.define(name, ({ context }) => runRoute(route, callerFrom(context), accessAsUser()))
+  resolver.define(name, ({ context }) =>
+    runRoute(route, callerFrom(context), jiraAccessCheck(productPortsAsUser().jira)),
+  )
 }
 
 export const handler = resolver.getDefinitions()

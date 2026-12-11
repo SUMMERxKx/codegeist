@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run --project unit --coverage",
+    "test:db": "vitest run --project db",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
@@ -26,12 +27,15 @@
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.5",
     "@types/react": "18.3.32",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.2.0",
     "eslint-plugin-sonarjs": "4.2.3",
+    "mysql2": "3.26.6",
     "prettier": "3.10.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }

@@ -53,21 +53,22 @@ Example: every product answer goes through `errorForAnswer` in `platform/atlassi
 
 ## 5. Every product call goes through one port, tested with fakes
 
-Each product (Jira, JSM, Confluence, Teamwork Graph) has one small port: a TypeScript type listing what Handover asks of it. Features know only the port. In production the port's adapter calls Atlassian as the person using the screen. In tests a fake replays responses recorded from a developer site and can inject failures, so whole flows run without a live site.
+Each product (Jira, JSM, Confluence, Teamwork Graph) has one small port: a TypeScript type listing what Handover asks of it. Features know only the port. In production the port's adapter calls Atlassian as the person using the screen. In tests a stateful fake stands in. It starts from responses recorded from a developer site and can be told to fail, so whole flows run without a live site.
 
 ```ts
-test('a 429 becomes RATE_LIMITED with the seconds Jira asked for', async () => {
-  const jira = fakeJira(site)
-  jira.http.failNext(myPermissions, { status: 429, headers: { 'Retry-After': '30' } })
+test('Jira rate limiting the check is reported, not taken as a refusal', async () => {
+  const { jira } = await devSite()
+  jira.failNext('hasGlobalPermission', 'rate-limited')
 
-  await expect(jira.hasGlobalPermission('ADMINISTER')).rejects.toMatchObject({
+  await expect(runRoute(adminRoute(), siteAdmin, jiraAccessCheck(jira))).resolves.toEqual({
+    ok: false,
     code: 'RATE_LIMITED',
     retryAfterSeconds: 30,
   })
 })
 ```
 
-Recordings live in `app/test/recordings`, one folder per product. Before a recording is saved, names and emails are removed and account ids are replaced with made up ones. A fake never calls the network.
+The tests are described in section 7.
 
 ## 6. A layout a new team learns quickly
 
@@ -82,6 +83,7 @@ app/
       resolvers.ts
       jobs.ts
     features/         what Handover does, one folder per job
+      access/         the access check through Jira
       setup/          readiness
     platform/         the only code that reaches Atlassian or Forge SQL
       atlassian/      one port and adapter per product, plus product-http.ts
@@ -89,9 +91,10 @@ app/
     shared/           used by entry, features and platform
       errors.ts
       pipeline.ts
-  test/               mirrors src/ file for file
-    fakes/            fakes for each port
+  test/               mirrors src/ file for file (section 7)
+    fakes/            a stateful fake per port, and devSite()
     recordings/       scrubbed responses recorded from a developer site
+    screens/          the UI Kit test renderer
 docs/
   adr/                one file per decision
   engineering.md      this page
@@ -100,6 +103,53 @@ docs/
 Later chunks add `features/` folders (`handover`, `item-types`, `scan`, `suggest`, `apply`, `page`, `sample`, `maintenance`) and `platform/steps`, the step runner for long jobs.
 
 Imports only point down: `screens` may import types from `features` and anything from `shared`, `entry` imports `features`, `features` import `platform`, and everything may import `shared`. One exported unit per file, named after the file. `features/item-types/filter/find.ts` is tested by `test/features/item-types/filter/find.test.ts`.
+
+## 7. Tests
+
+CI only lets code through when every test passes, so a test is the only proof a change works. Tests state behaviour in their names, and need no comments.
+
+### What each layer tests
+
+| Layer | What it proves | Where | Runs against |
+|---|---|---|---|
+| Unit | One rule in `shared` or a pure part of `features` or `platform`, such as the error envelope, product paths and the migration list | `test/<same path as src>/<file>.test.ts` | Nothing but the code |
+| Contract | Each port's real adapter and its fake give the same answers and fail the same way, from the same recordings. Every adapter maps 401, 403, 404, 429 with Retry-After, and 5xx through the one error mapping | `test/platform/atlassian/<product>/<product>-port.contract.test.ts`, `test/platform/atlassian/error-mapping.test.ts` | Recorded responses |
+| Flow | A feature from its entry to its answer, with every port faked, including each way it can fail | `test/features/<feature>/<file>.test.ts` | `devSite()`: stateful fakes seeded from the recordings |
+| Forge glue | The code that touches Forge (`product-ports-as-user.ts`, `schema.ts`) calls Forge the right way and passes Forge's consent error on untouched | `test/platform/...` | Mocked `@forge/*` modules |
+| Migration | Every step applies cleanly to an empty database and changes nothing when run again, through Forge's own migration runner. Database change 1 refuses a second open handover for one leaver | `test/platform/db/*.db.test.ts` | TiDB 8.5, the engine behind Forge SQL |
+| Screen | What a screen shows for each answer the backend can give, and what its buttons do | `test/screens/<screen>/<screen>.test.tsx` | Forge's real UI Kit renderer and real `invoke`, through a stand-in bridge |
+| Manifest | Scopes match [docs/scopes.md](scopes.md), and every handler, function and resource the manifest names exists | `test/manifest.test.ts` | `manifest.yml` |
+
+Migration tests use a real TiDB because Forge SQL is TiDB, and it differs from MySQL where it matters. `AUTO_RANDOM` is TiDB syntax, and running TiDB's `INDEX IF NOT EXISTS` again adds a second index ([ADR 0003](adr/0003-schema-change-1-in-create-table.md)). A fake would hide both.
+
+Screen tests follow how `@forge/react` tests itself. The component renders through `ForgeReconciler`, and the test reads the document UI Kit would send to Jira. They prove what the screen says and does, not how Jira draws it.
+
+### Fixtures and fakes
+
+- `test/recordings/<product>/`: responses keyed by `METHOD path`, scrubbed of names, emails and real account ids. See `test/recordings/README.md`.
+- `test/fakes/fake-<product>.ts`: a stateful fake per port. It is seeded from the recordings by `<product>StateFrom`. Tests change its `state` directly, and `failNext(operation, failure)` makes the next call fail with `rate-limited`, `unavailable`, `not-allowed`, `not-visible`, `not-connected` or `consent-required`. Every later chunk adds its operations here and reuses `devSite()`.
+- `test/fakes/recorded-http.ts`: the HTTP stand-in that the real adapters run on in contract tests.
+- `test/screens/ui-kit.ts`: renders a screen and finds its text, components and buttons.
+
+### Naming
+
+- A test name is a sentence about behaviour: `a 404 means not visible to the caller, never gone`.
+- `*.test.ts(x)` runs in `npm test`. `*.contract.test.ts` marks a contract suite. `*.db.test.ts` needs TiDB and runs in `npm run test:db`.
+- No skipped tests, no placeholders, and no tests for code that does not exist yet.
+
+### Coverage
+
+`npm test` fails below 95% of lines, statements and functions, or 90% of branches, in `src/shared`, `src/features` and `src/platform`. Port type files are left out because they hold only types. Code that cannot be covered is removed, not excluded.
+
+### Running the database tests locally
+
+The tests use `TIDB_URL`, which defaults to `mysql://root@127.0.0.1:4000`. Start TiDB with Docker:
+
+```
+docker run --rm -p 4000:4000 pingcap/tidb:v8.5.1
+```
+
+Or, without Docker, use the standalone server from `https://tiup-mirrors.pingcap.com/tidb-v8.5.1-linux-amd64.tar.gz`: run `./tidb-server -store unistore -path ""`. Then run `npm run test:db`.
 
 ## How the rules are kept
 
@@ -112,10 +162,11 @@ Imports only point down: `screens` may import types from `features` and anything
 | `features/maintenance` imports only `platform/db` | Same rule. The daily job never calls a product |
 | Jira's retired search endpoint is never used | ESLint `no-restricted-syntax` on the old `/rest/api/3/search` path |
 | One format | Prettier, checked in `npm run lint` |
-| Behaviour | Vitest, `npm test` |
+| Behaviour | Vitest: `npm test` (with coverage thresholds) and `npm run test:db` (TiDB) |
+| Scopes match docs/scopes.md | `test/manifest.test.ts` |
 | A decision change carries its ADR | Review |
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests on every pull request.
+CI (`.github/workflows/ci.yml`) runs two jobs on every pull request: typecheck, lint, and tests with coverage, and in parallel the migration tests on a TiDB service container.
 
 ## Daily commands
 
@@ -123,7 +174,8 @@ Run from `app/`:
 
 | Command | What it does |
 |---|---|
-| `npm run check` | Typecheck, lint and test, the same as CI |
+| `npm run check` | Typecheck, lint, and tests with coverage, the same as CI's first job |
+| `npm run test:db` | The migration tests, against TiDB (section 7) |
 | `npm run format` | Format every file with Prettier |
 | `npm test` | Run the tests once |
 | `forge deploy -e development` | Deploy to the development environment |

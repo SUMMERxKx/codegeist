@@ -1,0 +1,93 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { consentRequired } from '../../fakes/failures'
+
+const forge = vi.hoisted(() => {
+  const response = (body: unknown, status = 200, headers: Record<string, string> = {}) => ({
+    status,
+    headers: { get: (name: string) => headers[name] ?? null },
+    json: () => Promise.resolve(body),
+  })
+  const user = {
+    requestJira: vi.fn(),
+    requestConfluence: vi.fn(),
+    requestTeamworkGraph: vi.fn(),
+  }
+  return { response, user, asUser: vi.fn(() => user) }
+})
+
+vi.mock('@forge/api', () => ({
+  default: { asUser: forge.asUser },
+  assumeTrustedRoute: (path: string) => ({ value: path }),
+}))
+
+const { productPortsAsUser } = await import('../../../src/platform/atlassian/product-ports-as-user')
+
+beforeEach(() => {
+  forge.user.requestJira.mockReset()
+  forge.user.requestConfluence.mockReset()
+  forge.user.requestTeamworkGraph.mockReset()
+})
+
+describe('product ports as the user', () => {
+  test('Jira calls go to requestJira as the user, asking for JSON', async () => {
+    forge.user.requestJira.mockResolvedValue(
+      forge.response({ permissions: { ADMINISTER: { havePermission: true } } }),
+    )
+
+    await expect(productPortsAsUser().jira.hasGlobalPermission('ADMINISTER')).resolves.toBe(true)
+    expect(forge.asUser).toHaveBeenCalled()
+    expect(forge.user.requestJira).toHaveBeenCalledWith(
+      { value: '/rest/api/3/mypermissions?permissions=ADMINISTER' },
+      { method: 'GET', headers: { Accept: 'application/json' } },
+    )
+  })
+
+  test('JSM calls go through Jira', async () => {
+    forge.user.requestJira.mockResolvedValue(forge.response({ isLastPage: true, values: [] }))
+
+    await productPortsAsUser().jsm.listServiceDesks(10)
+
+    expect(forge.user.requestJira).toHaveBeenCalledWith(
+      { value: '/rest/servicedeskapi/servicedesk?start=0&limit=50' },
+      expect.anything(),
+    )
+  })
+
+  test('Confluence calls go to requestConfluence as the user', async () => {
+    forge.user.requestConfluence.mockResolvedValue(forge.response({ results: [] }))
+
+    await productPortsAsUser().confluence.listSpaces(1)
+
+    expect(forge.user.requestConfluence).toHaveBeenCalledWith(
+      { value: '/wiki/api/v2/spaces?limit=1' },
+      { method: 'GET', headers: { Accept: 'application/json' } },
+    )
+  })
+
+  test('Teamwork Graph calls go to requestTeamworkGraph as the user', async () => {
+    forge.user.requestTeamworkGraph.mockResolvedValue(
+      forge.response({ data: { atlassianUserInTeams: { edges: [{}] } } }),
+    )
+
+    await expect(productPortsAsUser().graph.countTeamsOfUser('712020:a')).resolves.toBe(1)
+    expect(forge.user.requestTeamworkGraph).toHaveBeenCalledWith(expect.any(String), {
+      userId: 'ari:cloud:identity::user/712020:a',
+    })
+  })
+
+  test('the status and headers Forge returns reach the error mapping', async () => {
+    forge.user.requestJira.mockResolvedValue(forge.response({}, 429, { 'Retry-After': '7' }))
+
+    await expect(productPortsAsUser().jira.listUsers(1)).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      retryAfterSeconds: 7,
+    })
+  })
+
+  test('the consent request Forge throws is passed on untouched', async () => {
+    const consent = consentRequired()
+    forge.user.requestJira.mockRejectedValue(consent)
+
+    await expect(productPortsAsUser().jira.listUsers(1)).rejects.toBe(consent)
+  })
+})

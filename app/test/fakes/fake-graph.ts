@@ -1,26 +1,29 @@
 import { graphAdapter } from '../../src/platform/atlassian/graph/graph-adapter'
 import type { GraphPort } from '../../src/platform/atlassian/graph/graph-port'
-import { recordedHttp, type Recording } from './recorded-http'
+import { failureQueue, type FailureQueue } from './failures'
+import { recordedGraph } from './recorded-graph'
+import type { Recording } from './recorded-http'
 
-export type FakeGraph = GraphPort & {
-  failNext: (recording: Recording) => void
-  variables: Record<string, unknown>[]
-}
+export type GraphState = { teamCountByAccount: Record<string, number> }
 
-const graphRoute = 'POST /graphql/twg'
+export type FakeGraph = GraphPort & FailureQueue<keyof GraphPort> & { state: GraphState }
 
-export const fakeGraph = (recording: Recording): FakeGraph => {
-  const http = recordedHttp({ [graphRoute]: recording })
-  const variables: Record<string, unknown>[] = []
-  const port = graphAdapter((_query, sent) => {
-    variables.push(sent)
-    return http({ method: 'POST', path: '/graphql/twg' })
-  })
+export const fakeGraph = (initial: GraphState): FakeGraph => {
+  const state = structuredClone(initial)
+  const failures = failureQueue<keyof GraphPort>()
   return {
-    ...port,
-    failNext: (failure) => {
-      http.failNext(graphRoute, failure)
-    },
-    variables,
+    failNext: failures.failNext,
+    state,
+    countTeamsOfUser: (accountId) =>
+      failures.answer('countTeamsOfUser', () => state.teamCountByAccount[accountId] ?? 0),
   }
 }
+
+export const graphStateFrom = async (
+  recording: Recording,
+  accountId: string,
+): Promise<GraphState> => ({
+  teamCountByAccount: {
+    [accountId]: await graphAdapter(recordedGraph(recording)).countTeamsOfUser(accountId),
+  },
+})

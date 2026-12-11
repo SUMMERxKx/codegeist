@@ -1,9 +1,8 @@
 import { AppError } from '../../shared/errors'
 
 export type ProductRequest = {
-  method: 'GET' | 'POST' | 'PUT'
+  method: 'GET'
   path: string
-  body?: unknown
 }
 
 export type ProductAnswer = {

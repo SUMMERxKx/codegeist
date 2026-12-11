@@ -1,34 +1,35 @@
 import { describe, expect, test } from 'vitest'
-import { checkReadiness, type ReadinessPorts } from '../../../src/features/setup/check-readiness'
-import { AppError } from '../../../src/shared/errors'
-import { fakeConfluence } from '../../fakes/fake-confluence'
-import { fakeGraph } from '../../fakes/fake-graph'
-import { fakeJira } from '../../fakes/fake-jira'
-import { fakeJsm } from '../../fakes/fake-jsm'
+import { checkReadiness, type Readiness } from '../../../src/features/setup/check-readiness'
+import { migrations } from '../../../src/platform/db/migrations'
+import { devSite, siteAdmin, type DevSite } from '../../fakes/dev-site'
 import { fakeSchema } from '../../fakes/fake-schema'
-import confluenceSite from '../../recordings/confluence/site.json'
-import teamsOfUser from '../../recordings/graph/teams-of-user.json'
-import jiraSite from '../../recordings/jira/site.json'
-import jsmSite from '../../recordings/jsm/site.json'
+import type { Failure } from '../../fakes/failures'
 
-const notConnectedError = new AppError('PRODUCT_NOT_CONNECTED')
-const caller = { accountId: '712020:aaaaaaaa-0000-4000-8000-000000000001' }
+const check = (site: DevSite) => checkReadiness(site, siteAdmin)
 
-const devSite = () => ({
-  jira: fakeJira(jiraSite),
-  jsm: fakeJsm(jsmSite),
-  confluence: fakeConfluence(confluenceSite),
-  graph: fakeGraph(teamsOfUser),
-  schema: fakeSchema(),
-})
+const rows = ['confluence', 'teamworkGraph', 'otherUsers', 'serviceProjects', 'database'] as const
 
-const check = (ports: ReadinessPorts) => checkReadiness(ports, caller)
+const failRow: Record<keyof Readiness, (site: DevSite, failure: Failure) => void> = {
+  confluence: (site, failure) => {
+    site.confluence.failNext('listSpaces', failure)
+  },
+  teamworkGraph: (site, failure) => {
+    site.graph.failNext('countTeamsOfUser', failure)
+  },
+  otherUsers: (site, failure) => {
+    site.jira.failNext('listUsers', failure)
+  },
+  serviceProjects: (site, failure) => {
+    site.jsm.failNext('listServiceDesks', failure)
+  },
+  database: (site, failure) => {
+    site.schema.failNext('pendingMigrations', failure)
+  },
+}
 
 describe('readiness', () => {
-  test('a ready developer site is ready on every line', async () => {
-    const readiness = await check(devSite())
-
-    expect(readiness).toEqual({
+  test('the recorded developer site is ready on every row', async () => {
+    await expect(check(await devSite())).resolves.toEqual({
       confluence: { state: 'ready', reason: 'CONNECTED', count: 0, names: [] },
       teamworkGraph: { state: 'ready', reason: 'ANSWERS', count: 2, names: [] },
       otherUsers: { state: 'ready', reason: 'FOUND', count: 2, names: [] },
@@ -37,50 +38,76 @@ describe('readiness', () => {
     })
   })
 
-  test('counts only other active people, never the caller, apps, customers or the inactive', async () => {
-    const site = devSite()
-    site.jira.http.failNext('GET /rest/api/3/users/search?startAt=0&maxResults=100', {
-      status: 200,
-      body: [
-        { accountId: caller.accountId, accountType: 'atlassian', active: true },
-        { accountId: '712020:gone', accountType: 'atlassian', active: false },
-        { accountId: '557058:bot', accountType: 'app', active: true },
-        { accountId: 'qm:customer', accountType: 'customer', active: true },
-      ],
+  test.each(rows)('%s fails on its own and every other row stays ready', async (broken) => {
+    const site = await devSite()
+    failRow[broken](site, 'unavailable')
+
+    const readiness = await check(site)
+
+    expect(readiness[broken]).toEqual({
+      state: 'attention',
+      reason: 'FAILED',
+      code: 'PRODUCT_UNAVAILABLE',
+      count: 0,
+      names: [],
     })
+    for (const row of rows.filter((other) => other !== broken)) {
+      expect(readiness[row].state).toBe('ready')
+    }
+  })
+
+  test.each(rows)('consent needed by %s is passed to Forge, never shown as a row', async (row) => {
+    const site = await devSite()
+    failRow[row](site, 'consent-required')
+
+    await expect(check(site)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' })
+  })
+
+  test('a rate limited row says so and keeps the wait', async () => {
+    const site = await devSite()
+    site.jira.failNext('listUsers', 'rate-limited')
 
     await expect(check(site)).resolves.toMatchObject({
-      otherUsers: { state: 'attention', reason: 'NONE' },
+      otherUsers: { state: 'attention', reason: 'FAILED', code: 'RATE_LIMITED' },
     })
   })
 
-  test('Confluence not connected is a line to act on, not a failed check', async () => {
-    const site = devSite()
-    const notConnected = { ...site.confluence, listSpaces: () => Promise.reject(notConnectedError) }
+  test('counts only other active people, never the caller, apps, customers or the inactive', async () => {
+    const site = await devSite()
+    for (const user of site.jira.state.users) {
+      if (user.accountId !== siteAdmin.accountId) user.active = false
+    }
 
-    await expect(check({ ...site, confluence: notConnected })).resolves.toMatchObject({
+    await expect(check(site)).resolves.toMatchObject({
+      otherUsers: { state: 'attention', reason: 'NONE', count: 0 },
+    })
+  })
+
+  test('a site with a thousand people or more says at least', async () => {
+    const site = await devSite()
+    site.jira.state.users = Array.from({ length: 1000 }, (_, index) => ({
+      accountId: `712020:person-${index}`,
+      accountType: 'atlassian' as const,
+      active: true,
+    }))
+
+    await expect(check(site)).resolves.toMatchObject({
+      otherUsers: { state: 'ready', reason: 'AT_LEAST', count: 1000 },
+    })
+  })
+
+  test('Confluence not connected is a row to act on, not a failure', async () => {
+    const site = await devSite()
+    site.confluence.failNext('listSpaces', 'not-connected')
+
+    await expect(check(site)).resolves.toMatchObject({
       confluence: { state: 'attention', reason: 'NOT_CONNECTED' },
     })
   })
 
-  test('a Teamwork Graph failure leaves the other lines ready', async () => {
-    const site = devSite()
-    site.graph.failNext({ status: 500 })
-
-    const readiness = await check(site)
-
-    expect(readiness.teamworkGraph).toMatchObject({
-      state: 'attention',
-      reason: 'FAILED',
-      code: 'PRODUCT_UNAVAILABLE',
-    })
-    expect(readiness.confluence.state).toBe('ready')
-    expect(readiness.database.state).toBe('ready')
-  })
-
-  test('a graph that knows no team for the caller is a line to act on', async () => {
-    const site = devSite()
-    site.graph.failNext({ status: 200, body: { data: { atlassianUserInTeams: { edges: [] } } } })
+  test('a graph that knows no team for the caller is a row to act on', async () => {
+    const site = await devSite()
+    site.graph.state.teamCountByAccount = {}
 
     await expect(check(site)).resolves.toMatchObject({
       teamworkGraph: { state: 'attention', reason: 'NO_TEAMS' },
@@ -88,33 +115,29 @@ describe('readiness', () => {
   })
 
   test('a site with no service project says so', async () => {
-    const site = devSite()
-    site.jsm.http.failNext('GET /rest/servicedeskapi/servicedesk?start=0&limit=50', {
-      status: 200,
-      body: { isLastPage: true, values: [] },
-    })
+    const site = await devSite()
+    site.jsm.state.serviceDesks = []
 
     await expect(check(site)).resolves.toMatchObject({
       serviceProjects: { state: 'attention', reason: 'NONE' },
     })
   })
 
-  test('pending migrations are started and counted', async () => {
-    const schema = fakeSchema(['v008_add_handover_open_leaver', 'v009_index_handover_open_leaver'])
+  test('pending migrations are counted and started again', async () => {
+    const schema = fakeSchema(migrations.slice(0, -2).map(({ name }) => name))
+    const site = { ...(await devSite()), schema }
 
-    const readiness = await check({ ...devSite(), schema })
+    const readiness = await check(site)
 
     expect(readiness.database).toMatchObject({ state: 'attention', reason: 'SETTING_UP', count: 2 })
-    expect(schema.starts).toBe(1)
+    expect(schema.state.starts).toBe(1)
   })
 
-  test('a consent request from Forge is not swallowed into a line', async () => {
-    const site = devSite()
-    const consent = Object.assign(new Error('Authentication Required'), {
-      name: 'NEEDS_AUTHENTICATION_ERR',
-    })
-    const needsConsent = { ...site.jsm, listServiceDesks: () => Promise.reject(consent) }
+  test('a ready database is not migrated again', async () => {
+    const site = await devSite()
 
-    await expect(check({ ...site, jsm: needsConsent })).rejects.toBe(consent)
+    await check(site)
+
+    expect(site.schema.state.starts).toBe(0)
   })
 })

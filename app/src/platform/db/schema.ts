@@ -1,6 +1,6 @@
 import { Queue } from '@forge/events'
 import { ForgeSQLAPIError, migrationRunner } from '@forge/sql'
-import { migrations } from './migrations'
+import { enqueueAll, migrations } from './migrations'
 import type { SchemaPort } from './schema-port'
 
 const migrationQueueKey = 'schema-migrations'
@@ -8,10 +8,7 @@ const migrationQueueKey = 'schema-migrations'
 const retryWindowMs = 60_000
 const retryPauseMs = 5_000
 
-const runner = migrations.reduce(
-  (queued, { name, statement }) => queued.enqueue(name, statement),
-  migrationRunner,
-)
+const runner = enqueueAll(migrationRunner)
 
 const appliedMigrations = async () => {
   try {

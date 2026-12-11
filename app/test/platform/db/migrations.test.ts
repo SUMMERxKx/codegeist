@@ -14,9 +14,15 @@ describe('migrations', () => {
   test('only add, and every step is safe to run twice', () => {
     for (const { statement } of migrations) {
       expect(statement).toMatch(
-        /^(CREATE TABLE IF NOT EXISTS|ALTER TABLE \w+ ADD COLUMN IF NOT EXISTS|CREATE (UNIQUE )?INDEX IF NOT EXISTS)/,
+        /^(CREATE TABLE IF NOT EXISTS|ALTER TABLE \w+ ADD COLUMN IF NOT EXISTS)/,
       )
       expect(statement).not.toMatch(/\b(DROP|RENAME|MODIFY|CHANGE)\b/i)
+    }
+  })
+
+  test('never add an index with IF NOT EXISTS, which TiDB repeats as a second index', () => {
+    for (const { statement } of migrations) {
+      expect(statement).not.toMatch(/INDEX IF NOT EXISTS/i)
     }
   })
 
@@ -36,14 +42,11 @@ describe('migrations', () => {
     ])
   })
 
-  test('keep one open handover per leaver with a unique index on its own column', () => {
-    expect(names.slice(-2)).toEqual([
-      'v008_add_handover_open_leaver',
-      'v009_index_handover_open_leaver',
-    ])
-    expect(migrations.at(-1)?.statement).toBe(
-      'CREATE UNIQUE INDEX IF NOT EXISTS uq_handover_open_leaver ON handover (open_leaver_account_id)',
-    )
+  test('keep one open handover per leaver with a unique key on its own column', () => {
+    const handover = migrations.find(({ name }) => name === 'v001_create_handover')?.statement
+
+    expect(handover).toContain('open_leaver_account_id VARCHAR(128) NULL')
+    expect(handover).toContain('UNIQUE KEY uq_handover_open_leaver (open_leaver_account_id)')
   })
 
   test('ids are random within what JavaScript holds exactly, never auto increment', () => {

@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   check:
+    name: typecheck, lint, tests and coverage
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -25,3 +26,29 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+
+  database:
+    name: migrations on TiDB
+    runs-on: ubuntu-latest
+    services:
+      tidb:
+        image: pingcap/tidb:v8.5.1
+        ports:
+          - 4000:4000
+          - 10080:10080
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Wait for TiDB
+        run: timeout 90 bash -c 'until curl -sf http://127.0.0.1:10080/status; do sleep 2; done'
+      - run: npm run test:db
+        env:
+          TIDB_URL: mysql://root@127.0.0.1:4000

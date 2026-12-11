@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { fakeJira } from '../../../fakes/fake-jira'
-import site from '../../../recordings/jira/site.json'
+import { jiraAdapter } from '../../../../src/platform/atlassian/jira/jira-adapter'
+import { recordedHttp } from '../../../fakes/recorded-http'
 
-const myPermissions = 'GET /rest/api/3/mypermissions?permissions=ADMINISTER'
-const firstUsersPage = 'GET /rest/api/3/users/search?startAt=0&maxResults=100'
+const usersPage = (startAt: number) =>
+  `GET /rest/api/3/users/search?startAt=${startAt}&maxResults=100`
 
-const userPage = (from: number, size: number) =>
+const users = (from: number, size: number) =>
   Array.from({ length: size }, (_, index) => ({
     accountId: `712020:user-${from + index}`,
     accountType: 'atlassian',
@@ -13,60 +13,38 @@ const userPage = (from: number, size: number) =>
   }))
 
 describe('jira adapter', () => {
-  test('reads Administer Jira from the recorded permissions answer', async () => {
-    const jira = fakeJira(site)
-
-    await expect(jira.hasGlobalPermission('ADMINISTER')).resolves.toBe(true)
-  })
-
-  test('a 429 becomes RATE_LIMITED with the seconds Jira asked for', async () => {
-    const jira = fakeJira(site)
-    jira.http.failNext(myPermissions, { status: 429, headers: { 'Retry-After': '30' } })
-
-    await expect(jira.hasGlobalPermission('ADMINISTER')).rejects.toMatchObject({
-      code: 'RATE_LIMITED',
-      retryAfterSeconds: 30,
-    })
-  })
-
-  test('a 404 means not visible to the caller, never gone', async () => {
-    const jira = fakeJira(site)
-    jira.http.failNext(myPermissions, { status: 404 })
-
-    await expect(jira.hasGlobalPermission('ADMINISTER')).rejects.toMatchObject({
-      code: 'NOT_VISIBLE',
-    })
-  })
-
-  test('lists users with their type and whether they are active', async () => {
-    const users = await fakeJira(site).listUsers(1000)
-
-    expect(users).toHaveLength(6)
-    expect(users[3]).toEqual({
-      accountId: '712020:aaaaaaaa-0000-4000-8000-000000000004',
-      accountType: 'atlassian',
-      active: false,
-    })
-    expect(users.map((user) => user.accountType)).toContain('app')
-  })
-
   test('pages through users until a short page', async () => {
-    const jira = fakeJira({
-      [firstUsersPage]: { status: 200, body: userPage(0, 100) },
-      'GET /rest/api/3/users/search?startAt=100&maxResults=100': {
-        status: 200,
-        body: userPage(100, 7),
-      },
+    const http = recordedHttp({
+      [usersPage(0)]: { status: 200, body: users(0, 100) },
+      [usersPage(100)]: { status: 200, body: users(100, 7) },
     })
 
-    await expect(jira.listUsers(1000)).resolves.toHaveLength(107)
-    expect(jira.http.calls).toHaveLength(2)
+    await expect(jiraAdapter(http).listUsers(1000)).resolves.toHaveLength(107)
+    expect(http.calls).toEqual([usersPage(0), usersPage(100)])
   })
 
-  test('stops at the most users asked for', async () => {
-    const jira = fakeJira({ [firstUsersPage]: { status: 200, body: userPage(0, 100) } })
+  test('stops asking once it has the most users wanted', async () => {
+    const http = recordedHttp({ [usersPage(0)]: { status: 200, body: users(0, 100) } })
 
-    await expect(jira.listUsers(100)).resolves.toHaveLength(100)
-    expect(jira.http.calls).toEqual([firstUsersPage])
+    await expect(jiraAdapter(http).listUsers(100)).resolves.toHaveLength(100)
+    expect(http.calls).toEqual([usersPage(0)])
+  })
+
+  test('an account type Jira adds later reads as unknown', async () => {
+    const http = recordedHttp({
+      [usersPage(0)]: { status: 200, body: [{ accountId: '1', accountType: 'robot' }] },
+    })
+
+    await expect(jiraAdapter(http).listUsers(10)).resolves.toEqual([
+      { accountId: '1', accountType: 'unknown', active: false },
+    ])
+  })
+
+  test('a permission missing from the answer is not held', async () => {
+    const http = recordedHttp({
+      'GET /rest/api/3/mypermissions?permissions=ADMINISTER': { status: 200, body: {} },
+    })
+
+    await expect(jiraAdapter(http).hasGlobalPermission('ADMINISTER')).resolves.toBe(false)
   })
 })

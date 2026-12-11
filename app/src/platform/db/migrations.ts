@@ -25,7 +25,9 @@ export const migrations: readonly Migration[] = [
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   closed_at DATETIME(3) NULL,
+  open_leaver_account_id VARCHAR(128) NULL,
   UNIQUE KEY uq_handover_number (number),
+  UNIQUE KEY uq_handover_open_leaver (open_leaver_account_id),
   KEY idx_handover_leaver (leaver_account_id, status),
   KEY idx_handover_preparer (prepared_by, status),
   KEY idx_handover_request (request_key),
@@ -139,14 +141,9 @@ export const migrations: readonly Migration[] = [
   KEY idx_key_value_expires (expires_at)
 )`,
   },
-  {
-    name: 'v008_add_handover_open_leaver',
-    statement:
-      'ALTER TABLE handover ADD COLUMN IF NOT EXISTS open_leaver_account_id VARCHAR(128) NULL',
-  },
-  {
-    name: 'v009_index_handover_open_leaver',
-    statement:
-      'CREATE UNIQUE INDEX IF NOT EXISTS uq_handover_open_leaver ON handover (open_leaver_account_id)',
-  },
 ]
+
+type MigrationQueue<Runner> = { enqueue: (name: string, statement: string) => Runner }
+
+export const enqueueAll = <Runner extends MigrationQueue<Runner>>(runner: Runner): Runner =>
+  migrations.reduce((queued, { name, statement }) => queued.enqueue(name, statement), runner)

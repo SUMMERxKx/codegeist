@@ -18,6 +18,3 @@ export class AppError extends Error {
     this.retryAfterSeconds = retryAfterSeconds
   }
 }
-
-export const errorCodeOf = (error: unknown): ErrorCode =>
-  error instanceof AppError ? error.code : 'UNKNOWN'
