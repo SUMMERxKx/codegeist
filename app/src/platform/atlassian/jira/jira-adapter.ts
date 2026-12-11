@@ -44,9 +44,15 @@ type ProjectPolicies = {
 
 type NamedAnswer = { id: string | number; name: string }
 
+type CommentsAnswer = { comments?: { author?: LeadAnswer }[] }
+
+type AssigneesAnswer = { issues?: { fields?: { assignee?: LeadAnswer | null } }[] }
+
 const usersPerPage = 100
 const listLimit = 50
 const workItemLimit = 100
+export const commentLimit = 100
+export const recentLimit = 100
 export const scanPageSize = 50
 
 const accountTypeOf = (value: string | undefined): JiraUser['accountType'] =>
@@ -87,7 +93,10 @@ const pageFrom = <Answer, Value>(
   next: nextStart(startAt, page),
 })
 
-const ledBy = (lead: LeadAnswer | undefined) => lead?.accountId ?? null
+const ledBy = (lead: LeadAnswer | null | undefined) => lead?.accountId ?? null
+
+const accountIdsOf = (people: (LeadAnswer | null | undefined)[]) =>
+  people.flatMap((person) => ledBy(person) ?? [])
 
 export const jiraAdapter = (http: ProductHttp): JiraPort => {
   const get = async (path: string) => readJson(await http({ method: 'GET', path }))
@@ -289,5 +298,26 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
         .filter(({ dataPolicy }) => dataPolicy?.anyContentBlocked === true)
         .map(({ id }) => id.toString())
     },
+    listCommentAuthors: async (workItemId) => {
+      const body = (await get(
+        productPath`/rest/api/3/issue/${workItemId}/comment?orderBy=-created&maxResults=${commentLimit}`,
+      )) as CommentsAnswer
+      return accountIdsOf((body.comments ?? []).map(({ author }) => author))
+    },
+    getProjectLead: async (projectKey) =>
+      ledBy(((await get(productPath`/rest/api/3/project/${projectKey}`)) as ProjectAnswer).lead),
+    listRecentAssignees: async (projectKey, leaverAccountId) => {
+      const jql = `project = ${jqlText(projectKey)} AND assignee IS NOT EMPTY AND assignee != ${jqlText(leaverAccountId)} AND updated >= -90d ORDER BY updated DESC`
+      const body = (await get(
+        productPath`/rest/api/3/search/jql?jql=${jql}&fields=assignee&maxResults=${recentLimit}`,
+      )) as AssigneesAnswer
+      return accountIdsOf((body.issues ?? []).map(({ fields }) => fields?.assignee))
+    },
+    isAssignable: async (projectKey, accountId) =>
+      (
+        (await get(
+          productPath`/rest/api/3/user/assignable/search?project=${projectKey}&accountId=${accountId}&maxResults=${1}`,
+        )) as UserAnswer[]
+      ).some((user) => user.accountId === accountId),
   }
 }

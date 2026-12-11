@@ -17,6 +17,8 @@ type Subject = {
 }
 
 const me = '712020:aaaaaaaa-0000-4000-8000-000000000001'
+const sam = '712020:aaaaaaaa-0000-4000-8000-000000000002'
+const ana = '712020:aaaaaaaa-0000-4000-8000-000000000003'
 const newPage = { spaceId: '98305', title: 'Sample: payments API runbook', storageBody: '<p>x</p>' }
 
 const routes: Record<keyof ConfluencePort, string> = {
@@ -26,6 +28,7 @@ const routes: Record<keyof ConfluencePort, string> = {
   findContentOwnedBy: `GET ${productPath`/wiki/rest/api/search?cql=${`owner = "${me}" AND type IN (page, blogpost, whiteboard, database, embed, folder) ORDER BY id`}&limit=${50}`}`,
   listSpaceOwners: 'GET /wiki/api/v2/spaces?limit=250',
   listSpacesBlockingApps: 'GET /wiki/api/v2/data-policies/spaces?limit=250',
+  listPageEditors: 'GET /wiki/api/v2/pages/200001/versions?limit=50',
 }
 
 const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unknown>> = {
@@ -35,6 +38,7 @@ const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unkno
   findContentOwnedBy: (port) => port.findContentOwnedBy(me, null),
   listSpaceOwners: (port) => port.listSpaceOwners(null),
   listSpacesBlockingApps: (port) => port.listSpacesBlockingApps(null),
+  listPageEditors: (port) => port.listPageEditors('200001'),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -109,6 +113,12 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
     ])
   })
 
+  test('lists who wrote each version of a page, newest first', async () => {
+    const { port } = await make()
+
+    await expect(port.listPageEditors('200001')).resolves.toEqual([ana, ana, sam])
+  })
+
   test('finds pages in a space by their exact title', async () => {
     const { port } = await make()
 
@@ -139,6 +149,17 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
 })
 
 describe('Confluence fake keeps state', () => {
+  test('a created page lists its creator as its only editor, and other content has none', async () => {
+    const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
+
+    const created = await confluence.createPage(newPage)
+
+    await expect(confluence.listPageEditors(created.id)).resolves.toEqual([me])
+    await expect(confluence.listPageEditors('98400')).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+  })
+
   test('a created page is found by its title in its space, owned by the caller', async () => {
     const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
 

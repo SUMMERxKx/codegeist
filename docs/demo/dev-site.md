@@ -72,3 +72,13 @@ To see the scan, open **Apps → Handover** in Jira as a Jira admin, pick yourse
 Each scan slice writes one log line with the step state only, for example `{"route":"scanHandover","outcome":"ok","step":"running"}`. Opening a plan logs the handover id, how many of the twelve searches ran, and any search not run with its reason, such as `"notSearched":["filters NOT_VISIBLE"]`. No names or titles are logged.
 
 No scan had run on version 4 when this was written, so nothing is recorded here yet as observed. The first scan on the site also settles two answers the tests take from Atlassian's reference: that `approvals = pendingBy(accountId)` accepts an account id, and that the component list accepts `componentSource=jira`. If either search is refused, the plan names it as not searched rather than counting it as zero.
+
+## C3: suggested successors
+
+To see suggestions from Jira and Confluence evidence:
+
+1. With the sample made by the site admin, sign in as test account two. Comment on one sample work item and edit one sample page.
+2. As the site admin, open **Apps → Handover** in Jira, open the site admin's own handover (start one if there is none) and press **Scan again**. The scan runs, then suggesting starts by itself.
+3. In the Jira tab, the work item suggests test account two with the chip "Commented once · Jira". In the Confluence tab, the page suggests them with "Edited once · Confluence".
+
+While Teamwork Graph answers "permission checks temporarily unavailable", the plan says it did not answer and the suggestions leave out shared teams. Each suggest slice logs one line with the step state only, for example `{"route":"suggestHandover","outcome":"ok","step":"running"}`.

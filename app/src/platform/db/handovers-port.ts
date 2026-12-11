@@ -27,4 +27,6 @@ export type HandoversPort = {
   get: (id: string) => Promise<Handover | undefined>
   listRecent: () => Promise<HandoverListing[]>
   markScanned: (id: string) => Promise<void>
+  markScanning: (id: string) => Promise<void>
+  isLeaving: (accountId: string) => Promise<boolean>
 }

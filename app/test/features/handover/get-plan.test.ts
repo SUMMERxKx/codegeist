@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { getPlan } from '../../../src/features/handover/get-plan'
+import { scanAgain } from '../../../src/features/scan/scan-again'
 import { scanHandover } from '../../../src/features/scan/scan-handover'
+import { suggestHandover } from '../../../src/features/suggest/suggest-handover'
 import { collectorNames } from '../../../src/features/scan/collectors'
 import { devSite, siteAdmin, type DevSite } from '../../fakes/dev-site'
 import { makeSlice, readySite, untilSettled } from '../sample/sample-site'
@@ -23,6 +25,7 @@ describe('the handover plan', () => {
     await expect(getPlan(site, { handoverId: handover.id })).resolves.toEqual({
       handover,
       scan: { finished: false, searched: 0, total: collectorNames.length, notSearched: [] },
+      suggest: { finished: false, team: null },
       products: [
         { product: 'jira', total: 0, kinds: [] },
         { product: 'confluence', total: 0, kinds: [] },
@@ -85,6 +88,32 @@ describe('the handover plan', () => {
       { collector: 'approvals', reason: 'NO_SERVICE_PROJECT' },
       { collector: 'requests', reason: 'NO_SERVICE_PROJECT' },
     ])
+  })
+
+  test('once suggestions are made, the plan says so and whether teams were used', async () => {
+    const site = await devSite()
+    const handover = await started(site)
+    await scanHandover(site, { handoverId: handover.id })
+    await suggestHandover(site, { handoverId: handover.id })
+
+    await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+      suggest: { finished: true, team: 'found' },
+    })
+  })
+
+  test('scanning again clears the scan and the suggestions, so both run again', async () => {
+    const site = await devSite()
+    const handover = await started(site)
+    await scanHandover(site, { handoverId: handover.id })
+    await suggestHandover(site, { handoverId: handover.id })
+
+    await scanAgain(site, { handoverId: handover.id })
+
+    await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+      handover: { status: 'scanning' },
+      scan: { finished: false, searched: 0 },
+      suggest: { finished: false, team: null },
+    })
   })
 
   test('an unknown handover is not visible', async () => {

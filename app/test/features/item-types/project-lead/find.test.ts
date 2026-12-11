@@ -13,6 +13,7 @@ const project = (index: number, lead: string | null) => ({
   software: true,
   lead,
   blocksApps: false,
+  unassignable: [],
 })
 
 describe('finding projects the leaver leads', () => {

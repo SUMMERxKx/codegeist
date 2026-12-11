@@ -13,22 +13,45 @@ import type { ItemsAnswer } from '../../features/handover/list-items'
 import type { Product } from '../../features/item-types/item-kinds'
 import type { ErrorCode } from '../../shared/errors'
 import { callBackend } from '../ui/call-backend'
-import { itemKindWords, modeLozenges, productWords, wordsForError } from '../ui/messages'
+import {
+  itemKindWords,
+  modeLozenges,
+  noStrongMatchWords,
+  noSuccessorWords,
+  notSuggestedYetWords,
+  productWords,
+  wordsForError,
+} from '../ui/messages'
+import { SuggestedPerson } from './suggested-person'
 
 type Item = ItemsAnswer['items'][number]
 
-type Props = { handoverId: string; product: Product; total: number; loaded: number }
+type Props = {
+  handoverId: string
+  product: Product
+  total: number
+  loaded: number
+  suggesting: boolean
+}
 
 const head = {
   cells: [
     { key: 'item', content: 'Item' },
     { key: 'kind', content: 'Kind' },
+    { key: 'suggested', content: 'Suggested, and why' },
+    { key: 'alternatives', content: 'Alternatives' },
     { key: 'mode', content: 'How it moves' },
   ],
 }
 
-const rowFor = (item: Item) => {
+const withoutSuggestion = (item: Item, suggesting: boolean) => {
+  if (!item.takesSuccessor) return noSuccessorWords
+  return suggesting ? notSuggestedYetWords : noStrongMatchWords
+}
+
+const rowFor = (suggesting: boolean) => (item: Item) => {
   const mode = modeLozenges[item.mode]
+  const [top, ...alternatives] = item.suggestions
   return {
     key: item.id,
     cells: [
@@ -37,12 +60,30 @@ const rowFor = (item: Item) => {
         content: item.url === null ? item.title : <Link href={item.url}>{item.title}</Link>,
       },
       { key: 'kind', content: itemKindWords(item) },
+      {
+        key: 'suggested',
+        content: top ? (
+          <SuggestedPerson suggestion={top} />
+        ) : (
+          <Text>{withoutSuggestion(item, suggesting)}</Text>
+        ),
+      },
+      {
+        key: 'alternatives',
+        content: (
+          <Stack space="space.100">
+            {alternatives.map((alternative) => (
+              <SuggestedPerson key={alternative.accountId} suggestion={alternative} />
+            ))}
+          </Stack>
+        ),
+      },
       { key: 'mode', content: <Lozenge appearance={mode.appearance}>{mode.words}</Lozenge> },
     ],
   }
 }
 
-export const ProductItems = ({ handoverId, product, total, loaded }: Props) => {
+export const ProductItems = ({ handoverId, product, total, loaded, suggesting }: Props) => {
   const [items, setItems] = useState<Item[]>([])
   const [next, setNext] = useState<ItemsAnswer['next']>(null)
   const [loading, setLoading] = useState(false)
@@ -93,7 +134,7 @@ export const ProductItems = ({ handoverId, product, total, loaded }: Props) => {
         <DynamicTable
           label={`Items found in ${productWords[product]}`}
           head={head}
-          rows={items.map(rowFor)}
+          rows={items.map(rowFor(suggesting))}
           rowsPerPage={50}
         />
       )}

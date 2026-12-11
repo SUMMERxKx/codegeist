@@ -14,19 +14,25 @@ import {
 } from '@forge/react'
 import { useNavigate, useParams } from '@forge/react/router'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Plan } from '../../features/handover/get-plan'
+import type { Plan, SuggestProgress } from '../../features/handover/get-plan'
+import type { ScanAgainAnswer } from '../../features/scan/scan-again'
+import type { ErrorCode } from '../../shared/errors'
 import type { Envelope } from '../../shared/pipeline'
 import { callBackend } from '../ui/call-backend'
 import {
   handoverLabel,
   planSummaryWords,
   productWords,
+  scanAgainBusyWords,
   statusLozenges,
+  suggestionRuleWords,
+  teamSignalWords,
   wordsForError,
 } from '../ui/messages'
 import { useSteps } from '../ui/use-steps'
 import { ProductItems } from './product-items'
 import { ScanBanner } from './scan-banner'
+import { SuggestBanner } from './suggest-banner'
 
 const countOf = (plan: Plan, mode: 'auto' | 'manual') =>
   plan.products
@@ -34,11 +40,21 @@ const countOf = (plan: Plan, mode: 'auto' | 'manual') =>
     .filter((kind) => kind.mode === mode)
     .reduce((sum, { count }) => sum + count, 0)
 
+const SuggestionNotes = ({ suggest }: { suggest: SuggestProgress }) => (
+  <Stack space="space.050">
+    <Text>{suggestionRuleWords}</Text>
+    {(suggest.team === 'none' || suggest.team === 'unavailable') && (
+      <Text>{teamSignalWords[suggest.team]}</Text>
+    )}
+  </Stack>
+)
+
 const PlanBody = ({ plan, loaded }: { plan: Plan; loaded: number }) => (
   <Stack space="space.200">
     {plan.scan.finished && (
       <Text>{planSummaryWords(countOf(plan, 'auto'), countOf(plan, 'manual'))}</Text>
     )}
+    {plan.suggest.finished && <SuggestionNotes suggest={plan.suggest} />}
     <Tabs id="handover-products">
       <TabList>
         {plan.products.map(({ product, total }) => (
@@ -52,6 +68,7 @@ const PlanBody = ({ plan, loaded }: { plan: Plan; loaded: number }) => (
             product={product}
             total={total}
             loaded={loaded}
+            suggesting={!plan.suggest.finished}
           />
         </TabPanel>
       ))}
@@ -73,20 +90,47 @@ export const PlanView = () => {
 
   useEffect(load, [load])
 
-  const { view, start } = useSteps('scanHandover', load, payload)
+  const scanning = useSteps('scanHandover', load, payload)
+  const suggesting = useSteps('suggestHandover', load, payload)
+  const [again, setAgain] = useState<ErrorCode | 'busy' | undefined>()
   const answer = loaded?.answer
   const plan = answer?.ok === true ? answer.value : undefined
-  const unfinished = plan !== undefined && !plan.scan.finished
-  const resumed = useRef(false)
+  const unscanned = plan !== undefined && !plan.scan.finished
+  const unsuggested = plan?.scan.finished === true && !plan.suggest.finished
+  const scanStarted = useRef(false)
+  const suggestStarted = useRef(false)
+  const startScan = scanning.start
+  const startSuggest = suggesting.start
 
   useEffect(() => {
-    if (unfinished && !resumed.current) {
-      resumed.current = true
-      start()
+    if (unscanned && !scanStarted.current) {
+      scanStarted.current = true
+      startScan()
     }
-  }, [unfinished, start])
+  }, [unscanned, startScan])
+
+  useEffect(() => {
+    if (unsuggested && !suggestStarted.current) {
+      suggestStarted.current = true
+      startSuggest()
+    }
+  }, [unsuggested, startSuggest])
+
+  const scanAgain = useCallback(() => {
+    void callBackend<ScanAgainAnswer>('scanAgain', payload).then((again) => {
+      if (!again.ok) {
+        setAgain(again.code)
+        return
+      }
+      setAgain(again.value.restarted ? undefined : 'busy')
+      scanStarted.current = false
+      suggestStarted.current = false
+      load()
+    })
+  }, [payload, load])
 
   const status = plan && statusLozenges[plan.handover.status]
+  const settled = plan?.scan.finished === true && plan.suggest.finished
 
   return (
     <Stack space="space.200">
@@ -109,11 +153,25 @@ export const PlanView = () => {
       )}
       {plan && status && (
         <Stack space="space.200">
-          <Inline space="space.100" alignBlock="center">
-            <Heading size="large">{handoverLabel(plan.handover)}</Heading>
-            <Lozenge appearance={status.appearance}>{status.words}</Lozenge>
+          <Inline spread="space-between" alignBlock="center">
+            <Inline space="space.100" alignBlock="center">
+              <Heading size="large">{handoverLabel(plan.handover)}</Heading>
+              <Lozenge appearance={status.appearance}>{status.words}</Lozenge>
+            </Inline>
+            {settled && <Button onClick={scanAgain}>Scan again</Button>}
           </Inline>
-          <ScanBanner scan={plan.scan} view={view} onRetry={start} />
+          {again === 'busy' && (
+            <SectionMessage appearance="information" title="Already working on this handover">
+              <Text>{scanAgainBusyWords}</Text>
+            </SectionMessage>
+          )}
+          {again !== undefined && again !== 'busy' && (
+            <SectionMessage appearance="error" title="Handover could not scan again">
+              <Text>{wordsForError(again)}</Text>
+            </SectionMessage>
+          )}
+          <ScanBanner scan={plan.scan} view={scanning.view} onRetry={startScan} />
+          {plan.scan.finished && <SuggestBanner view={suggesting.view} onRetry={startSuggest} />}
           <PlanBody plan={plan} loaded={loaded?.times ?? 0} />
         </Stack>
       )}

@@ -40,6 +40,35 @@ describe('listing a product’s items', () => {
     expect(second.next).toBeNull()
   })
 
+  test('each item comes with its suggestions, best first, and whether it takes a successor', async () => {
+    const site = await devSite()
+    await site.items.save('5', 'admin', [
+      filter('1'),
+      { ...filter('2'), itemType: 'blocked_project', mode: 'manual' },
+    ])
+    const [first] = site.items.state.rows
+    const reasons = [
+      { kind: 'same_team', source: 'teamwork_graph', points: 4, count: 0, place: null },
+    ] as const
+    await site.suggestions.replace('5', first?.id ?? '', [
+      { accountId: '712020:sam', score: 4, reasons: [...reasons] },
+      { accountId: '712020:ana', score: 4, reasons: [...reasons] },
+    ])
+
+    const page = await listItems(site, { handoverId: '5', product: 'jira', after: null })
+
+    expect(
+      page.items.map(({ itemType, takesSuccessor, suggestions }) => ({
+        itemType,
+        takesSuccessor,
+        people: suggestions.map(({ accountId }) => accountId),
+      })),
+    ).toEqual([
+      { itemType: 'blocked_project', takesSuccessor: false, people: [] },
+      { itemType: 'filter', takesSuccessor: true, people: ['712020:sam', '712020:ana'] },
+    ])
+  })
+
   test('the request names a handover and a product, and where to continue only as a pair', () => {
     expect(readItemsPage({ handoverId: '5', product: 'jsm' })).toEqual({
       handoverId: '5',

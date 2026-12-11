@@ -62,7 +62,7 @@ const checkConfluence = (ports: ReadinessPorts) =>
 
 const checkTeamworkGraph = (ports: ReadinessPorts, caller: Caller) =>
   settle<'ANSWERS' | 'NO_TEAMS'>(async () => {
-    const teams = await ports.graph.countTeamsOfUser(caller.accountId)
+    const teams = (await ports.graph.listTeamsOf(caller.accountId)).length
     return teams > 0 ? ready('ANSWERS', teams) : attention('NO_TEAMS')
   })
 

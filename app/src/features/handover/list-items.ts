@@ -1,14 +1,17 @@
 import type { ItemPlace, ItemType, Product, StoredItem } from '../../platform/db/items-port'
 import { itemPageSize } from '../../platform/db/items'
+import type { Suggestion } from '../../platform/db/suggestions-port'
 import { AppError } from '../../shared/errors'
-import { itemKinds } from '../item-types/item-kinds'
-import { products } from './get-plan'
+import { itemKinds, products } from '../item-types/item-kinds'
+import { takesSuccessor } from '../suggest/takes-successor'
 import type { HandoverPorts } from './handover-ports'
 import { readHandoverRef, type HandoverRef } from './handover-ref'
 
 export type ItemsPage = HandoverRef & { product: Product; after: ItemPlace | null }
 
-export type ItemsAnswer = { items: StoredItem[]; next: ItemPlace | null }
+export type PlannedItem = StoredItem & { takesSuccessor: boolean; suggestions: Suggestion[] }
+
+export type ItemsAnswer = { items: PlannedItem[]; next: ItemPlace | null }
 
 const isProduct = (value: unknown): value is Product =>
   (products as readonly unknown[]).includes(value)
@@ -31,13 +34,21 @@ export const readItemsPage = (payload: unknown): ItemsPage => {
 }
 
 export const listItems = async (
-  ports: Pick<HandoverPorts, 'items'>,
+  ports: Pick<HandoverPorts, 'items' | 'suggestions'>,
   { handoverId, product, after }: ItemsPage,
 ): Promise<ItemsAnswer> => {
   const items = await ports.items.list(handoverId, product, after)
+  const suggested = await ports.suggestions.listFor(
+    handoverId,
+    items.filter(({ itemType }) => takesSuccessor[itemType]).map(({ id }) => id),
+  )
   const last = items.at(-1)
   return {
-    items,
+    items: items.map((item) => ({
+      ...item,
+      takesSuccessor: takesSuccessor[item.itemType],
+      suggestions: suggested[item.id] ?? [],
+    })),
     next: last && items.length === itemPageSize ? { itemType: last.itemType, id: last.id } : null,
   }
 }

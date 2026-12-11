@@ -57,6 +57,8 @@ describe('finding open requests the leaver raised', () => {
       labels: [],
       open: true,
       approvers: [],
+      commentAuthors: [],
+      daysSinceUpdate: 0,
     }))
 
     await expect(collectAll(findRequests, site, me)).resolves.toMatchObject({ calls: 3 })

@@ -20,7 +20,10 @@ type SpaceAnswer = ConfluenceSpace & {
   dataPolicy?: { anyContentBlocked?: boolean }
 }
 
+type VersionAnswer = { authorId?: string }
+
 const pageLimit = 5
+export const versionLimit = 50
 const searchLimit = 50
 const spacesPerPage = 250
 
@@ -126,5 +129,12 @@ export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
         cursor,
         (space) => (space.dataPolicy?.anyContentBlocked === true ? [toSpace(space)] : []),
       ),
+
+    listPageEditors: async (pageId) => {
+      const body = (await get(
+        productPath`/wiki/api/v2/pages/${pageId}/versions?limit=${versionLimit}`,
+      )) as Results<VersionAnswer>
+      return (body.results ?? []).flatMap(({ authorId }) => authorId ?? [])
+    },
   }
 }

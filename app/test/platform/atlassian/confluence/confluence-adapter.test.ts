@@ -127,4 +127,18 @@ describe('confluence adapter, scan reads', () => {
       next: null,
     })
   })
+
+  test('page versions without an author or without results name no editor', async () => {
+    const http = recordedHttp({
+      'GET /wiki/api/v2/pages/1/versions?limit=50': {
+        status: 200,
+        body: { results: [{ authorId: 'a' }, {}] },
+      },
+      'GET /wiki/api/v2/pages/2/versions?limit=50': { status: 200, body: {} },
+    })
+    const confluence = confluenceAdapter(http)
+
+    await expect(confluence.listPageEditors('1')).resolves.toEqual(['a'])
+    await expect(confluence.listPageEditors('2')).resolves.toEqual([])
+  })
 })

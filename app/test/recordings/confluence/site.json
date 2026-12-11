@@ -145,5 +145,34 @@
       ],
       "_links": {}
     }
+  },
+  "GET /wiki/api/v2/pages/200001/versions?limit=50": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "number": 3,
+          "authorId": "712020:aaaaaaaa-0000-4000-8000-000000000003",
+          "createdAt": "2026-12-10T09:00:00.000Z",
+          "minorEdit": false,
+          "message": ""
+        },
+        {
+          "number": 2,
+          "authorId": "712020:aaaaaaaa-0000-4000-8000-000000000003",
+          "createdAt": "2026-12-02T09:00:00.000Z",
+          "minorEdit": false,
+          "message": ""
+        },
+        {
+          "number": 1,
+          "authorId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "minorEdit": false,
+          "message": ""
+        }
+      ],
+      "_links": {}
+    }
   }
 }

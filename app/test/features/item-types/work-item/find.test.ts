@@ -60,6 +60,8 @@ describe('finding work items assigned to the leaver', () => {
       labels: [],
       open: true,
       approvers: [],
+      commentAuthors: [],
+      daysSinceUpdate: 0,
     }))
 
     const { found, calls } = await collectAll(findWorkItems, site, me)

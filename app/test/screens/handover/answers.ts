@@ -6,6 +6,10 @@ export const ok = <Value>(value: Value) => ({ ok: true, value })
 
 export const refused = (code: string) => ({ ok: false, code })
 
+export const sam = '712020:sam'
+export const ana = '712020:ana'
+export const bo = '712020:bo'
+
 export const handover: Handover = {
   id: '7205759403792794000',
   number: 4,
@@ -18,6 +22,7 @@ export const handover: Handover = {
 export const scannedPlan: Plan = {
   handover,
   scan: { finished: true, searched: 12, total: 12, notSearched: [] },
+  suggest: { finished: true, team: 'found' },
   products: [
     {
       product: 'jira',
@@ -45,6 +50,7 @@ export const scannedPlan: Plan = {
 export const unscannedPlan: Plan = {
   handover: { ...handover, status: 'scanning' },
   scan: { finished: false, searched: 3, total: 12, notSearched: [] },
+  suggest: { finished: false, team: null },
   products: scannedPlan.products.map(({ product }) => ({ product, total: 0, kinds: [] })),
 }
 
@@ -59,6 +65,8 @@ export const jiraItems: ItemsAnswer = {
       title: 'Sample Payments API',
       url: '/browse/PAY',
       context: { projectKey: 'PAY' },
+      takesSuccessor: true,
+      suggestions: [],
     },
     {
       id: '12',
@@ -69,6 +77,32 @@ export const jiraItems: ItemsAnswer = {
       title: 'PAY-1 Rotate the payments API signing key',
       url: '/browse/PAY-1',
       context: { key: 'PAY-1' },
+      takesSuccessor: true,
+      suggestions: [
+        {
+          accountId: sam,
+          score: 9,
+          reasons: [
+            { kind: 'commented', source: 'jira', points: 6, count: 2, place: null },
+            { kind: 'leads_project', source: 'jira', points: 3, count: 0, place: 'PAY' },
+          ],
+        },
+        {
+          accountId: ana,
+          score: 7,
+          reasons: [
+            { kind: 'same_team', source: 'teamwork_graph', points: 4, count: 0, place: null },
+            { kind: 'commented', source: 'jira', points: 3, count: 1, place: null },
+          ],
+        },
+        {
+          accountId: bo,
+          score: 2,
+          reasons: [
+            { kind: 'active_in_project', source: 'jira', points: 2, count: 0, place: 'PAY' },
+          ],
+        },
+      ],
     },
   ],
   next: null,
@@ -85,6 +119,8 @@ export const jsmItems: ItemsAnswer = {
       title: 'ITH-5 Offboarding: Priya Shah',
       url: '/browse/ITH-5',
       context: { key: 'ITH-5' },
+      takesSuccessor: false,
+      suggestions: [],
     },
   ],
   next: null,
@@ -101,6 +137,16 @@ export const confluenceItems: ItemsAnswer = {
       title: 'Sample: payments API runbook',
       url: null,
       context: { spaceKey: 'IT' },
+      takesSuccessor: true,
+      suggestions: [
+        {
+          accountId: ana,
+          score: 0,
+          reasons: [
+            { kind: 'default_successor', source: 'handover', points: 0, count: 0, place: null },
+          ],
+        },
+      ],
     },
   ],
   next: null,

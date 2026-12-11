@@ -4,6 +4,7 @@ import type { ItemRow, ItemsPort } from '../../../src/platform/db/items-port'
 import type { SampleRecordsPort } from '../../../src/platform/db/sample-records-port'
 import type { SettingsPort } from '../../../src/platform/db/settings-port'
 import type { StepKey, StepStatesPort } from '../../../src/platform/db/step-states-port'
+import type { Reason, SuggestionsPort } from '../../../src/platform/db/suggestions-port'
 
 export type Repositories = {
   settings: SettingsPort
@@ -11,6 +12,7 @@ export type Repositories = {
   steps: StepStatesPort
   handovers: HandoversPort
   items: ItemsPort
+  suggestions: SuggestionsPort
 }
 
 const me = '712020:admin'
@@ -51,6 +53,31 @@ const page = (refId: string): ItemRow => ({
   url: null,
   context: { spaceKey: 'IT' },
 })
+
+const commented = (count: number): Reason => ({
+  kind: 'commented',
+  source: 'jira',
+  points: Math.min(9, 3 * count),
+  count,
+  place: null,
+})
+
+const suggested = (accountId: string, score: number) => ({
+  accountId,
+  score,
+  reasons: [commented(score / 3)],
+})
+
+const savedItems = async ({ handovers, items }: Repositories, refIds: string[]) => {
+  const { handover } = await handovers.start(leaver('712020:leaver'))
+  await items.save(
+    handover.id,
+    'admin',
+    refIds.map((refId) => workItem(refId)),
+  )
+  const listed = await items.list(handover.id, 'jira', null)
+  return { handoverId: handover.id, itemIds: listed.map(({ id }) => id) }
+}
 
 export const repositoryContract = (make: () => Promise<Repositories>): void => {
   describe('handovers', () => {
@@ -117,6 +144,41 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await handovers.markScanned(handover.id)
 
       await expect(handovers.get(handover.id)).resolves.toMatchObject({ status: 'preparing' })
+    })
+
+    test('a preparing handover is still the leaver’s open one', async () => {
+      const { handovers } = await make()
+      const first = await handovers.start(leaver('712020:leaver'))
+      await handovers.markScanned(first.handover.id)
+
+      const again = await handovers.start(leaver('712020:leaver'))
+
+      expect(again).toEqual({
+        handover: { ...first.handover, status: 'preparing' },
+        created: false,
+      })
+    })
+
+    test('scanning again moves a preparing handover back to scanning, and only that', async () => {
+      const { handovers } = await make()
+      const preparing = (await handovers.start(leaver('712020:a'))).handover
+      const scanning = (await handovers.start(leaver('712020:b'))).handover
+      await handovers.markScanned(preparing.id)
+
+      await handovers.markScanning(preparing.id)
+      await handovers.markScanning(scanning.id)
+
+      await expect(handovers.get(preparing.id)).resolves.toMatchObject({ status: 'scanning' })
+      await expect(handovers.get(scanning.id)).resolves.toMatchObject({ status: 'scanning' })
+    })
+
+    test('someone with an open handover is leaving, and anyone else is not', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      await handovers.markScanned(handover.id)
+
+      await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(true)
+      await expect(handovers.isLeaving('712020:staying')).resolves.toBe(false)
     })
 
     test('recent handovers come newest first with how many items each has', async () => {
@@ -215,6 +277,107 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const [saved] = await items.list(handover.id, 'jira', null)
       expect(saved?.title).toHaveLength(512)
       expect(saved?.url).toHaveLength(1024)
+    })
+  })
+
+  describe('suggestions', () => {
+    test('an item’s suggestions list back in rank order with their reasons', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await savedItems(repositories, ['1'])
+      const [itemId = ''] = itemIds
+
+      await repositories.suggestions.replace(handoverId, itemId, [
+        suggested('712020:sam', 9),
+        suggested('712020:ana', 6),
+      ])
+
+      await expect(repositories.suggestions.listFor(handoverId, [itemId])).resolves.toEqual({
+        [itemId]: [suggested('712020:sam', 9), suggested('712020:ana', 6)],
+      })
+    })
+
+    test('scoring an item again replaces its suggestions, and never touches another item', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await savedItems(repositories, ['1', '2'])
+      const [first = '', second = ''] = itemIds
+      await repositories.suggestions.replace(handoverId, first, [
+        suggested('712020:sam', 9),
+        suggested('712020:ana', 6),
+      ])
+      await repositories.suggestions.replace(handoverId, second, [suggested('712020:sam', 3)])
+
+      await repositories.suggestions.replace(handoverId, first, [suggested('712020:tom', 3)])
+      await repositories.suggestions.replace(handoverId, second, [])
+
+      await expect(repositories.suggestions.listFor(handoverId, itemIds)).resolves.toEqual({
+        [first]: [suggested('712020:tom', 3)],
+      })
+    })
+
+    test('at most three suggestions are kept for an item', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await savedItems(repositories, ['1'])
+      const [itemId = ''] = itemIds
+
+      await repositories.suggestions.replace(
+        handoverId,
+        itemId,
+        ['a', 'b', 'c', 'd'].map((who) => suggested(`712020:${who}`, 3)),
+      )
+
+      const listed = await repositories.suggestions.listFor(handoverId, [itemId])
+      expect(listed[itemId]?.map(({ accountId }) => accountId)).toEqual([
+        '712020:a',
+        '712020:b',
+        '712020:c',
+      ])
+    })
+
+    test('listing for no items, or items without suggestions, lists nothing', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await savedItems(repositories, ['1'])
+
+      await expect(repositories.suggestions.listFor(handoverId, [])).resolves.toEqual({})
+      await expect(repositories.suggestions.listFor(handoverId, itemIds)).resolves.toEqual({})
+    })
+
+    test('leaders are the people with the most evidence across the handover, at most five', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await savedItems(repositories, ['1', '2', '3'])
+      const [a = '', b = '', c = ''] = itemIds
+      const { suggestions } = repositories
+      await suggestions.replace(handoverId, a, [
+        suggested('712020:sam', 9),
+        suggested('712020:ana', 6),
+      ])
+      await suggestions.replace(handoverId, b, [
+        suggested('712020:ana', 6),
+        suggested('712020:bo', 3),
+      ])
+      await suggestions.replace(handoverId, c, [
+        suggested('712020:cy', 3),
+        suggested('712020:di', 3),
+        { accountId: '712020:fallback', score: 0, reasons: [] },
+      ])
+
+      await expect(suggestions.leaders(handoverId)).resolves.toEqual([
+        '712020:ana',
+        '712020:sam',
+        '712020:bo',
+        '712020:cy',
+        '712020:di',
+      ])
+    })
+
+    test('another handover’s suggestions are never listed or counted', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await savedItems(repositories, ['1'])
+      const [itemId = ''] = itemIds
+      const other = (await repositories.handovers.start(leaver('712020:other'))).handover
+      await repositories.suggestions.replace(handoverId, itemId, [suggested('712020:sam', 9)])
+
+      await expect(repositories.suggestions.listFor(other.id, [itemId])).resolves.toEqual({})
+      await expect(repositories.suggestions.leaders(other.id)).resolves.toEqual([])
     })
   })
 

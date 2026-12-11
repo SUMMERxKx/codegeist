@@ -10,3 +10,4 @@
 | 2026-12-11 | Long jobs | Short slices from the admin's screen, one lease per job in `step_state` ([ADR 0004](adr/0004-long-jobs-in-short-slices.md)) |
 | 2026-12-11 | Sample footprint | Each object recorded before it is made, removed only by recorded id, pages kept ([ADR 0005](adr/0005-sample-footprint.md)) |
 | 2026-12-11 | Scan | Twelve resumable searches; a search refused with 404 or 403 is named as not searched, never counted as zero ([ADR 0006](adr/0006-scan.md)) |
+| 2026-12-11 | Suggestions | Up to three people an item, ranked by evidence with a chip per reason and its source; Teamwork Graph only adds the team signal; the default successor when there is no evidence ([ADR 0007](adr/0007-suggestions.md)) |

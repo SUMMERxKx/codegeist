@@ -32,4 +32,5 @@ export type ConfluencePort = {
   ) => Promise<Paged<OwnedContent, string>>
   listSpaceOwners: (cursor: string | null) => Promise<Paged<OwnedSpace, string>>
   listSpacesBlockingApps: (cursor: string | null) => Promise<Paged<ConfluenceSpace, string>>
+  listPageEditors: (pageId: string) => Promise<string[]>
 }

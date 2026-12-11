@@ -269,4 +269,37 @@ describe('jira adapter writes', () => {
 
     await expect(jiraAdapter(http).listWorkItemsReportedBy('P', 'a')).resolves.toEqual([])
   })
+
+  test('people missing from a successor answer are left out, and missing lists read as empty', async () => {
+    const recent = encodeURIComponent(
+      'project = "P" AND assignee IS NOT EMPTY AND assignee != "a" AND updated >= -90d ORDER BY updated DESC',
+    )
+    const http = recordedHttp({
+      'GET /rest/api/3/issue/1/comment?orderBy=-created&maxResults=100': {
+        status: 200,
+        body: { comments: [{ author: { accountId: 'b' } }, { author: null }, {}] },
+      },
+      'GET /rest/api/3/issue/2/comment?orderBy=-created&maxResults=100': { status: 200, body: {} },
+      [`GET /rest/api/3/search/jql?jql=${recent}&fields=assignee&maxResults=100`]: {
+        status: 200,
+        body: { issues: [{ fields: { assignee: { accountId: 'c' } } }, { fields: {} }, {}] },
+      },
+      [`GET /rest/api/3/search/jql?jql=${recent.replace('P', 'Q')}&fields=assignee&maxResults=100`]:
+        {
+          status: 200,
+          body: {},
+        },
+      'GET /rest/api/3/user/assignable/search?project=P&accountId=a&maxResults=1': {
+        status: 200,
+        body: [{ accountId: 'someone-else' }],
+      },
+    })
+    const jira = jiraAdapter(http)
+
+    await expect(jira.listCommentAuthors('1')).resolves.toEqual(['b'])
+    await expect(jira.listCommentAuthors('2')).resolves.toEqual([])
+    await expect(jira.listRecentAssignees('P', 'a')).resolves.toEqual(['c'])
+    await expect(jira.listRecentAssignees('Q', 'a')).resolves.toEqual([])
+    await expect(jira.isAssignable('P', 'a')).resolves.toBe(false)
+  })
 })

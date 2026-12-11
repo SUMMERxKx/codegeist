@@ -4,8 +4,18 @@
     "data": {
       "atlassianUserInTeams": {
         "edges": [
-          { "__typename": "AtlassianUserInTeamsEdge" },
-          { "__typename": "AtlassianUserInTeamsEdge" }
+          {
+            "node": {
+              "__typename": "AtlassianTeam",
+              "id": "ari:cloud:identity::team/aaaaaaaa-0000-4000-8000-00000000a001"
+            }
+          },
+          {
+            "node": {
+              "__typename": "AtlassianTeam",
+              "id": "ari:cloud:identity::team/aaaaaaaa-0000-4000-8000-00000000a002"
+            }
+          }
         ]
       }
     }

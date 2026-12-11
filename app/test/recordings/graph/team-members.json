@@ -1,0 +1,23 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "atlassianTeamMembers": {
+        "edges": [
+          {
+            "node": {
+              "__typename": "AtlassianUser",
+              "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001"
+            }
+          },
+          {
+            "node": {
+              "__typename": "AtlassianUser",
+              "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

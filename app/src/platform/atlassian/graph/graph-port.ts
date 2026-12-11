@@ -1,3 +1,4 @@
 export type GraphPort = {
-  countTeamsOfUser: (accountId: string) => Promise<number>
+  listTeamsOf: (accountId: string) => Promise<string[]>
+  listTeamMembers: (teamId: string) => Promise<string[]>
 }

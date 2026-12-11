@@ -1,3 +1,4 @@
+import type { TeamSignal } from '../../features/handover/get-plan'
 import type { Handover, HandoverStatus } from '../../features/handover/list-handovers'
 import type { SkipReason as ScanSkipReason } from '../../features/item-types/collector'
 import type { SkipReason } from '../../features/sample/plan-sample'
@@ -5,6 +6,7 @@ import type { SampleCount, SampleSummary } from '../../features/sample/sample-su
 import type { CollectorName } from '../../features/scan/collectors'
 import type { Readiness } from '../../features/setup/check-readiness'
 import type { ItemMode, ItemType, Product } from '../../features/item-types/item-kinds'
+import type { Reason, ReasonSource } from '../../features/suggest/reasons'
 import type { ErrorCode } from '../../shared/errors'
 
 type Check = keyof Readiness
@@ -38,15 +40,18 @@ export const notAdminWords =
 const people = (count: number) =>
   count === 1 ? '1 other active person' : `${count} other active people`
 
-const reasonWords: { [C in Check]: (line: Readiness[C]) => string } = {
+const withoutTeamsWords =
+  'Suggestions use Jira and Confluence history, then the default successor, without shared teams.'
+
+const lineWords: { [C in Check]: (line: Readiness[C]) => string } = {
   confluence: (line) =>
     line.reason === 'CONNECTED'
       ? 'Handover can read Confluence spaces.'
       : 'Install Handover in Confluence on this site to find pages and write handover pages.',
   teamworkGraph: (line) =>
     line.reason === 'ANSWERS'
-      ? `It knows ${line.count === 1 ? '1 team' : `${line.count} teams`} you are in.`
-      : 'It answered, but knows no team you are in. Suggestions will use Jira and Confluence history only.',
+      ? `It knows ${line.count === 1 ? '1 team' : `${line.count} teams`} you are in. Suggestions include people who share a team with the leaver.`
+      : `It answered, but knows no team you are in. ${withoutTeamsWords}`,
   otherUsers: (line) => {
     if (line.reason === 'NONE') {
       return 'Nobody else is active on this site. Invite a second person to hand work to.'
@@ -63,10 +68,18 @@ const reasonWords: { [C in Check]: (line: Readiness[C]) => string } = {
       : `Setting up: ${line.count} steps to go. Reload in a minute.`,
 }
 
+const graphFailureWords = (code: ErrorCode): string =>
+  code === 'NOT_ALLOWED'
+    ? `Teamwork Graph refused Handover. An organization admin may need to approve its access. ${withoutTeamsWords}`
+    : `Teamwork Graph did not answer. ${withoutTeamsWords}`
+
+const failureWords = (check: Check, code: ErrorCode): string =>
+  check === 'teamworkGraph' ? graphFailureWords(code) : wordsForError(code)
+
 export const wordsForLine = <C extends Check>(check: C, line: Readiness[C]): string =>
   line.state === 'attention' && line.reason === 'FAILED'
-    ? wordsForError(line.code ?? 'UNKNOWN')
-    : reasonWords[check](line)
+    ? failureWords(check, line.code ?? 'UNKNOWN')
+    : lineWords[check](line)
 
 type SampleObjectType = SampleCount['type']
 
@@ -202,3 +215,56 @@ export const itemKindWords = ({
     ? `${kindWords[itemType]}, ${String(place)}`
     : kindWords[itemType]
 }
+
+export const sourceWords: Record<ReasonSource, string> = {
+  jira: 'Jira',
+  confluence: 'Confluence',
+  teamwork_graph: 'Teamwork Graph',
+  handover: 'Handover',
+}
+
+const times = (count: number) => (count === 1 ? 'once' : `${count} times`)
+
+const reasonWords = ({ kind, count, place }: Reason): string => {
+  switch (kind) {
+    case 'commented':
+      return `Commented ${times(count)}`
+    case 'edited':
+      return `Edited ${times(count)}`
+    case 'same_team':
+      return 'Same team as the leaver'
+    case 'leads_project':
+      return `Leads ${String(place)}`
+    case 'active_in_project':
+      return `Active in ${String(place)} lately`
+    case 'default_successor':
+      return 'Default successor'
+  }
+}
+
+export const reasonChipWords = (reason: Reason): string =>
+  `${reasonWords(reason)} · ${sourceWords[reason.source]}`
+
+export const suggestProgressWords = (done: number, total: number): string =>
+  `${done} of ${total} items`
+
+export const suggestionRuleWords =
+  'Each suggestion shows its evidence and where it came from. Items with no evidence suggest the default successor: the person with the most evidence across this handover.'
+
+export const teamSignalWords: Record<Exclude<TeamSignal, 'found'>, string> = {
+  none: 'Teamwork Graph knows no team for this leaver, so suggestions use Jira and Confluence history.',
+  unavailable:
+    'Teamwork Graph did not answer, so suggestions leave out shared teams and use Jira and Confluence history.',
+}
+
+export const noStrongMatchWords = 'No strong match'
+
+export const notSuggestedYetWords = 'Not suggested yet'
+
+export const noSuccessorWords = 'No successor needed'
+
+export const suggestBusyWords =
+  'Someone else is suggesting successors for this handover right now. This carries on when they finish.'
+
+export const scanAgainBusyWords =
+  'Someone else is working on this handover right now. Scan again when they finish.'

@@ -469,5 +469,107 @@
         }
       ]
     }
+  },
+  "GET /rest/api/3/issue/10020/comment?orderBy=-created&maxResults=100": {
+    "status": 200,
+    "body": {
+      "startAt": 0,
+      "maxResults": 100,
+      "total": 3,
+      "comments": [
+        {
+          "id": "10900",
+          "author": {
+            "self": "https://example.atlassian.net/rest/api/3/user?accountId=712020:aaaaaaaa-0000-4000-8000-000000000002",
+            "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+            "displayName": "Sam Okafor",
+            "active": true
+          },
+          "created": "2026-12-10T10:00:00.000+0000"
+        },
+        {
+          "id": "10899",
+          "author": {
+            "self": "https://example.atlassian.net/rest/api/3/user?accountId=712020:aaaaaaaa-0000-4000-8000-000000000003",
+            "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003",
+            "displayName": "Ana Silva",
+            "active": true
+          },
+          "created": "2026-12-09T10:00:00.000+0000"
+        },
+        {
+          "id": "10898",
+          "author": {
+            "self": "https://example.atlassian.net/rest/api/3/user?accountId=712020:aaaaaaaa-0000-4000-8000-000000000002",
+            "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+            "displayName": "Sam Okafor",
+            "active": true
+          },
+          "created": "2026-12-08T10:00:00.000+0000"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/issue/10021/comment?orderBy=-created&maxResults=100": {
+    "status": 200,
+    "body": {
+      "startAt": 0,
+      "maxResults": 100,
+      "total": 0,
+      "comments": []
+    }
+  },
+  "GET /rest/api/3/project/PAY": {
+    "status": 200,
+    "body": {
+      "id": "10000",
+      "key": "PAY",
+      "name": "Payments",
+      "projectTypeKey": "software",
+      "lead": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+        "displayName": "Sam Okafor",
+        "active": true
+      }
+    }
+  },
+  "GET /rest/api/3/user/assignable/search?project=PAY&accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&maxResults=1": {
+    "status": 200,
+    "body": [
+      {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+        "accountType": "atlassian",
+        "displayName": "Ines Garcia",
+        "active": true
+      }
+    ]
+  },
+  "GET /rest/api/3/search/jql?jql=project%20%3D%20%22PAY%22%20AND%20assignee%20IS%20NOT%20EMPTY%20AND%20assignee%20!%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000002%22%20AND%20updated%20%3E%3D%20-90d%20ORDER%20BY%20updated%20DESC&fields=assignee&maxResults=100": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "issues": [
+        {
+          "id": "10021",
+          "key": "PAY-2",
+          "fields": {
+            "assignee": {
+              "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+              "displayName": "Ines Garcia"
+            }
+          }
+        },
+        {
+          "id": "10020",
+          "key": "PAY-1",
+          "fields": {
+            "assignee": {
+              "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+              "displayName": "Ines Garcia"
+            }
+          }
+        }
+      ]
+    }
   }
 }

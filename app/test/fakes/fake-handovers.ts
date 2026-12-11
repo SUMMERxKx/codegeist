@@ -26,7 +26,7 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
   let clock = 0
   let nextId = 7_000_000_000_000_000_000n
   const openFor = (leaverAccountId: string) =>
-    state.rows.find((row) => row.leaverAccountId === leaverAccountId && row.status === 'scanning')
+    state.rows.find((row) => row.leaverAccountId === leaverAccountId)
   return {
     state,
     start: (handover) => {
@@ -68,5 +68,14 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
       }
       return Promise.resolve()
     },
+    markScanning: (id) => {
+      const row = state.rows.find((stored) => stored.id === id && stored.status === 'preparing')
+      if (row) {
+        clock += 1
+        Object.assign(row, { status: 'scanning', touched: clock })
+      }
+      return Promise.resolve()
+    },
+    isLeaving: (accountId) => Promise.resolve(openFor(accountId) !== undefined),
   }
 }
