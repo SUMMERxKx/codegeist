@@ -1,6 +1,10 @@
+import type { Handover, HandoverStatus } from '../../features/handover/list-handovers'
+import type { SkipReason as ScanSkipReason } from '../../features/item-types/collector'
 import type { SkipReason } from '../../features/sample/plan-sample'
 import type { SampleCount, SampleSummary } from '../../features/sample/sample-summary'
+import type { CollectorName } from '../../features/scan/collectors'
 import type { Readiness } from '../../features/setup/check-readiness'
+import type { ItemMode, ItemType, Product } from '../../features/item-types/item-kinds'
 import type { ErrorCode } from '../../shared/errors'
 
 type Check = keyof Readiness
@@ -110,3 +114,91 @@ export const pausedWords = (until: string): string =>
 
 export const busyWords =
   'Someone else is working on the sample right now. This carries on when they finish.'
+
+export const productWords: Record<Product, string> = {
+  jira: 'Jira',
+  confluence: 'Confluence',
+  jsm: 'Service Management',
+}
+
+export const kindWords: Record<ItemType, string> = {
+  work_item: 'Work item',
+  project_lead: 'Project lead',
+  component_lead: 'Component lead',
+  release_driver: 'Release driver',
+  filter: 'Filter',
+  dashboard: 'Dashboard',
+  blocked_project: 'Project that blocks apps',
+  page: 'Page',
+  blogpost: 'Blog post',
+  whiteboard: 'Whiteboard',
+  database: 'Database',
+  folder: 'Folder',
+  smart_link: 'Smart link',
+  space_owner: 'Space owner',
+  blocked_space: 'Space that blocks apps',
+  approval: 'Approval waiting on them',
+  request: 'Open request they raised',
+}
+
+export const modeLozenges: Record<ItemMode, { words: string; appearance: 'success' | 'moved' }> = {
+  auto: { words: 'Automatic', appearance: 'success' },
+  manual: { words: 'Checklist', appearance: 'moved' },
+}
+
+export const searchWords: Record<CollectorName, string> = {
+  project_leads: 'Project leads',
+  component_leads: 'Component leads',
+  release_drivers: 'Release drivers',
+  work_items: 'Open work items',
+  filters: 'Filters',
+  dashboards: 'Dashboards',
+  confluence_content: 'Confluence pages and other content',
+  space_owners: 'Confluence space owners',
+  approvals: 'Approvals waiting on them',
+  requests: 'Open requests they raised',
+  blocked_projects: 'Projects that block apps',
+  blocked_spaces: 'Spaces that block apps',
+}
+
+export const notSearchedWords: Record<ScanSkipReason, string> = {
+  NOT_VISIBLE: 'Atlassian answered "not found". It may not be on this site, or you cannot see it.',
+  NOT_ALLOWED: 'You do not have permission to search it.',
+  PRODUCT_NOT_CONNECTED: 'Handover is not installed in that product on this site.',
+  NO_SERVICE_PROJECT: 'There is no service project on this site.',
+}
+
+export const itemsWords = (count: number): string => (count === 1 ? '1 item' : `${count} items`)
+
+export const planSummaryWords = (automatic: number, checklist: number): string =>
+  `${itemsWords(automatic + checklist)} found: ${automatic} can move automatically, ${checklist} ${checklist === 1 ? 'goes' : 'go'} on the checklist.`
+
+export const scanProgressWords = (searched: number, total: number): string =>
+  `${searched} of ${total} searches done`
+
+export const scanBusyWords =
+  'Someone else is scanning this handover right now. This carries on when they finish.'
+
+export const statusLozenges: Record<
+  HandoverStatus,
+  { words: string; appearance: 'inprogress' | 'new' }
+> = {
+  scanning: { words: 'Scanning', appearance: 'inprogress' },
+  preparing: { words: 'Preparing', appearance: 'new' },
+}
+
+export const handoverLabel = ({ number, leaverName }: Pick<Handover, 'number' | 'leaverName'>) =>
+  `HO-${number} ${leaverName === null || leaverName === '' ? 'Unnamed account' : leaverName}`
+
+export const itemKindWords = ({
+  itemType,
+  context,
+}: {
+  itemType: ItemType
+  context: Record<string, string | number | null>
+}): string => {
+  const place = context['projectKey'] ?? context['spaceKey'] ?? null
+  return itemType === 'component_lead' || itemType === 'release_driver'
+    ? `${kindWords[itemType]}, ${String(place)}`
+    : kindWords[itemType]
+}

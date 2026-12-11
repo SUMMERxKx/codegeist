@@ -4,6 +4,7 @@ import type {
   JiraPort,
   JiraProject,
   JiraUser,
+  LedObject,
   Myself,
   NamedObject,
   WorkItem,
@@ -11,6 +12,7 @@ import type {
 } from '../../src/platform/atlassian/jira/jira-port'
 import { AppError } from '../../src/shared/errors'
 import { failureQueue, type FailureQueue } from './failures'
+import { pageFrom, tokenPageFrom } from './fake-paging'
 import { recordedHttp, type Recordings } from './recorded-http'
 
 export type FakeWorkItem = WorkItem & {
@@ -18,22 +20,37 @@ export type FakeWorkItem = WorkItem & {
   reporter: string
   assignee: string | null
   labels: string[]
+  open: boolean
+  approvers: string[]
+}
+
+export type FakeProject = JiraProject & {
+  software: boolean
+  lead: string | null
+  blocksApps: boolean
 }
 
 export type FakeShared = NamedObject & { owner: string; projectId: string | null }
 
 export type FakeComponent = NamedObject & { projectKey: string; lead: string | null }
 
+export type FakeVersion = NamedObject & {
+  projectKey: string
+  driver: string | null
+  released: boolean
+}
+
 export type JiraState = {
   globalPermissions: GlobalPermission[]
   users: JiraUser[]
   myself: Myself
-  softwareProjects: JiraProject[]
+  projects: FakeProject[]
   workItemTypes: Record<string, WorkItemType[]>
   workItems: FakeWorkItem[]
   filters: FakeShared[]
   dashboards: FakeShared[]
   components: FakeComponent[]
+  versions: FakeVersion[]
   nextId: number
 }
 
@@ -58,17 +75,40 @@ const named = ({ id, name }: NamedObject): NamedObject => ({ id, name })
 const nameMatches = (name: string, query: string) =>
   name.toLowerCase().includes(query.toLowerCase())
 
+const byKey = (a: { key: string }, b: { key: string }) => a.key.localeCompare(b.key)
+
+const byNumber = (a: { id: string }, b: { id: string }) => Number(a.id) - Number(b.id)
+
+const asWorkItem = ({ id, key, summary }: FakeWorkItem): WorkItem => ({ id, key, summary })
+
+const led = ({ id, name }: NamedObject, lead: string | null): LedObject => ({
+  id,
+  name,
+  leadAccountId: lead,
+})
+
 export const fakeJira = (initial: JiraState): FakeJira => {
   const state = structuredClone(initial)
   const failures = failureQueue<keyof JiraPort>()
   const nextId = () => String((state.nextId += 1))
-  const project = (id: string) => state.softwareProjects.find((p) => p.id === id) ?? notVisible()
+  const project = (id: string) =>
+    state.projects.find((p) => p.id === id && p.software) ?? notVisible()
+  const projectByKey = (key: string) => state.projects.find((p) => p.key === key) ?? notVisible()
+  const workItems = (keep: (item: FakeWorkItem) => boolean, token: string | null) =>
+    tokenPageFrom(state.workItems.filter(keep).sort(byNumber).map(asWorkItem), token)
   const addWorkItem = (
     projectKey: string,
-    item: Omit<FakeWorkItem, 'id' | 'key' | 'projectKey'>,
+    item: Omit<FakeWorkItem, 'id' | 'key' | 'projectKey' | 'open' | 'approvers'>,
   ) => {
     const id = nextId()
-    const created = { ...item, id, key: `${projectKey}-${id}`, projectKey }
+    const created = {
+      ...item,
+      id,
+      key: `${projectKey}-${id}`,
+      projectKey,
+      open: true,
+      approvers: [],
+    }
     state.workItems.push(created)
     return { id, key: created.key, summary: created.summary }
   }
@@ -91,8 +131,8 @@ export const fakeJira = (initial: JiraState): FakeJira => {
     getMyself: () => answer('getMyself', () => ({ ...state.myself })),
     findSoftwareProject: () =>
       answer('findSoftwareProject', () => {
-        const [first] = [...state.softwareProjects].sort((a, b) => a.key.localeCompare(b.key))
-        return first && { ...first }
+        const [first] = state.projects.filter(({ software }) => software).sort(byKey)
+        return first && { id: first.id, key: first.key, name: first.name }
       }),
     listWorkItemTypes: (projectId) =>
       answer('listWorkItemTypes', () =>
@@ -181,60 +221,159 @@ export const fakeJira = (initial: JiraState): FakeJira => {
       answer('deleteComponent', () => {
         without(state.components, id)
       }),
+    getUser: (accountId) =>
+      answer('getUser', () => {
+        const user = state.users.find((known) => known.accountId === accountId)
+        return user ? { ...user } : notVisible()
+      }),
+    findOpenWorkItemsAssignedTo: (accountId, token) =>
+      answer('findOpenWorkItemsAssignedTo', () =>
+        workItems((item) => item.open && item.assignee === accountId, token),
+      ),
+    listProjects: (startAt) =>
+      answer('listProjects', () =>
+        pageFrom(
+          [...state.projects]
+            .sort(byKey)
+            .map(({ id, key, name, lead }) => ({ id, key, name, leadAccountId: lead })),
+          startAt,
+        ),
+      ),
+    listComponentLeads: (projectKey, startAt) =>
+      answer('listComponentLeads', () => {
+        projectByKey(projectKey)
+        return pageFrom(
+          state.components
+            .filter((component) => component.projectKey === projectKey)
+            .map((component) => led(component, component.lead)),
+          startAt,
+        )
+      }),
+    listUnreleasedVersions: (projectKey, startAt) =>
+      answer('listUnreleasedVersions', () => {
+        projectByKey(projectKey)
+        return pageFrom(
+          state.versions
+            .filter((version) => version.projectKey === projectKey && !version.released)
+            .map((version) => led(version, version.driver)),
+          startAt,
+        )
+      }),
+    findFiltersOwnedBy: (accountId, startAt) =>
+      answer('findFiltersOwnedBy', () =>
+        pageFrom(state.filters.filter(({ owner }) => owner === accountId).map(named), startAt),
+      ),
+    findDashboardsOwnedBy: (accountId, startAt) =>
+      answer('findDashboardsOwnedBy', () =>
+        pageFrom(state.dashboards.filter(({ owner }) => owner === accountId).map(named), startAt),
+      ),
+    findOpenRequestsReportedBy: (projectKeys, accountId, token) =>
+      answer('findOpenRequestsReportedBy', () =>
+        workItems(
+          (item) =>
+            item.open && item.reporter === accountId && projectKeys.includes(item.projectKey),
+          token,
+        ),
+      ),
+    findRequestsAwaitingApprovalBy: (projectKeys, accountId, token) =>
+      answer('findRequestsAwaitingApprovalBy', () =>
+        workItems(
+          (item) =>
+            item.open &&
+            item.approvers.includes(accountId) &&
+            projectKeys.includes(item.projectKey),
+          token,
+        ),
+      ),
+    anyContentBlocked: () =>
+      answer('anyContentBlocked', () => state.projects.some(({ blocksApps }) => blocksApps)),
+    projectsBlockingApps: (projectIds) =>
+      answer('projectsBlockingApps', () =>
+        state.projects
+          .filter(({ id, blocksApps }) => blocksApps && projectIds.includes(id))
+          .map(({ id }) => id),
+      ),
   }
 }
 
 export const sampleFilterName = 'Sample: team sprint filter'
 export const sampleDashboardName = 'Sample: team dashboard'
 
+export const recordedServiceProjects = ['ITH']
+
+const recordedItems = (
+  items: WorkItem[],
+  projectKey: (item: WorkItem) => string,
+  fields: Partial<FakeWorkItem>,
+): FakeWorkItem[] =>
+  items.map((item) => ({
+    ...item,
+    projectKey: projectKey(item),
+    reporter: '',
+    assignee: null,
+    labels: [],
+    open: true,
+    approvers: [],
+    ...fields,
+  }))
+
+const keyPrefix = ({ key }: WorkItem) => key.split('-')[0] ?? ''
+
 export const jiraStateFrom = async (recordings: Recordings): Promise<JiraState> => {
   const jira = jiraAdapter(recordedHttp(recordings))
   const myself = await jira.getMyself()
-  const project = await jira.findSoftwareProject()
-  const softwareProjects = project ? [project] : []
+  const me = myself.accountId
+  const software = await jira.findSoftwareProject()
+  const listed = (await jira.listProjects(0)).values
+  const blocking = new Set(await jira.projectsBlockingApps(listed.map(({ id }) => id)))
+  const projects = listed.map(({ id, key, name, leadAccountId }) => ({
+    id,
+    key,
+    name,
+    software: id === software?.id,
+    lead: leadAccountId,
+    blocksApps: blocking.has(id),
+  }))
+  const perProject = async <Value>(list: (key: string) => Promise<Value[]>) =>
+    (
+      await Promise.all(projects.map(async ({ key }) => (await list(key)).map((v) => ({ v, key }))))
+    ).flat()
+  const reportedInSoftware = software
+    ? (await jira.listWorkItemsReportedBy(software.key, me)).reverse()
+    : []
+  const requests = (await jira.findOpenRequestsReportedBy(recordedServiceProjects, me, null)).values
+  const awaiting = (await jira.findRequestsAwaitingApprovalBy(recordedServiceProjects, me, null))
+    .values
   const owned = (projectId: string | null) => (found: NamedObject) => ({
     ...found,
-    owner: myself.accountId,
+    owner: me,
     projectId,
   })
   return {
     globalPermissions: (await jira.hasGlobalPermission('ADMINISTER')) ? ['ADMINISTER'] : [],
     users: await jira.listUsers(1000),
     myself,
-    softwareProjects,
-    workItemTypes: Object.fromEntries(
-      await Promise.all(
-        softwareProjects.map(async ({ id }) => [id, await jira.listWorkItemTypes(id)] as const),
-      ),
-    ),
-    workItems: (
-      await Promise.all(
-        softwareProjects.map(async ({ key }) =>
-          (await jira.listWorkItemsReportedBy(key, myself.accountId))
-            .map((item) => ({
-              ...item,
-              projectKey: key,
-              reporter: myself.accountId,
-              assignee: myself.accountId,
-              labels: [],
-            }))
-            .reverse(),
-        ),
-      )
-    ).flat(),
-    filters: (await jira.findFilters(sampleFilterName, myself.accountId)).map(owned(null)),
-    dashboards: (await jira.findDashboards(sampleDashboardName, myself.accountId)).map(owned(null)),
+    projects,
+    workItemTypes: software ? { [software.id]: await jira.listWorkItemTypes(software.id) } : {},
+    workItems: [
+      ...recordedItems(reportedInSoftware, keyPrefix, { reporter: me, assignee: me }),
+      ...recordedItems(requests, keyPrefix, { reporter: me }),
+      ...recordedItems(awaiting, keyPrefix, { approvers: [me] }),
+    ],
+    filters: (await jira.findFilters(sampleFilterName, me)).map(owned(null)),
+    dashboards: (await jira.findDashboards(sampleDashboardName, me)).map(owned(null)),
     components: (
-      await Promise.all(
-        softwareProjects.map(async ({ key }) =>
-          (await jira.listComponents(key)).map((component) => ({
-            ...component,
-            projectKey: key,
-            lead: null,
-          })),
-        ),
-      )
-    ).flat(),
+      await perProject(async (key) => (await jira.listComponentLeads(key, 0)).values)
+    ).map(({ v, key }) => ({ id: v.id, name: v.name, projectKey: key, lead: v.leadAccountId })),
+    versions: (
+      await perProject(async (key) => (await jira.listUnreleasedVersions(key, 0)).values)
+    ).map(({ v, key }) => ({
+      id: v.id,
+      name: v.name,
+      projectKey: key,
+      driver: v.leadAccountId,
+      released: false,
+    })),
     nextId: 20000,
   }
 }

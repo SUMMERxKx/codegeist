@@ -17,6 +17,15 @@ modules:
         function: resolver
       render: native
       useAsGetStarted: true
+  jira:globalPage:
+    - key: handover
+      title: Handover
+      resource: handover
+      resolver:
+        function: resolver
+      render: native
+      displayConditions:
+        canAdministerJira: true
   sql:
     - key: main
       engine: mysql
@@ -41,6 +50,8 @@ modules:
 resources:
   - key: get-started
     path: src/screens/get-started/index.tsx
+  - key: handover
+    path: src/screens/handover/index.tsx
 permissions:
   scopes:
     - read:jira-work
@@ -50,6 +61,7 @@ permissions:
     - read:servicedesk-request
     - write:servicedesk-request
     - read:space:confluence
+    - search:confluence
     - read:page:confluence
     - write:page:confluence
     - read:graph:user:atlassian

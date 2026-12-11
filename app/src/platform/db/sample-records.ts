@@ -23,22 +23,25 @@ export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
         [],
       )
     ).map(toRecord),
-  begin: (record) =>
-    sql.change(
+  begin: async (record) => {
+    await sql.change(
       `INSERT INTO sample_record (created_by, seq, object_type, parent_ref, status)
        VALUES (?, ?, ?, ?, 'creating')`,
       [record.createdBy, record.seq, record.objectType, record.parentRef],
-    ),
-  markCreated: (seq, refId) =>
-    sql.change(
+    )
+  },
+  markCreated: async (seq, refId) => {
+    await sql.change(
       `UPDATE sample_record SET ref_id = ?, status = 'created'
        WHERE status = 'creating' AND seq = ? LIMIT 1`,
       [refId, seq],
-    ),
-  close: (seq, status, at) =>
-    sql.change(
+    )
+  },
+  close: async (seq, status, at) => {
+    await sql.change(
       `UPDATE sample_record SET status = ?, removed_at = ?
        WHERE status IN ('creating', 'created') AND seq = ? LIMIT 1`,
       [status, sqlTime(at), seq],
-    ),
+    )
+  },
 })

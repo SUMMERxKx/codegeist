@@ -137,6 +137,7 @@ Screen tests follow how `@forge/react` tests itself. The component renders throu
 - `test/fakes/fake-<product>.ts`: a stateful fake per port. It is seeded from the recordings by `<product>StateFrom`. Tests change its `state` directly, and `failNext(operation, failure)` makes the next call fail with `rate-limited`, `unavailable`, `not-allowed`, `not-visible`, `not-connected` or `consent-required`. Every later chunk adds its operations here and reuses `devSite()`.
 - `test/fakes/recorded-http.ts`: the HTTP stand-in that the real adapters run on in contract tests.
 - `test/screens/ui-kit.ts`: renders a screen and finds its text, components and buttons.
+- `test/screens/ui-kit-bridge.ts`: `openAt(path)` opens a screen that uses the UI Kit Router at a path, and its history records where buttons navigate.
 
 ### Naming
 

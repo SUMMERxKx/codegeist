@@ -9,10 +9,11 @@ export const settingsIn = (sql: SqlPort): SettingsPort => ({
     ])
     return row === undefined ? undefined : (JSON.parse(sqlText(row['value_json'])) as unknown)
   },
-  write: (key, value) =>
-    sql.change(
+  write: async (key, value) => {
+    await sql.change(
       `INSERT INTO key_value (entry_key, value_json) VALUES (?, ?)
        ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), updated_at = CURRENT_TIMESTAMP(3)`,
       [key, JSON.stringify(value)],
-    ),
+    )
+  },
 })

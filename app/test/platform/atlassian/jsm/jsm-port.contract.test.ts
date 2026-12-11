@@ -18,7 +18,10 @@ const routes: Record<keyof JsmPort, string> = {
   listRequestTypes: 'GET /rest/servicedeskapi/servicedesk/1/requesttype?limit=50',
   listRequiredFields: 'GET /rest/servicedeskapi/servicedesk/1/requesttype/12/field',
   createRequest: 'POST /rest/servicedeskapi/request',
+  approversWaiting: 'GET /rest/servicedeskapi/request/ITH-6/approval?limit=50',
 }
+
+const me = '712020:aaaaaaaa-0000-4000-8000-000000000001'
 
 const newRequest = { serviceDeskId: '1', requestTypeId: '12', summary: 'Offboarding: Ines Garcia' }
 
@@ -27,6 +30,7 @@ const call: Record<keyof JsmPort, (port: JsmPort) => Promise<unknown>> = {
   listRequestTypes: (port) => port.listRequestTypes('1'),
   listRequiredFields: (port) => port.listRequiredFields('1', '12'),
   createRequest: (port) => port.createRequest(newRequest),
+  approversWaiting: (port) => port.approversWaiting('ITH-6'),
 }
 
 const fakeSite = async () => {
@@ -69,6 +73,15 @@ describe.each(subjects)('JsmPort contract, %s', (_, make) => {
     const { port } = await make()
 
     await expect(port.listServiceDesks(0)).resolves.toEqual([])
+  })
+
+  test('names only approvers whose answer a pending approval still waits for', async () => {
+    const { port } = await make()
+
+    await expect(port.approversWaiting('ITH-6')).resolves.toEqual([me])
+    await expect(port.approversWaiting('ITH-7')).resolves.toEqual([
+      '712020:aaaaaaaa-0000-4000-8000-000000000003',
+    ])
   })
 
   test('lists a service desk’s request types', async () => {
@@ -117,11 +130,13 @@ describe('JSM fake keeps state', () => {
 
     const { issueId } = await jsm.createRequest(newRequest)
 
-    expect(await jira.listWorkItemsReportedBy('ITH', jira.state.myself.accountId)).toEqual([
+    expect(await jira.listWorkItemsReportedBy('ITH', jira.state.myself.accountId)).toContainEqual(
       expect.objectContaining({ id: issueId, summary: 'Offboarding: Ines Garcia' }),
-    ])
+    )
     await jira.deleteWorkItem(issueId)
-    expect(await jira.listWorkItemsReportedBy('ITH', jira.state.myself.accountId)).toEqual([])
+    expect(
+      (await jira.listWorkItemsReportedBy('ITH', jira.state.myself.accountId)).map(({ id }) => id),
+    ).not.toContain(issueId)
   })
 
   test('an unknown service desk or request type is not visible', async () => {

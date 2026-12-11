@@ -16,6 +16,10 @@ const me = '712020:aaaaaaaa-0000-4000-8000-000000000001'
 const filterName = 'Sample: team sprint filter'
 const dashboardName = 'Sample: team dashboard'
 const reportedByMe = `project = "PAY" AND reporter = "${me}" ORDER BY created DESC`
+const someoneElse = '712020:aaaaaaaa-0000-4000-8000-000000000002'
+const scanSearch = (jql: string) =>
+  `GET ${productPath`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=${50}`}`
+const firstPage = { startAt: 0, maxResults: 50 }
 
 const newWorkItem = {
   projectId: '10000',
@@ -51,6 +55,23 @@ const routes: Record<keyof JiraPort, string> = {
   createComponent: 'POST /rest/api/3/component',
   listComponents: 'GET /rest/api/3/project/PAY/components',
   deleteComponent: 'DELETE /rest/api/3/component/10400',
+  getUser: `GET ${productPath`/rest/api/3/user?accountId=${me}`}`,
+  findOpenWorkItemsAssignedTo: scanSearch(
+    `assignee = "${me}" AND statusCategory != Done ORDER BY key`,
+  ),
+  listProjects: `GET ${productPath`/rest/api/3/project/search?expand=lead&orderBy=key&startAt=${0}&maxResults=${50}`}`,
+  listComponentLeads: `GET ${productPath`/rest/api/3/project/PAY/component?componentSource=jira&startAt=${firstPage.startAt}&maxResults=${firstPage.maxResults}`}`,
+  listUnreleasedVersions: `GET ${productPath`/rest/api/3/project/PAY/version?status=unreleased&expand=driver&startAt=${firstPage.startAt}&maxResults=${firstPage.maxResults}`}`,
+  findFiltersOwnedBy: `GET ${productPath`/rest/api/3/filter/search?accountId=${me}&startAt=${0}&maxResults=${50}`}&overrideSharePermissions=true`,
+  findDashboardsOwnedBy: `GET ${productPath`/rest/api/3/dashboard/search?accountId=${me}&startAt=${0}&maxResults=${50}`}`,
+  findOpenRequestsReportedBy: scanSearch(
+    `project IN ("ITH") AND reporter = "${me}" AND statusCategory != Done ORDER BY key`,
+  ),
+  findRequestsAwaitingApprovalBy: scanSearch(
+    `project IN ("ITH") AND approvals = pendingBy("${me}") AND statusCategory != Done ORDER BY key`,
+  ),
+  anyContentBlocked: 'GET /rest/api/3/data-policy',
+  projectsBlockingApps: `GET ${productPath`/rest/api/3/data-policy/project?ids=${'10002,10000'}`}`,
 }
 
 const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
@@ -74,6 +95,17 @@ const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
   listComponents: (port) => port.listComponents('PAY'),
   deleteComponent: async (port) =>
     port.deleteComponent((await port.createComponent(newComponent)).id),
+  getUser: (port) => port.getUser(me),
+  findOpenWorkItemsAssignedTo: (port) => port.findOpenWorkItemsAssignedTo(me, null),
+  listProjects: (port) => port.listProjects(0),
+  listComponentLeads: (port) => port.listComponentLeads('PAY', 0),
+  listUnreleasedVersions: (port) => port.listUnreleasedVersions('PAY', 0),
+  findFiltersOwnedBy: (port) => port.findFiltersOwnedBy(me, 0),
+  findDashboardsOwnedBy: (port) => port.findDashboardsOwnedBy(me, 0),
+  findOpenRequestsReportedBy: (port) => port.findOpenRequestsReportedBy(['ITH'], me, null),
+  findRequestsAwaitingApprovalBy: (port) => port.findRequestsAwaitingApprovalBy(['ITH'], me, null),
+  anyContentBlocked: (port) => port.anyContentBlocked(),
+  projectsBlockingApps: (port) => port.projectsBlockingApps(['10002', '10000']),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -198,6 +230,90 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     await expect(port.listComponents('PAY')).resolves.toEqual([{ id: '10001', name: 'Billing' }])
   })
 
+  test('reads one person, deactivated or not, with their name', async () => {
+    const { port } = await make()
+
+    await expect(port.getUser(me)).resolves.toEqual({
+      accountId: me,
+      displayName: 'Ines Garcia',
+      accountType: 'atlassian',
+      active: true,
+    })
+  })
+
+  test('finds the open work items assigned to a person, one page at a time', async () => {
+    const { port } = await make()
+
+    await expect(port.findOpenWorkItemsAssignedTo(me, null)).resolves.toEqual({
+      values: [
+        { id: '10020', key: 'PAY-1', summary: 'Payments retry job drops failed webhooks (old)' },
+        { id: '10021', key: 'PAY-2', summary: 'Card form rejects valid postcodes' },
+      ],
+      next: null,
+    })
+  })
+
+  test('lists projects with their lead, in key order', async () => {
+    const { port } = await make()
+
+    await expect(port.listProjects(0)).resolves.toEqual({
+      values: [
+        { id: '10002', key: 'ITH', name: 'IT Help', leadAccountId: someoneElse },
+        { id: '10000', key: 'PAY', name: 'Payments', leadAccountId: someoneElse },
+      ],
+      next: null,
+    })
+  })
+
+  test('lists a project’s component leads and release drivers', async () => {
+    const { port } = await make()
+
+    await expect(port.listComponentLeads('PAY', 0)).resolves.toEqual({
+      values: [{ id: '10001', name: 'Billing', leadAccountId: someoneElse }],
+      next: null,
+    })
+    await expect(port.listUnreleasedVersions('PAY', 0)).resolves.toEqual({
+      values: [{ id: '10070', name: 'Payments 2026.12', leadAccountId: someoneElse }],
+      next: null,
+    })
+  })
+
+  test('finds the filters and dashboards a person owns', async () => {
+    const { port } = await make()
+
+    await expect(port.findFiltersOwnedBy(me, 0)).resolves.toEqual({
+      values: [{ id: '10050', name: 'Sample: team sprint filter (copy)' }],
+      next: null,
+    })
+    await expect(port.findDashboardsOwnedBy(me, 0)).resolves.toEqual({
+      values: [{ id: '10060', name: 'Sample: team dashboard v1' }],
+      next: null,
+    })
+  })
+
+  test('finds open requests a person raised, and requests naming them as approver', async () => {
+    const { port } = await make()
+
+    await expect(port.findOpenRequestsReportedBy(['ITH'], me, null)).resolves.toEqual({
+      values: [{ id: '10500', key: 'ITH-5', summary: 'Laptop for a new starter' }],
+      next: null,
+    })
+    await expect(port.findRequestsAwaitingApprovalBy(['ITH'], me, null)).resolves.toEqual({
+      values: [
+        { id: '10501', key: 'ITH-6', summary: 'Access to the payments dashboard' },
+        { id: '10502', key: 'ITH-7', summary: 'New vendor for card payments' },
+      ],
+      next: null,
+    })
+  })
+
+  test('says whether any data policy blocks apps, and which projects', async () => {
+    const { port } = await make()
+
+    await expect(port.anyContentBlocked()).resolves.toBe(false)
+    await expect(port.projectsBlockingApps(['10002', '10000'])).resolves.toEqual([])
+  })
+
   test.each(['deleteWorkItem', 'deleteFilter', 'deleteDashboard', 'deleteComponent'] as const)(
     '%s deletes what was just created',
     async (operation) => {
@@ -255,7 +371,11 @@ describe('Jira fake keeps state', () => {
   })
 
   test('a site without a software project finds none', async () => {
-    const jira = fakeJira({ ...(await jiraStateFrom(site)), softwareProjects: [] })
+    const state = await jiraStateFrom(site)
+    const jira = fakeJira({
+      ...state,
+      projects: state.projects.map((p) => ({ ...p, software: false })),
+    })
 
     await expect(jira.findSoftwareProject()).resolves.toBeUndefined()
     await expect(jira.listWorkItemTypes('10000')).resolves.toEqual([

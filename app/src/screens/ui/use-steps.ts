@@ -26,6 +26,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export const useSteps = (
   resolverName: string,
   onSettled: () => void,
+  payload?: Record<string, string>,
 ): { view: StepsView; start: () => void } => {
   const [view, setView] = useState<StepsView>({ state: 'idle' })
   const open = useRef(true)
@@ -39,7 +40,7 @@ export const useSteps = (
 
   const run = useCallback(async () => {
     for (;;) {
-      const answer = await callBackend<Step>(resolverName)
+      const answer = await callBackend<Step>(resolverName, payload)
       if (!open.current) return
       const step: Step = answer.ok ? answer.value : { state: 'failed', code: answer.code }
       setView(step)
@@ -50,7 +51,7 @@ export const useSteps = (
       }
       if (wait > 0) await pause(wait)
     }
-  }, [resolverName, onSettled])
+  }, [resolverName, onSettled, payload])
 
   const start = useCallback(() => {
     setView({ state: 'running', done: 0, total: 0 })

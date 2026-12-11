@@ -11,7 +11,14 @@ export const fakeBackend = (defaults: Record<string, unknown>) => {
       queued.set(functionKey, rest)
       return typeof next === 'function' ? (next as () => Promise<unknown>)() : Promise.resolve(next)
     }
-    if (functionKey in defaults) return Promise.resolve(defaults[functionKey])
+    if (functionKey in defaults) {
+      const fallback = defaults[functionKey]
+      return Promise.resolve(
+        typeof fallback === 'function'
+          ? (fallback as (payload: unknown) => unknown)(payload)
+          : fallback,
+      )
+    }
     return Promise.reject(new Error(`No answer for ${functionKey} ${JSON.stringify(payload)}`))
   })
   answerInvokes(call)

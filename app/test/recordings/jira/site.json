@@ -19,32 +19,38 @@
       {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
         "accountType": "atlassian",
-        "active": true
+        "active": true,
+        "displayName": "Ines Garcia"
       },
       {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
         "accountType": "atlassian",
-        "active": true
+        "active": true,
+        "displayName": "Sam Okafor"
       },
       {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003",
         "accountType": "atlassian",
-        "active": true
+        "active": true,
+        "displayName": "Ana Silva"
       },
       {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000004",
         "accountType": "atlassian",
-        "active": false
+        "active": false,
+        "displayName": "Tom Reed"
       },
       {
         "accountId": "557058:bbbbbbbb-0000-4000-8000-000000000001",
         "accountType": "app",
-        "active": true
+        "active": true,
+        "displayName": "Automation for Jira"
       },
       {
         "accountId": "qm:cccccccc-0000-4000-8000-000000000001",
         "accountType": "customer",
-        "active": true
+        "active": true,
+        "displayName": "Lena Ford"
       }
     ]
   },
@@ -243,5 +249,225 @@
   },
   "DELETE /rest/api/3/component/10400": {
     "status": 204
+  },
+  "GET /rest/api/3/user?accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001": {
+    "status": 200,
+    "body": {
+      "self": "https://example.atlassian.net/rest/api/3/user?accountId=712020:aaaaaaaa-0000-4000-8000-000000000001",
+      "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+      "accountType": "atlassian",
+      "displayName": "Ines Garcia",
+      "active": true
+    }
+  },
+  "GET /rest/api/3/search/jql?jql=assignee%20%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22%20AND%20statusCategory%20!%3D%20Done%20ORDER%20BY%20key&fields=summary&maxResults=50": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "issues": [
+        {
+          "id": "10020",
+          "key": "PAY-1",
+          "self": "https://example.atlassian.net/rest/api/3/issue/10020",
+          "fields": {
+            "summary": "Payments retry job drops failed webhooks (old)"
+          }
+        },
+        {
+          "id": "10021",
+          "key": "PAY-2",
+          "self": "https://example.atlassian.net/rest/api/3/issue/10021",
+          "fields": {
+            "summary": "Card form rejects valid postcodes"
+          }
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/project/search?expand=lead&orderBy=key&startAt=0&maxResults=50": {
+    "status": 200,
+    "body": {
+      "self": "https://example.atlassian.net/rest/api/3/project/search",
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 2,
+      "isLast": true,
+      "values": [
+        {
+          "id": "10002",
+          "key": "ITH",
+          "name": "IT Help",
+          "projectTypeKey": "service_desk",
+          "lead": {
+            "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+            "displayName": "Sam Okafor"
+          }
+        },
+        {
+          "id": "10000",
+          "key": "PAY",
+          "name": "Payments",
+          "projectTypeKey": "software",
+          "lead": {
+            "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+            "displayName": "Sam Okafor"
+          }
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/project/PAY/component?componentSource=jira&startAt=0&maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 1,
+      "isLast": true,
+      "values": [
+        {
+          "id": "10001",
+          "name": "Billing",
+          "lead": {
+            "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
+          },
+          "issueCount": 4
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/project/ITH/component?componentSource=jira&startAt=0&maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 0,
+      "isLast": true,
+      "values": []
+    }
+  },
+  "GET /rest/api/3/project/PAY/version?status=unreleased&expand=driver&startAt=0&maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 1,
+      "isLast": true,
+      "values": [
+        {
+          "id": "10070",
+          "name": "Payments 2026.12",
+          "released": false,
+          "archived": false,
+          "driver": "712020:aaaaaaaa-0000-4000-8000-000000000002"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/project/ITH/version?status=unreleased&expand=driver&startAt=0&maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 0,
+      "isLast": true,
+      "values": []
+    }
+  },
+  "GET /rest/api/3/filter/search?accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&startAt=0&maxResults=50&overrideSharePermissions=true": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 1,
+      "isLast": true,
+      "values": [
+        {
+          "id": "10050",
+          "name": "Sample: team sprint filter (copy)",
+          "self": "https://example.atlassian.net/rest/api/3/filter/10050"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/dashboard/search?accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&startAt=0&maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 1,
+      "isLast": true,
+      "values": [
+        {
+          "id": "10060",
+          "name": "Sample: team dashboard v1",
+          "self": "https://example.atlassian.net/rest/api/3/dashboard/10060"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/search/jql?jql=project%20IN%20(%22ITH%22)%20AND%20reporter%20%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22%20AND%20statusCategory%20!%3D%20Done%20ORDER%20BY%20key&fields=summary&maxResults=50": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "issues": [
+        {
+          "id": "10500",
+          "key": "ITH-5",
+          "self": "https://example.atlassian.net/rest/api/3/issue/10500",
+          "fields": {
+            "summary": "Laptop for a new starter"
+          }
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/search/jql?jql=project%20IN%20(%22ITH%22)%20AND%20approvals%20%3D%20pendingBy(%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22)%20AND%20statusCategory%20!%3D%20Done%20ORDER%20BY%20key&fields=summary&maxResults=50": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "issues": [
+        {
+          "id": "10501",
+          "key": "ITH-6",
+          "self": "https://example.atlassian.net/rest/api/3/issue/10501",
+          "fields": {
+            "summary": "Access to the payments dashboard"
+          }
+        },
+        {
+          "id": "10502",
+          "key": "ITH-7",
+          "self": "https://example.atlassian.net/rest/api/3/issue/10502",
+          "fields": {
+            "summary": "New vendor for card payments"
+          }
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/data-policy": {
+    "status": 200,
+    "body": {
+      "anyContentBlocked": false
+    }
+  },
+  "GET /rest/api/3/data-policy/project?ids=10002%2C10000": {
+    "status": 200,
+    "body": {
+      "projectDataPolicies": [
+        {
+          "id": 10002,
+          "dataPolicy": {
+            "anyContentBlocked": false
+          }
+        },
+        {
+          "id": 10000,
+          "dataPolicy": {
+            "anyContentBlocked": false
+          }
+        }
+      ]
+    }
   }
 }

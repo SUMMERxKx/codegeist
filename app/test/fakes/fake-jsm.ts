@@ -10,7 +10,10 @@ export type FakeRequestType = RequestType & { requiredFields: string[] }
 export type JsmState = {
   serviceDesks: ServiceDesk[]
   requestTypes: Record<string, FakeRequestType[]>
+  waitingApprovers: Record<string, string[]>
 }
+
+export const recordedApprovalRequests = ['ITH-6', 'ITH-7']
 
 export type FakeJsm = JsmPort & FailureQueue<keyof JsmPort> & { state: JsmState }
 
@@ -46,6 +49,12 @@ export const fakeJsm = (initial: JsmState, jira: Pick<FakeJira, 'addRequest'>): 
         const { id, key } = jira.addRequest(desk(request.serviceDeskId).projectKey, request.summary)
         return { issueId: id, issueKey: key }
       }),
+    approversWaiting: (issueKey) =>
+      failures.answer('approversWaiting', () => {
+        const waiting = state.waitingApprovers[issueKey]
+        if (!waiting) throw new AppError('NOT_VISIBLE')
+        return [...waiting]
+      }),
   }
 }
 
@@ -64,5 +73,12 @@ export const jsmStateFrom = async (recordings: Recordings): Promise<JsmState> =>
       return [id, withFields] as const
     }),
   )
-  return { serviceDesks, requestTypes: Object.fromEntries(requestTypes) }
+  const waitingApprovers = await Promise.all(
+    recordedApprovalRequests.map(async (key) => [key, await jsm.approversWaiting(key)] as const),
+  )
+  return {
+    serviceDesks,
+    requestTypes: Object.fromEntries(requestTypes),
+    waitingApprovers: Object.fromEntries(waitingApprovers),
+  }
 }

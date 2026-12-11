@@ -3,12 +3,15 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { parse } from 'yaml'
 
+type Page = { resource: string; resolver: { function: string } }
+
 type Manifest = {
   modules: {
     function: { key: string; handler: string }[]
     consumer: { queue: string; function: string }[]
     trigger: { function: string }[]
-    'jira:adminPage': { resource: string; resolver: { function: string } }[]
+    'jira:adminPage': Page[]
+    'jira:globalPage': (Page & { displayConditions?: Record<string, unknown> })[]
   }
   resources: { key: string; path: string }[]
   permissions: { scopes: string[] }
@@ -16,6 +19,8 @@ type Manifest = {
 
 const app = join(import.meta.dirname, '..')
 const manifest = parse(readFileSync(join(app, 'manifest.yml'), 'utf8')) as Manifest
+
+const pages = [...manifest.modules['jira:adminPage'], ...manifest.modules['jira:globalPage']]
 
 const documentedScopes = readFileSync(join(app, '..', 'docs', 'scopes.md'), 'utf8')
   .split('\n')
@@ -40,14 +45,20 @@ describe('manifest', () => {
     const used = [
       ...manifest.modules.consumer.map((consumer) => consumer.function),
       ...manifest.modules.trigger.map((trigger) => trigger.function),
-      ...manifest.modules['jira:adminPage'].map((page) => page.resolver.function),
+      ...pages.map((page) => page.resolver.function),
     ]
 
     for (const key of used) expect(functions, key).toContain(key)
-    for (const page of manifest.modules['jira:adminPage']) {
+    for (const page of pages) {
       expect(resources, page.resource).toContain(page.resource)
     }
     for (const { path } of manifest.resources) expect(existsSync(join(app, path)), path).toBe(true)
+  })
+
+  test('the Handover page in the Apps menu is shown only to Jira admins', () => {
+    expect(manifest.modules['jira:globalPage']).toEqual([
+      expect.objectContaining({ displayConditions: { canAdministerJira: true } }),
+    ])
   })
 
   test('migrations are consumed from the queue that schema.ts pushes to', () => {

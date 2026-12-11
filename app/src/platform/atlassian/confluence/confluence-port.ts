@@ -1,3 +1,5 @@
+import type { Paged } from '../paged'
+
 export type ConfluenceSpace = {
   id: string
   key: string
@@ -6,10 +8,28 @@ export type ConfluenceSpace = {
 
 export type ConfluencePage = { id: string; title: string }
 
+export type ContentType = 'page' | 'blogpost' | 'whiteboard' | 'database' | 'embed' | 'folder'
+
+export type OwnedContent = {
+  id: string
+  type: ContentType
+  title: string
+  spaceKey: string | null
+  path: string | null
+}
+
+export type OwnedSpace = ConfluenceSpace & { ownerAccountId: string | null }
+
 export type NewPage = { spaceId: string; title: string; storageBody: string }
 
 export type ConfluencePort = {
   listSpaces: (limit: number) => Promise<ConfluenceSpace[]>
   findPages: (spaceId: string, title: string) => Promise<ConfluencePage[]>
   createPage: (page: NewPage) => Promise<ConfluencePage>
+  findContentOwnedBy: (
+    accountId: string,
+    cursor: string | null,
+  ) => Promise<Paged<OwnedContent, string>>
+  listSpaceOwners: (cursor: string | null) => Promise<Paged<OwnedSpace, string>>
+  listSpacesBlockingApps: (cursor: string | null) => Promise<Paged<ConfluenceSpace, string>>
 }

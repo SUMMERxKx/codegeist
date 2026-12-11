@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { jiraAdapter } from '../../../../src/platform/atlassian/jira/jira-adapter'
+import { productPath } from '../../../../src/platform/atlassian/product-http'
 import { recordedHttp } from '../../../fakes/recorded-http'
 
 const usersPage = (startAt: number) =>
@@ -36,7 +37,7 @@ describe('jira adapter', () => {
     })
 
     await expect(jiraAdapter(http).listUsers(10)).resolves.toEqual([
-      { accountId: '1', accountType: 'unknown', active: false },
+      { accountId: '1', displayName: '', accountType: 'unknown', active: false },
     ])
   })
 
@@ -46,6 +47,111 @@ describe('jira adapter', () => {
     })
 
     await expect(jiraAdapter(http).hasGlobalPermission('ADMINISTER')).resolves.toBe(false)
+  })
+})
+
+describe('jira adapter scan reads', () => {
+  const me = '712020:a'
+  const assigned = productPath`/rest/api/3/search/jql?jql=${`assignee = "${me}" AND statusCategory != Done ORDER BY key`}&fields=summary&maxResults=${50}`
+  const issue = (id: string) => ({ id, key: `PAY-${id}`, fields: { summary: `Item ${id}` } })
+
+  test('a search page hands back Jira’s page token, and the next page sends it', async () => {
+    const http = recordedHttp({
+      [`GET ${assigned}`]: { status: 200, body: { issues: [issue('1')], nextPageToken: 'n 2' } },
+      [`GET ${assigned}&nextPageToken=n%202`]: {
+        status: 200,
+        body: { issues: [issue('2')], nextPageToken: null, isLast: true },
+      },
+    })
+    const jira = jiraAdapter(http)
+
+    const first = await jira.findOpenWorkItemsAssignedTo(me, null)
+    const second = await jira.findOpenWorkItemsAssignedTo(me, first.next)
+
+    expect(first).toEqual({ values: [{ id: '1', key: 'PAY-1', summary: 'Item 1' }], next: 'n 2' })
+    expect(second).toEqual({ values: [{ id: '2', key: 'PAY-2', summary: 'Item 2' }], next: null })
+  })
+
+  test('a list page that is not the last says where the next one starts', async () => {
+    const projects = (startAt: number) =>
+      `GET ${productPath`/rest/api/3/project/search?expand=lead&orderBy=key&startAt=${startAt}&maxResults=${50}`}`
+    const http = recordedHttp({
+      [projects(0)]: {
+        status: 200,
+        body: {
+          isLast: false,
+          values: [
+            { id: '1', key: 'A', name: 'A' },
+            { id: '2', key: 'B', name: 'B' },
+          ],
+        },
+      },
+      [projects(2)]: { status: 200, body: { isLast: false, values: [] } },
+    })
+    const jira = jiraAdapter(http)
+
+    await expect(jira.listProjects(0)).resolves.toMatchObject({ next: 2 })
+    await expect(jira.listProjects(2)).resolves.toEqual({ values: [], next: null })
+  })
+
+  test('a project, component or release with no lead reads as led by nobody', async () => {
+    const http = recordedHttp({
+      [`GET ${productPath`/rest/api/3/project/P/version?status=unreleased&expand=driver&startAt=${0}&maxResults=${50}`}`]:
+        { status: 200, body: { isLast: true, values: [{ id: 7, name: 'v1' }] } },
+    })
+
+    await expect(jiraAdapter(http).listUnreleasedVersions('P', 0)).resolves.toEqual({
+      values: [{ id: '7', name: 'v1', leadAccountId: null }],
+      next: null,
+    })
+  })
+
+  test('values put into a search are quoted, so they cannot change it', async () => {
+    const http = recordedHttp({})
+    const jira = jiraAdapter(http)
+
+    await expect(jira.findOpenRequestsReportedBy(['A"B', 'C\\'], me, null)).rejects.toThrow()
+
+    expect(decodeURIComponent(http.calls[0] ?? '')).toContain('project IN ("A\\"B", "C\\\\")')
+  })
+
+  test('only projects whose policy blocks apps are named, and none are asked about for no ids', async () => {
+    const path = `GET ${productPath`/rest/api/3/data-policy/project?ids=${'1,2'}`}`
+    const http = recordedHttp({
+      [path]: {
+        status: 200,
+        body: {
+          projectDataPolicies: [
+            { id: 1, dataPolicy: { anyContentBlocked: true } },
+            { id: 2, dataPolicy: { anyContentBlocked: false } },
+          ],
+        },
+      },
+    })
+    const jira = jiraAdapter(http)
+
+    await expect(jira.projectsBlockingApps(['1', '2'])).resolves.toEqual(['1'])
+    await expect(jira.projectsBlockingApps([])).resolves.toEqual([])
+    expect(http.calls).toEqual([path])
+  })
+
+  test('an answer without a page of values is an empty last page', async () => {
+    const http = recordedHttp({
+      [`GET ${productPath`/rest/api/3/dashboard/search?accountId=${me}&startAt=${0}&maxResults=${50}`}`]:
+        { status: 200, body: {} },
+      [`GET ${assigned}`]: { status: 200, body: {} },
+      'GET /rest/api/3/data-policy': { status: 200, body: {} },
+      [`GET ${productPath`/rest/api/3/data-policy/project?ids=${'1'}`}`]: { status: 200, body: {} },
+    })
+    const jira = jiraAdapter(http)
+
+    await expect(jira.findDashboardsOwnedBy(me, 0)).resolves.toEqual({ values: [], next: null })
+    await expect(jira.findOpenWorkItemsAssignedTo(me, null)).resolves.toEqual({
+      values: [],
+      next: null,
+    })
+    await expect(jira.anyContentBlocked()).resolves.toBe(false)
+    await expect(jira.projectsBlockingApps(['1'])).resolves.toEqual([])
   })
 })
 

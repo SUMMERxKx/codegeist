@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import mysql, { type Connection } from 'mysql2/promise'
+import mysql, { type Connection, type ResultSetHeader } from 'mysql2/promise'
 
 type ExecuteValues = Parameters<Connection['execute']>[1]
 import type { SqlPort, SqlRow } from '../../../src/platform/db/sql-port'
@@ -52,7 +52,6 @@ export const emptyDatabase = async (): Promise<{
 
 export const tidbSql = (connection: Connection): SqlPort => ({
   select: async (query, params) => (await connection.execute(query, [...params]))[0] as SqlRow[],
-  change: async (query, params) => {
-    await connection.execute(query, [...params])
-  },
+  change: async (query, params) =>
+    ((await connection.execute(query, [...params]))[0] as ResultSetHeader).affectedRows,
 })

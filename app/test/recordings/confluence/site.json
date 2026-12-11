@@ -25,14 +25,18 @@
           "key": "IT",
           "name": "IT Operations",
           "type": "global",
-          "status": "current"
+          "status": "current",
+          "spaceOwnerId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+          "authorId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
         },
         {
           "id": "98306",
           "key": "PAY",
           "name": "Payments team",
           "type": "global",
-          "status": "current"
+          "status": "current",
+          "spaceOwnerId": null,
+          "authorId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
         }
       ],
       "_links": {}
@@ -65,6 +69,81 @@
         "webui": "/spaces/IT/pages/300001",
         "base": "https://example.atlassian.net/wiki"
       }
+    }
+  },
+  "GET /wiki/rest/api/search?cql=owner%20%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22%20AND%20type%20IN%20(page%2C%20blogpost%2C%20whiteboard%2C%20database%2C%20embed%2C%20folder)%20ORDER%20BY%20id&limit=50": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "content": {
+            "id": "98400",
+            "type": "whiteboard",
+            "status": "current",
+            "title": "Payments architecture",
+            "_links": {
+              "webui": "/spaces/IT/whiteboard/98400"
+            }
+          },
+          "title": "Payments architecture",
+          "url": "/spaces/IT/whiteboard/98400",
+          "resultGlobalContainer": {
+            "title": "IT Operations",
+            "displayUrl": "/spaces/IT"
+          },
+          "entityType": "content"
+        },
+        {
+          "content": {
+            "id": "98401",
+            "type": "attachment",
+            "status": "current",
+            "title": "diagram.png",
+            "_links": {
+              "webui": "/spaces/IT/pages/98402/x"
+            }
+          },
+          "title": "diagram.png",
+          "url": "/spaces/IT/pages/98402/x",
+          "resultGlobalContainer": {
+            "title": "IT Operations",
+            "displayUrl": "/spaces/IT"
+          },
+          "entityType": "content"
+        }
+      ],
+      "start": 0,
+      "limit": 50,
+      "size": 2,
+      "totalSize": 2,
+      "_links": {
+        "base": "https://example.atlassian.net/wiki",
+        "context": "/wiki"
+      }
+    }
+  },
+  "GET /wiki/api/v2/data-policies/spaces?limit=250": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "id": "98305",
+          "key": "IT",
+          "name": "IT Operations",
+          "dataPolicy": {
+            "anyContentBlocked": false
+          }
+        },
+        {
+          "id": "98306",
+          "key": "PAY",
+          "name": "Payments team",
+          "dataPolicy": {
+            "anyContentBlocked": false
+          }
+        }
+      ],
+      "_links": {}
     }
   }
 }
