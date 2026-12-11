@@ -101,17 +101,47 @@ Left on the site from this run, all still recorded in `sample_record`: HAND-3 to
 
 ## C4: review, preview and apply
 
-C4 had not been deployed to development when this was written. Once it is, this applies the sample handover to test account two ([ADR 0008](../adr/0008-review-and-apply.md)):
+On 2026-12-11, main at `ee465c9` (C4) was deployed to development as version 4.3.0. C4 adds no scope, so it is a minor version and applies to the existing installs without an upgrade. `forge install list` shows the Jira and Confluence installations on version 4, up to date. No handover had been applied on 4.3.0 when this was written, so nothing is recorded here yet as observed.
 
-1. As the site admin, press **Create sample** in Get started if the sample is not there. Reassigning the work items needs the admin to hold the Edit work items and Assign work items permissions in the sample's project, which a Jira admin outside the project's roles may lack (see the first sample run above); without them those rows end as not moved and stay with the admin. To see a board survive the move, make a board in Jira from the saved filter "Sample: team sprint filter" (Handover makes no board).
-2. Open **Apps → Handover**, and open the site admin's own handover, or start one by picking yourself under "Who is leaving?". Wait for the scan and the suggestions to finish.
-3. Under **Default successor**, search for test account two. Each person is shown with their email, or their account id when Jira hides it. Pick them, untick "Only rows without a choice", and press **Use for these rows**. Each row's Successor column now names them. A row can be changed, excluded with its Include box, or given a note.
-4. Press **Submit for approval**. Handover checks every item again as you and lists anything changed, new, or not yours to apply. Press **Approve and start applying**, and keep the tab open and in front until it says Applied. If the tab closes, open the plan again and press **Continue**.
-5. Check the result:
-   - In Jira, the filter "Sample: team sprint filter" is owned by test account two, and the board made from it still shows the sample's work items.
-   - The component "Sample Payments API" has test account two as its lead.
-   - The six sample work items (`labels = handover-sample`) are assigned to test account two.
-   - In Confluence, the two sample pages are owned by test account two, each with a new version "Owner changed by Handover".
-   - The offboarding request stays on the checklist.
+### Apply the sample handover to the second test account
 
-Each row then says Moved, Skipped (someone else owned it by then) or why it was not moved, and **Retry items not moved** tries those again. Every action is in `action_log`. Each apply slice writes one log line with the step state and its progress, for example `{"route":"applyHandover","outcome":"ok","step":"running","done":3,"total":11}`. Undo is not in C4: to move the sample back, start a handover for test account two with the site admin as successor.
+The site admin is the leaver, and the second test account, Test Leaver, is the successor: despite its name, Test Leaver receives the items. How review, the check before approval and apply work is in [ADR 0008](../adr/0008-review-and-apply.md).
+
+Before starting, as the site admin, in Jira:
+
+1. Test Leaver must be an active account that can be assigned work in Handover Test (HAND), the sample's project. Otherwise Handover refuses them for the work items and the component with "That person cannot be assigned work in this project."
+2. The work items move in one Jira bulk edit made as you. Jira asks for the global permission "Make bulk changes", and in HAND for Browse projects, Edit work items and Assign work items. The first sample run showed the site admin is outside HAND's roles, so add yourself to a HAND role that has them. Without them the work item rows end as not moved, each saying why.
+3. To see a board survive the move, create a board from the saved filter "Sample: team sprint filter" (Boards → Create board → from an existing saved filter). Handover makes no board.
+
+Then:
+
+1. Open **Jira settings → Apps → Handover → Get started**. If **Create sample** can be pressed, press it and wait until the sample line lists the component, 6 work items, the filter, the dashboard and 2 pages. If it is greyed out, the sample is already made.
+2. Open **Apps → Handover**. Under "Who is leaving?", pick yourself and press **Start a handover**. If you already have one, it opens instead. Wait until the scan and the suggestions finish and each tab shows its count.
+3. The plan lists everything you own on the site, not only the sample, and every included row will move to Test Leaver. In each tab, untick **Include** on every row that is not part of the sample, including any project you lead. The sample rows are:
+   - in Jira: the component "Sample Payments API" (as component lead), the work items labelled `handover-sample`, the filter "Sample: team sprint filter" and the dashboard "Sample: team dashboard";
+   - in Confluence: the pages "Sample: payments API runbook" and "Sample: team onboarding notes".
+
+   Rows with these names left from an earlier sample run can stay included. Service Management rows are on the checklist and never move.
+4. Under **Default successor**, type "Test Leaver" and pick the option that shows the second test account's email. Two accounts can share a name, so each option shows an email, or an account id when Jira hides the email. Untick "Only rows without a choice" and press **Use for these rows**. It says "The default successor now has N items", and every included row's Successor column shows Test Leaver. A refusal is explained under [If Test Leaver is refused](#if-test-leaver-is-refused).
+5. The line under the default reads "N ready, 0 need a fix, M excluded, K on the checklist." A row that needs a fix says why in its Status column: fix it or exclude it.
+6. Press **Submit for approval**. The plan locks and Handover checks every item again as you ("Checking every item again as you"). It then says "Nothing changed since the scan.", or lists what changed, what is new and what you cannot change.
+7. Press **Approve and start applying**. Keep the tab open and in front until the **Applied** box shows. If the tab closes, open the handover again from **All handovers** and press **Continue**.
+
+### What to check afterwards
+
+- In Handover, the Applied box reads "N moved, 0 skipped, K on the checklist, 0 not moved", and each sample row's Status says Moved. A row not moved says why. Once the cause is fixed, **Retry items not moved** tries those rows again.
+- In Jira:
+  - **Filters → View all filters**: "Sample: team sprint filter" is owned by Test Leaver, and the board made from it still shows the sample's work items.
+  - **Dashboards → View all dashboards**: "Sample: team dashboard" is owned by Test Leaver.
+  - **HAND → Project settings → Components**: "Sample Payments API" has Test Leaver as its lead.
+  - Searching `labels = handover-sample` shows every sample work item assigned to Test Leaver.
+- In Confluence, each sample page shows Test Leaver as its owner, and its version history has a new version "Owner changed by Handover", made by you.
+- The excluded rows and the offboarding request are unchanged.
+- In `forge logs -e development`, each apply slice logs one line with the step state and its progress, such as `{"route":"applyHandover","outcome":"ok","step":"running","done":3,"total":11}`, ending with `"step":"done"`. No name or title is logged.
+
+### If Test Leaver is refused
+
+- "That person has a handover of their own": Test Leaver is the leaver of an open handover, for example one started to try the scan. Handover cannot close a handover yet, so pick another active account as the successor instead.
+- "That person cannot be assigned work in this project": give Test Leaver the Assignable user permission in HAND through a project role, then pick them again.
+
+There is no undo. A handover stays open after it is applied, so the site admin cannot be picked as the successor of a handover that moves the sample back. Move it back by hand in Jira and Confluence if needed.
