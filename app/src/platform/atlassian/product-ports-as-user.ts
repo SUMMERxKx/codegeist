@@ -32,8 +32,8 @@ export const productPortsAsUser = (): ProductPorts => {
     jira: jiraAdapter(jiraHttp),
     jsm: jsmAdapter(jiraHttp),
     confluence: confluenceAdapter(confluenceHttp),
-    graph: graphAdapter(async (query, variables) =>
-      toAnswer(await user.requestTeamworkGraph(query, variables)),
+    graph: graphAdapter(async (query, variables, operationName) =>
+      toAnswer(await user.requestTeamworkGraph(query, variables, operationName)),
     ),
   }
 }

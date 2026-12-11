@@ -95,15 +95,17 @@ describe('product ports as the user', () => {
     )
   })
 
-  test('Teamwork Graph calls go to requestTeamworkGraph as the user', async () => {
+  test('Teamwork Graph calls go to requestTeamworkGraph as the user, with the operation name', async () => {
     forge.user.requestTeamworkGraph.mockResolvedValue(
       forge.response({ data: { atlassianUserInTeams: { edges: [{}] } } }),
     )
 
     await expect(productPortsAsUser().graph.countTeamsOfUser('712020:a')).resolves.toBe(1)
-    expect(forge.user.requestTeamworkGraph).toHaveBeenCalledWith(expect.any(String), {
-      userId: 'ari:cloud:identity::user/712020:a',
-    })
+    expect(forge.user.requestTeamworkGraph).toHaveBeenCalledWith(
+      expect.stringContaining('query handover_teamsOfUser('),
+      { userId: 'ari:cloud:identity::user/712020:a' },
+      'handover_teamsOfUser',
+    )
   })
 
   test('the status and headers Forge returns reach the error mapping', async () => {
