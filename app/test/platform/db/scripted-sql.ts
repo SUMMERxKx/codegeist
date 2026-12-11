@@ -6,6 +6,13 @@ export type ScriptedSql = SqlPort & {
   answer: (...rows: SqlRow[][]) => void
 }
 
+// Forge SQL prepares every statement on the server, where LIMIT and OFFSET take only literals.
+const boundPaging = /\b(?:LIMIT|OFFSET)\s+\?/i
+
+const preparedOnForge = (query: string): void => {
+  if (boundPaging.test(query)) throw new Error(`Incorrect arguments to LIMIT: ${query}`)
+}
+
 export const scriptedSql = (): ScriptedSql => {
   const answers: SqlRow[][] = []
   const changes: SqlValue[][] = []
@@ -16,13 +23,16 @@ export const scriptedSql = (): ScriptedSql => {
     answer: (...rows) => {
       answers.push(...rows)
     },
-    select: (_query, params) => {
+    select: async (query, params) => {
+      await Promise.resolve()
+      preparedOnForge(query)
       selects.push([...params])
-      return Promise.resolve(answers.shift() ?? [])
+      return answers.shift() ?? []
     },
-    change: (_query, params) => {
+    change: async (query, params) => {
+      await Promise.resolve()
+      preparedOnForge(query)
       changes.push([...params])
-      return Promise.resolve()
     },
   }
 }
