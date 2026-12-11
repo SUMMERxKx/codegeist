@@ -1,5 +1,5 @@
 import { productPath, readJson, type ProductHttp } from '../product-http'
-import type { CreatedRequest, JsmPort, RequestType, ServiceDesk } from './jsm-port'
+import type { CreatedRequest, JsmPort, ServiceDesk } from './jsm-port'
 
 type Paged<Value> = {
   values?: Value[]
@@ -10,6 +10,18 @@ type ApprovalAnswer = {
   finalDecision?: string
   approvers?: { approver?: { accountId?: string }; approverDecision?: string }[]
 }
+
+type RequestTypeAnswer = {
+  id: string
+  name: string
+  canCreateRequest?: boolean
+  groupIds?: string[]
+  restrictionStatus?: string
+}
+
+// A type with no group is hidden from the portal, and a restricted one only some people may raise.
+const raisable = ({ canCreateRequest, groupIds, restrictionStatus }: RequestTypeAnswer) =>
+  canCreateRequest !== false && groupIds?.length !== 0 && restrictionStatus !== 'restricted'
 
 type FieldsAnswer = { requestTypeFields?: { fieldId: string; required?: boolean }[] }
 
@@ -46,8 +58,12 @@ export const jsmAdapter = (http: ProductHttp): JsmPort => {
     listRequestTypes: async (serviceDeskId) => {
       const page = (await get(
         productPath`/rest/servicedeskapi/servicedesk/${serviceDeskId}/requesttype?limit=${requestTypeLimit}`,
-      )) as Paged<RequestType>
-      return (page.values ?? []).map(({ id, name }) => ({ id, name }))
+      )) as Paged<RequestTypeAnswer>
+      return (page.values ?? []).map((type) => ({
+        id: type.id,
+        name: type.name,
+        raisable: raisable(type),
+      }))
     },
 
     listRequiredFields: async (serviceDeskId, requestTypeId) => {

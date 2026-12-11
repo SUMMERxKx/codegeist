@@ -234,7 +234,7 @@ describe('making the sample', () => {
 
   test('a refusal fails with its code, and Try again continues where it stopped', async () => {
     const site = await readySite()
-    site.jsm.failNext('createRequest', 'not-allowed')
+    site.jira.failNext('createWorkItem', 'not-allowed')
 
     expect(lastOf(await untilSettled(() => makeSlice(site)))).toEqual({
       state: 'failed',
@@ -365,6 +365,101 @@ describe('making the sample when the site lacks something', () => {
       step: { state: 'done', done: 0, total: 0 },
       skipped: ['NO_SOFTWARE_PROJECT', 'NO_PAGE_SPACE', 'NO_SERVICE_PROJECT'],
     })
+  })
+
+  test.each(['refused', 'not-allowed'] as const)(
+    'a request the service project turns down (%s) is skipped with its reason, and the rest is made',
+    async (failure) => {
+      const site = await readySite()
+      site.jsm.failNext('createRequest', failure)
+
+      await expect(skippedOf(site)).resolves.toEqual({
+        step: { state: 'done', done: 11, total: 11 },
+        skipped: ['REQUEST_REFUSED'],
+      })
+      expect(recordsOf(site).find(({ seq }) => seq === 12)).toMatchObject({
+        objectType: 'request',
+        status: 'not_made',
+        refId: null,
+      })
+      expect(
+        site.jira.state.workItems.filter(({ summary }) => summary.startsWith('Offboarding')),
+      ).toEqual([])
+    },
+  )
+
+  test('after a turned-down request, Remove takes away the rest and never looks for the request', async () => {
+    const site = await readySite()
+    site.jsm.failNext('createRequest', 'refused')
+    await untilSettled(() => makeSlice(site))
+
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toEqual({
+      state: 'done',
+      done: 11,
+      total: 11,
+    })
+    expect(recordsOf(site).map(({ status }) => status)).toEqual([
+      'removed',
+      ...Array<string>(6).fill('removed'),
+      'removed',
+      'removed',
+      'kept',
+      'kept',
+      'not_made',
+    ])
+  })
+
+  test('a request type hidden from the portal, restricted or not for the caller is never chosen', async () => {
+    const site = await readySite()
+    site.jsm.state.requestTypes['1'] = [
+      { id: '21', name: 'Offboard (hidden)', raisable: false, requiredFields: ['summary'] },
+      { id: '22', name: 'Ask a question', raisable: true, requiredFields: ['summary'] },
+    ]
+    const createRequest = vi.spyOn(site.jsm, 'createRequest')
+
+    await untilSettled(() => makeSlice(site))
+
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ requestTypeId: '22' }))
+  })
+
+  test('the request goes to whichever of the first service projects offers a type to raise', async () => {
+    const site = await readySite()
+    site.jsm.state.serviceDesks.unshift({ id: '7', projectKey: 'CLSD', projectName: 'Legal' })
+    site.jsm.state.requestTypes['7'] = [
+      { id: '71', name: 'Contract review', raisable: false, requiredFields: ['summary'] },
+    ]
+    const createRequest = vi.spyOn(site.jsm, 'createRequest')
+
+    await untilSettled(() => makeSlice(site))
+
+    expect(createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceDeskId: '1', requestTypeId: '12' }),
+    )
+  })
+
+  test('an offboarding type in a later service project is preferred over others in the first', async () => {
+    const site = await readySite()
+    site.jsm.state.serviceDesks.push({ id: '8', projectKey: 'HR', projectName: 'People' })
+    site.jsm.state.requestTypes['1'] = [
+      { id: '11', name: 'Get IT help', raisable: true, requiredFields: ['summary'] },
+    ]
+    site.jsm.state.requestTypes['8'] = [
+      { id: '81', name: 'Offboard an employee', raisable: true, requiredFields: ['summary'] },
+    ]
+    const createRequest = vi.spyOn(site.jsm, 'createRequest')
+
+    await untilSettled(() => makeSlice(site))
+
+    expect(createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceDeskId: '8', requestTypeId: '81' }),
+    )
+  })
+
+  test('service projects with nothing the caller can raise skip the request with its reason', async () => {
+    const site = await readySite()
+    for (const type of site.jsm.state.requestTypes['1'] ?? []) type.raisable = false
+
+    await expect(skippedOf(site)).resolves.toMatchObject({ skipped: ['NO_SIMPLE_REQUEST_TYPE'] })
   })
 
   test('failures other than a missing Service Management still stop the plan', async () => {

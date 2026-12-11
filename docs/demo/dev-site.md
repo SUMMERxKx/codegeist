@@ -42,7 +42,7 @@ Open **Jira settings → Apps → Handover → Get started** as a Jira admin. Ea
 
 On 2026-12-11, C1 was deployed to development as version 3.0.0. Its new scopes made this a major version, and `forge install --upgrade` was run for Jira and for Confluence on this site to accept them. Both completed.
 
-Each press of Create sample or Remove sample writes one log line per slice, with the step state only, for example `{"route":"makeSample","outcome":"ok","step":"running"}`.
+Each press of Create sample or Remove sample writes one log line per slice, with the step state and its progress, for example `{"route":"makeSample","outcome":"ok","step":"running","done":3,"total":12}`. A failed step also logs its error code, as `"code":"REFUSED"`.
 
 ## Readiness observed
 
@@ -69,7 +69,7 @@ On 2026-12-11, main at `5bed831` (C2) was deployed to development as version 4.0
 
 To see the scan, open **Apps → Handover** in Jira as a Jira admin, pick yourself under "Who is leaving?" and press **Start a handover**. What the plan should show after Create sample is in [sample-data.md](sample-data.md#what-a-scan-of-the-sample-shows). On this site the admin owns more than the sample, so the counts there are the least the plan shows, not the exact counts.
 
-Each scan slice writes one log line with the step state only, for example `{"route":"scanHandover","outcome":"ok","step":"running"}`. Opening a plan logs the handover id, how many of the twelve searches ran, and any search not run with its reason, such as `"notSearched":["filters NOT_VISIBLE"]`. No names or titles are logged.
+Each scan slice writes one log line with the step state and its progress, for example `{"route":"scanHandover","outcome":"ok","step":"running","done":3,"total":12}`. A failed step also logs its error code, as `"code":"REFUSED"`. Opening a plan logs the handover id, how many of the twelve searches ran, and any search not run with its reason, such as `"notSearched":["filters NOT_VISIBLE"]`. No names or titles are logged.
 
 No scan had run on version 4 when this was written, so nothing is recorded here yet as observed. The first scan on the site also settles two answers the tests take from Atlassian's reference: that `approvals = pendingBy(accountId)` accepts an account id, and that the component list accepts `componentSource=jira`. If either search is refused, the plan names it as not searched rather than counting it as zero.
 
@@ -83,4 +83,18 @@ To see suggestions from Jira and Confluence evidence:
 2. As the site admin, open **Apps → Handover** in Jira, open the site admin's own handover (start one if there is none) and press **Scan again**. The scan runs, then suggesting starts by itself.
 3. In the Jira tab, the work item suggests test account two with the chip "Commented once · Jira". In the Confluence tab, the page suggests them with "Edited once · Confluence".
 
-While Teamwork Graph answers "permission checks temporarily unavailable", the plan says it did not answer and the suggestions leave out shared teams. Each suggest slice logs one line with the step state only, for example `{"route":"suggestHandover","outcome":"ok","step":"running"}`.
+While Teamwork Graph answers "permission checks temporarily unavailable", the plan says it did not answer and the suggestions leave out shared teams. Each suggest slice logs one line with the step state and its progress, for example `{"route":"suggestHandover","outcome":"ok","step":"running","done":3,"total":12}`. A failed step also logs its error code, as `"code":"REFUSED"`.
+
+## Create and Remove sample, first run
+
+The owner ran them on 2026-12-11 at about 22:21Z, on version 3.1.0, as the site admin, with the pages going to Mobile Development (MD).
+
+| Step | Seen | Cause | Fixed by |
+|---|---|---|---|
+| Create sample | Component, 6 work items (HAND-3 to HAND-8), the filter, the dashboard and both pages were made in Handover Test (HAND) and MD. It then stopped with "Something went wrong" at the offboarding request in Commercial Legal Service Desk (CLSD). | The request was refused with a status Handover did not map. The planner took the first service project and any request type that needed only a summary. It did not check whether the type is shown on the portal, restricted, or one the admin may raise, and a form on the type is not visible beforehand. | Request types are chosen from the first 10 service projects, among those the admin can raise. A refused request is skipped with its reason, and the rest of the sample is made. |
+| Remove sample | The filter and the dashboard were deleted. Remove stopped with "You do not have permission for this". The 6 work items and the component stayed. | Deleting work items needs the Delete work items project permission, which the admin, a Jira admin outside HAND's roles, lacks. Remove stopped at the first work item and never reached the component. | A 403 on one object no longer stops the rest. Get started names what is left and what to do. |
+| Kept pages | Get started did not say the two pages stay. | The kept count lived in the saved place, and the slice that kept the pages failed later, so it was never saved. | The count comes from `sample_record`. |
+
+The logs showed only `"step":"failed"`. They now also carry the step's error code, and one line for each failed product call with its method, path, status, and the fields and message keys of the refusal, never its text.
+
+Left on the site from this run, all still recorded in `sample_record`: HAND-3 to HAND-8, component 10116, and pages 5931009 and 5636108. Once the fixed version is deployed, Remove sample deletes the component, and the work items too once the admin has Delete work items in HAND. The pages stay, as designed.

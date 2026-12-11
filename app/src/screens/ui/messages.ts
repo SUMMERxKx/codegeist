@@ -2,7 +2,7 @@ import type { TeamSignal } from '../../features/handover/get-plan'
 import type { Handover, HandoverStatus } from '../../features/handover/list-handovers'
 import type { SkipReason as ScanSkipReason } from '../../features/item-types/collector'
 import type { SkipReason } from '../../features/sample/plan-sample'
-import type { SampleCount, SampleSummary } from '../../features/sample/sample-summary'
+import type { RefusedCount, SampleCount, SampleSummary } from '../../features/sample/sample-summary'
 import type { CollectorName } from '../../features/scan/collectors'
 import type { Readiness } from '../../features/setup/check-readiness'
 import type { ItemMode, ItemType, Product } from '../../features/item-types/item-kinds'
@@ -25,6 +25,7 @@ const errorWords: Record<ErrorCode, string> = {
   INVALID_INPUT: 'Handover could not read that request. Reload the page and try again.',
   NOT_VISIBLE:
     'The product answered "not found". It may not be on this site, or you cannot see it.',
+  REFUSED: 'Atlassian turned this down. The app logs say which call and why.',
   RATE_LIMITED: 'Atlassian asked Handover to slow down. Try again in a minute.',
   PRODUCT_NOT_CONNECTED: 'Handover is not installed in this product on this site.',
   PRODUCT_UNAVAILABLE: 'The product did not answer. Try again in a minute.',
@@ -111,7 +112,31 @@ export const skippedWords: Record<SkipReason, string> = {
   NO_PAGE_SPACE: 'No pages: choose where handover pages go above, then create the sample again.',
   NO_SERVICE_PROJECT: 'No offboarding request: there is no service project on this site.',
   NO_SIMPLE_REQUEST_TYPE:
-    'No offboarding request: every request type in the service project needs more than a summary.',
+    'No offboarding request: none of the request types you can raise needs only a summary.',
+  REQUEST_REFUSED:
+    'No offboarding request: Jira Service Management turned down the request type Handover chose. It may have a form to fill in, or rules for who can raise it. The rest of the sample does not need it.',
+}
+
+export const refusedTitle = 'Some of the sample could not be removed'
+
+export const refusedWords = (
+  { type, count, name }: RefusedCount,
+  places: SampleSummary['places'],
+): string => {
+  const project = places.project ?? 'the sample project'
+  switch (type) {
+    case 'work_item':
+      return `${count === 1 ? '1 work item' : `${count} work items`} in ${project}: removing them needs the Delete work items permission in that project, which you do not have. A project admin can add you to a role that has it, then press Remove sample again. Or delete them yourself: search for labels = handover-sample in ${project}.`
+    case 'component':
+      return `The component "${name}" in ${project}: removing it needs you to administer that project. A project admin can add you to its Administrators role, then press Remove sample again. Or they can delete it under Components in ${project}.`
+    case 'filter':
+    case 'dashboard':
+      return `The ${type} "${name}": Jira did not let you delete it. Delete it yourself from the ${type === 'filter' ? 'Filters' : 'Dashboards'} page, or ask a Jira admin.`
+    case 'request':
+      return `The offboarding request in ${places.serviceProject ?? 'the service project'}: removing it needs the Delete work items permission in that service project. A project admin can add you to a role that has it, then press Remove sample again. Or they can delete it from its queue.`
+    case 'page':
+      return `The sample pages in ${places.space ?? 'the page space'}: delete them yourself in Confluence.`
+  }
 }
 
 export const keptPagesWords = (kept: number): string =>

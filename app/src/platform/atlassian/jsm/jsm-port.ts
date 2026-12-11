@@ -4,7 +4,7 @@ export type ServiceDesk = {
   projectName: string
 }
 
-export type RequestType = { id: string; name: string }
+export type RequestType = { id: string; name: string; raisable: boolean }
 
 export type NewRequest = {
   serviceDeskId: string

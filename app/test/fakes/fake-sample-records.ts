@@ -1,4 +1,5 @@
 import type {
+  ClosedStatus,
   SampleRecord,
   SampleRecordsPort,
   SampleStatus,
@@ -46,6 +47,15 @@ export const fakeSampleRecords = (): FakeSampleRecords => {
       const row = active(seq)
       if (row) Object.assign(row, { status, removedAt: at })
       return Promise.resolve()
+    },
+    countClosedSince: (at) => {
+      const counts: Partial<Record<ClosedStatus, number>> = {}
+      for (const { status, removedAt } of state.rows) {
+        if (status === 'creating' || status === 'created') continue
+        if (removedAt === null || removedAt < at) continue
+        counts[status] = (counts[status] ?? 0) + 1
+      }
+      return Promise.resolve(counts)
     },
   }
 }

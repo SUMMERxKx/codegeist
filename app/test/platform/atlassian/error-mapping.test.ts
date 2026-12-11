@@ -80,7 +80,10 @@ const answers: [Recording, Record<string, unknown>][] = [
     { status: 503, headers: { 'Retry-After': '5' } },
     { code: 'PRODUCT_UNAVAILABLE', retryAfterSeconds: 5 },
   ],
-  [{ status: 400 }, { code: 'UNKNOWN' }],
+  [{ status: 400 }, { code: 'REFUSED' }],
+  [{ status: 409 }, { code: 'REFUSED' }],
+  [{ status: 422 }, { code: 'REFUSED' }],
+  [{ status: 418 }, { code: 'UNKNOWN' }],
 ]
 
 const cases = operations.flatMap(([name, run]) =>

@@ -1,10 +1,12 @@
-import type { SampleObjectType } from '../../platform/db/sample-records-port'
+import type { SampleObjectType, SampleRecord } from '../../platform/db/sample-records-port'
 import type { SkipReason } from './plan-sample'
 import { readSampleCursor, sampleStepKey } from './sample-cursor'
 import { sampleObjects } from './sample-objects'
 import type { SamplePorts } from './sample-ports'
 
 export type SampleCount = { type: SampleObjectType; count: number }
+
+export type RefusedCount = SampleCount & { name: string }
 
 export type SampleSummary = {
   job: 'none' | 'make' | 'remove'
@@ -14,9 +16,31 @@ export type SampleSummary = {
   skipped: SkipReason[]
   kept: number
   notVisible: number
+  refused: RefusedCount[]
 }
 
 const objectTypes = [...new Set(sampleObjects.map(({ type }) => type))]
+
+type Place = keyof SampleSummary['places']
+
+const placeOf: Record<SampleObjectType, Place> = {
+  component: 'project',
+  work_item: 'project',
+  filter: 'project',
+  dashboard: 'project',
+  page: 'space',
+  request: 'serviceProject',
+}
+
+// The first object of each type names it: the component, the first work item, the filter.
+const firstNames = Object.fromEntries(
+  [...sampleObjects].reverse().map(({ type, name }) => [type, name]),
+) as Record<SampleObjectType, string>
+
+const countsOf = (records: SampleRecord[]): SampleCount[] =>
+  objectTypes
+    .map((type) => ({ type, count: records.filter((record) => record.objectType === type).length }))
+    .filter(({ count }) => count > 0)
 
 const named = (place: { name: string; key: string } | null) =>
   place && `${place.name} (${place.key})`
@@ -29,23 +53,32 @@ export const getSampleSummary = async (
     ports.sampleRecords.listActive(),
   ])
   const cursor = readSampleCursor(saved?.cursor)
+  const closed =
+    cursor?.job === 'remove' ? await ports.sampleRecords.countClosedSince(cursor.since) : {}
   const plan = cursor?.plan ?? null
   const made = active.filter(({ status }) => status === 'created')
+  const refusedSeqs = cursor?.job === 'remove' ? cursor.refused : []
+  const holds = new Set(made.map(({ objectType }) => placeOf[objectType]))
+  const where = (place: Place, value: { name: string; key: string } | null) =>
+    holds.has(place) ? named(value) : null
   return {
     job: cursor?.job ?? 'none',
     finished: saved?.done ?? false,
-    made: objectTypes
-      .map((type) => ({ type, count: made.filter((record) => record.objectType === type).length }))
-      .filter(({ count }) => count > 0),
+    made: countsOf(made),
     places: {
-      project: named(plan?.project ?? null),
-      space: named(plan?.space ?? null),
-      serviceProject: named(
+      project: where('project', plan?.project ?? null),
+      space: where('space', plan?.space ?? null),
+      serviceProject: where(
+        'serviceProject',
         plan?.desk ? { name: plan.desk.projectName, key: plan.desk.projectKey } : null,
       ),
     },
     skipped: cursor?.job === 'make' ? cursor.plan.skipped : [],
-    kept: cursor?.job === 'remove' ? cursor.kept : 0,
-    notVisible: cursor?.job === 'remove' ? cursor.notVisible : 0,
+    kept: closed.kept ?? 0,
+    notVisible: closed.not_visible ?? 0,
+    refused: countsOf(made.filter(({ seq }) => refusedSeqs.includes(seq))).map((count) => ({
+      ...count,
+      name: firstNames[count.type],
+    })),
   }
 }
