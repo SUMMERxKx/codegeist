@@ -42,7 +42,7 @@ describe('sample records in sample_record', () => {
         status: 'creating',
       },
     ])
-    expect(sql.selects).toEqual([[100]])
+    expect(sql.selects).toEqual([[]])
   })
 
   test('begin, mark created and close bind their values in order', async () => {

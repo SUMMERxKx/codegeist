@@ -19,8 +19,8 @@ export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
     (
       await sql.select(
         `SELECT seq, object_type, ref_id, parent_ref, created_by, status FROM sample_record
-         WHERE status IN ('creating', 'created') ORDER BY seq LIMIT ?`,
-        [activeLimit],
+         WHERE status IN ('creating', 'created') ORDER BY seq LIMIT ${activeLimit}`,
+        [],
       )
     ).map(toRecord),
   begin: (record) =>
