@@ -43,3 +43,22 @@ Open **Jira settings → Apps → Handover → Get started** as a Jira admin. Ea
 On 2026-12-11, C1 was deployed to development as version 3.0.0. Its new scopes made this a major version, and `forge install --upgrade` was run for Jira and for Confluence on this site to accept them. Both completed.
 
 Each press of Create sample or Remove sample writes one log line per slice, with the step state only, for example `{"route":"makeSample","outcome":"ok","step":"running"}`.
+
+## Readiness observed
+
+The site admin opened Get started on 2026-12-11 at 21:16 UTC, on app version 3. The readiness line in `forge logs`:
+
+```
+{"route":"getReadiness","outcome":"ok","confluence":"ready CONNECTED 0","teamworkGraph":"attention FAILED PRODUCT_UNAVAILABLE","otherUsers":"ready FOUND 17","serviceProjects":"ready FOUND 11","database":"ready READY 0"}
+```
+
+| Row | Shown | What the site has |
+|---|---|---|
+| Jira admin | Ready | The caller passed the Administer Jira check, otherwise no rows would show |
+| Confluence connected | Ready | Confluence answers Handover's calls |
+| Teamwork Graph answers | Check | Failed, see below |
+| Other active people | Ready | 17 other active people with Atlassian accounts |
+| Service projects | Ready | 11 JSM service projects |
+| Database is set up | Ready | All seven migrations applied |
+
+Teamwork Graph refused the query, logging `You must set an operation name of the shape [company]_[operation] with company >= 3 chars and operation >= 4 chars`. The query was named `HandoverTeamsOfUser` and was sent without an operation name. It is now `handover_teamsOfUser`, sent as the operation name, and a test holds it to the gateway's rule. The row shows Ready once that change is deployed.

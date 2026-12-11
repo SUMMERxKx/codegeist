@@ -5,6 +5,7 @@ import type { GraphPort } from './graph-port'
 export type GraphHttp = (
   query: string,
   variables: Record<string, unknown>,
+  operationName: string,
 ) => Promise<ProductAnswer>
 
 type TeamsAnswer = {
@@ -12,8 +13,10 @@ type TeamsAnswer = {
   errors?: { message?: string }[]
 }
 
-const teamsOfUserQuery = `
-  query HandoverTeamsOfUser($userId: ID!) {
+export const teamsOfUserOperation = 'handover_teamsOfUser'
+
+export const teamsOfUserQuery = `
+  query ${teamsOfUserOperation}($userId: ID!) {
     atlassianUserInTeams(userId: $userId, first: 25) {
       edges {
         __typename
@@ -26,7 +29,11 @@ const userAri = (accountId: string) => `ari:cloud:identity::user/${accountId}`
 
 export const graphAdapter = (http: GraphHttp): GraphPort => ({
   countTeamsOfUser: async (accountId: string) => {
-    const answer = await http(teamsOfUserQuery, { userId: userAri(accountId) })
+    const answer = await http(
+      teamsOfUserQuery,
+      { userId: userAri(accountId) },
+      teamsOfUserOperation,
+    )
     const body = (await readJson(answer)) as TeamsAnswer
     if (body.errors?.length) {
       console.warn(
