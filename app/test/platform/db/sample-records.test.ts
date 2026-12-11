@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'vitest'
+import { sampleRecordsIn } from '../../../src/platform/db/sample-records'
+import { scriptedSql } from './scripted-sql'
+
+describe('sample records in sample_record', () => {
+  test('rows are read with ids as text and numbers as numbers', async () => {
+    const sql = scriptedSql()
+    sql.answer([
+      {
+        seq: '2',
+        object_type: 'work_item',
+        ref_id: 10101,
+        parent_ref: 'PAY',
+        created_by: '712020:a',
+        status: 'created',
+      },
+      {
+        seq: 3,
+        object_type: 'work_item',
+        ref_id: null,
+        parent_ref: 'PAY',
+        created_by: '712020:a',
+        status: 'creating',
+      },
+    ])
+
+    await expect(sampleRecordsIn(sql).listActive()).resolves.toEqual([
+      {
+        seq: 2,
+        objectType: 'work_item',
+        refId: '10101',
+        parentRef: 'PAY',
+        createdBy: '712020:a',
+        status: 'created',
+      },
+      {
+        seq: 3,
+        objectType: 'work_item',
+        refId: null,
+        parentRef: 'PAY',
+        createdBy: '712020:a',
+        status: 'creating',
+      },
+    ])
+    expect(sql.selects).toEqual([[100]])
+  })
+
+  test('begin, mark created and close bind their values in order', async () => {
+    const sql = scriptedSql()
+    const records = sampleRecordsIn(sql)
+
+    await records.begin({
+      createdBy: '712020:a',
+      seq: 2,
+      objectType: 'work_item',
+      parentRef: 'PAY',
+    })
+    await records.markCreated(2, '10101')
+    await records.close(2, 'removed', Date.parse('2026-12-11T09:00:00.250Z'))
+
+    expect(sql.changes).toEqual([
+      ['712020:a', 2, 'work_item', 'PAY'],
+      ['10101', 2],
+      ['removed', '2026-12-11 09:00:00.250', 2],
+    ])
+  })
+})

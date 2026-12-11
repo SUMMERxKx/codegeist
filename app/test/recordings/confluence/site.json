@@ -11,7 +11,60 @@
           "status": "current"
         }
       ],
-      "_links": { "next": "/wiki/api/v2/spaces?limit=1&cursor=example" }
+      "_links": {
+        "next": "/wiki/api/v2/spaces?limit=1&cursor=example"
+      }
+    }
+  },
+  "GET /wiki/api/v2/spaces?limit=250": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "id": "98305",
+          "key": "IT",
+          "name": "IT Operations",
+          "type": "global",
+          "status": "current"
+        },
+        {
+          "id": "98306",
+          "key": "PAY",
+          "name": "Payments team",
+          "type": "global",
+          "status": "current"
+        }
+      ],
+      "_links": {}
+    }
+  },
+  "GET /wiki/api/v2/pages?space-id=98305&title=Runbook%3A%20payments&limit=5": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "id": "200001",
+          "title": "Runbook: payments",
+          "spaceId": "98305",
+          "status": "current",
+          "ownerId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
+        }
+      ],
+      "_links": {}
+    }
+  },
+  "POST /wiki/api/v2/pages": {
+    "status": 200,
+    "body": {
+      "id": "300001",
+      "title": "Sample: payments API runbook",
+      "spaceId": "98305",
+      "status": "current",
+      "ownerId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+      "_links": {
+        "webui": "/spaces/IT/pages/300001",
+        "base": "https://example.atlassian.net/wiki"
+      }
     }
   }
 }

@@ -1,28 +1,63 @@
 import { productPath, readJson, type ProductHttp } from '../product-http'
-import type { JsmPort, ServiceDesk } from './jsm-port'
+import type { CreatedRequest, JsmPort, RequestType, ServiceDesk } from './jsm-port'
 
-type ServiceDesksAnswer = {
-  values?: ServiceDesk[]
+type Paged<Value> = {
+  values?: Value[]
   isLastPage?: boolean
 }
 
-const serviceDesksPerPage = 50
+type FieldsAnswer = { requestTypeFields?: { fieldId: string; required?: boolean }[] }
 
-export const jsmAdapter = (http: ProductHttp): JsmPort => ({
-  listServiceDesks: async (max: number) => {
-    const desks: ServiceDesk[] = []
-    for (let start = 0; start < max; start += serviceDesksPerPage) {
+const serviceDesksPerPage = 50
+const requestTypeLimit = 50
+
+export const jsmAdapter = (http: ProductHttp): JsmPort => {
+  const get = async (path: string) => readJson(await http({ method: 'GET', path }))
+
+  return {
+    listServiceDesks: async (max: number) => {
+      const desks: ServiceDesk[] = []
+      for (let start = 0; start < max; start += serviceDesksPerPage) {
+        const page = (await get(
+          productPath`/rest/servicedeskapi/servicedesk?start=${start}&limit=${serviceDesksPerPage}`,
+        )) as Paged<ServiceDesk>
+        const values = page.values ?? []
+        desks.push(
+          ...values.map(({ id, projectKey, projectName }) => ({ id, projectKey, projectName })),
+        )
+        if (page.isLastPage !== false || values.length === 0) break
+      }
+      return desks.slice(0, max)
+    },
+
+    listRequestTypes: async (serviceDeskId) => {
+      const page = (await get(
+        productPath`/rest/servicedeskapi/servicedesk/${serviceDeskId}/requesttype?limit=${requestTypeLimit}`,
+      )) as Paged<RequestType>
+      return (page.values ?? []).map(({ id, name }) => ({ id, name }))
+    },
+
+    listRequiredFields: async (serviceDeskId, requestTypeId) => {
+      const body = (await get(
+        productPath`/rest/servicedeskapi/servicedesk/${serviceDeskId}/requesttype/${requestTypeId}/field`,
+      )) as FieldsAnswer
+      return (body.requestTypeFields ?? [])
+        .filter((field) => field.required === true)
+        .map((field) => field.fieldId)
+    },
+
+    createRequest: async (request) => {
       const answer = await http({
-        method: 'GET',
-        path: productPath`/rest/servicedeskapi/servicedesk?start=${start}&limit=${serviceDesksPerPage}`,
+        method: 'POST',
+        path: '/rest/servicedeskapi/request',
+        body: {
+          serviceDeskId: request.serviceDeskId,
+          requestTypeId: request.requestTypeId,
+          requestFieldValues: { summary: request.summary },
+        },
       })
-      const page = (await readJson(answer)) as ServiceDesksAnswer
-      const values = page.values ?? []
-      desks.push(
-        ...values.map(({ id, projectKey, projectName }) => ({ id, projectKey, projectName })),
-      )
-      if (page.isLastPage !== false || values.length === 0) break
-    }
-    return desks.slice(0, max)
-  },
-})
+      const { issueId, issueKey } = (await readJson(answer)) as CreatedRequest
+      return { issueId, issueKey }
+    },
+  }
+}

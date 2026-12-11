@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import mysql, { type Connection } from 'mysql2/promise'
+import type { SqlPort, SqlRow } from '../../../src/platform/db/sql-port'
 
 export const tidbUrl = process.env.TIDB_URL ?? 'mysql://root@127.0.0.1:4000'
 
@@ -42,3 +43,10 @@ export const emptyDatabase = async (): Promise<{
     },
   }
 }
+
+export const tidbSql = (connection: Connection): SqlPort => ({
+  select: async (query, params) => (await connection.query(query, [...params]))[0] as SqlRow[],
+  change: async (query, params) => {
+    await connection.query(query, [...params])
+  },
+})

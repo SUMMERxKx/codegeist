@@ -28,3 +28,32 @@ describe('jsm adapter', () => {
     expect(http.calls).toEqual([page(0)])
   })
 })
+
+describe('jsm adapter, requests', () => {
+  test('a request is raised with only its summary', async () => {
+    const http = recordedHttp({
+      'POST /rest/servicedeskapi/request': {
+        status: 201,
+        body: { issueId: '7', issueKey: 'ITH-7' },
+      },
+    })
+
+    await jsmAdapter(http).createRequest({ serviceDeskId: '1', requestTypeId: '12', summary: 's' })
+
+    expect(http.sent[0]?.body).toEqual({
+      serviceDeskId: '1',
+      requestTypeId: '12',
+      requestFieldValues: { summary: 's' },
+    })
+  })
+
+  test('answers without their lists read as empty', async () => {
+    const http = recordedHttp({
+      'GET /rest/servicedeskapi/servicedesk/1/requesttype?limit=50': { status: 200, body: {} },
+      'GET /rest/servicedeskapi/servicedesk/1/requesttype/2/field': { status: 200, body: {} },
+    })
+
+    await expect(jsmAdapter(http).listRequestTypes('1')).resolves.toEqual([])
+    await expect(jsmAdapter(http).listRequiredFields('1', '2')).resolves.toEqual([])
+  })
+})

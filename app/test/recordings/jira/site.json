@@ -47,5 +47,201 @@
         "active": true
       }
     ]
+  },
+  "GET /rest/api/3/myself": {
+    "status": 200,
+    "body": {
+      "self": "https://example.atlassian.net/rest/api/3/user?accountId=712020:aaaaaaaa-0000-4000-8000-000000000001",
+      "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+      "accountType": "atlassian",
+      "displayName": "Ines Garcia",
+      "active": true,
+      "timeZone": "Etc/UTC"
+    }
+  },
+  "GET /rest/api/3/project/search?typeKey=software&action=create&orderBy=key&maxResults=1": {
+    "status": 200,
+    "body": {
+      "self": "https://example.atlassian.net/rest/api/3/project/search",
+      "maxResults": 1,
+      "startAt": 0,
+      "total": 2,
+      "isLast": false,
+      "nextPage": "https://example.atlassian.net/rest/api/3/project/search?startAt=1",
+      "values": [
+        {
+          "self": "https://example.atlassian.net/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "PAY",
+          "name": "Payments",
+          "projectTypeKey": "software",
+          "simplified": false,
+          "style": "classic"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/issue/createmeta/10000/issuetypes?maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 3,
+      "issueTypes": [
+        {
+          "id": "10001",
+          "name": "Epic",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        {
+          "id": "10003",
+          "name": "Subtask",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        {
+          "id": "10002",
+          "name": "Task",
+          "subtask": false,
+          "hierarchyLevel": 0
+        }
+      ]
+    }
+  },
+  "POST /rest/api/3/issue": {
+    "status": 201,
+    "body": {
+      "id": "10101",
+      "key": "PAY-7",
+      "self": "https://example.atlassian.net/rest/api/3/issue/10101"
+    }
+  },
+  "GET /rest/api/3/search/jql?jql=project%20%3D%20%22PAY%22%20AND%20reporter%20%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22%20ORDER%20BY%20created%20DESC&fields=summary&maxResults=100": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "issues": [
+        {
+          "id": "10021",
+          "key": "PAY-2",
+          "fields": {
+            "summary": "Card form rejects valid postcodes"
+          }
+        },
+        {
+          "id": "10020",
+          "key": "PAY-1",
+          "fields": {
+            "summary": "Payments retry job drops failed webhooks (old)"
+          }
+        }
+      ]
+    }
+  },
+  "DELETE /rest/api/3/issue/10101": {
+    "status": 204
+  },
+  "POST /rest/api/3/filter": {
+    "status": 200,
+    "body": {
+      "self": "https://example.atlassian.net/rest/api/3/filter/10200",
+      "id": "10200",
+      "name": "Sample: team sprint filter",
+      "jql": "project = \"PAY\" AND labels = \"handover-sample\" ORDER BY created DESC",
+      "sharePermissions": [
+        {
+          "id": 1,
+          "type": "project",
+          "project": {
+            "id": "10000",
+            "key": "PAY"
+          }
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/filter/search?filterName=Sample%3A%20team%20sprint%20filter&accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 1,
+      "isLast": true,
+      "values": [
+        {
+          "id": "10050",
+          "name": "Sample: team sprint filter (copy)",
+          "self": "https://example.atlassian.net/rest/api/3/filter/10050"
+        }
+      ]
+    }
+  },
+  "DELETE /rest/api/3/filter/10200": {
+    "status": 204
+  },
+  "POST /rest/api/3/dashboard": {
+    "status": 200,
+    "body": {
+      "id": "10300",
+      "name": "Sample: team dashboard",
+      "isFavourite": true,
+      "self": "https://example.atlassian.net/rest/api/3/dashboard/10300",
+      "sharePermissions": [
+        {
+          "type": "project",
+          "project": {
+            "id": "10000"
+          }
+        }
+      ],
+      "editPermissions": []
+    }
+  },
+  "GET /rest/api/3/dashboard/search?dashboardName=Sample%3A%20team%20dashboard&accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&maxResults=50": {
+    "status": 200,
+    "body": {
+      "maxResults": 50,
+      "startAt": 0,
+      "total": 1,
+      "isLast": true,
+      "values": [
+        {
+          "id": "10060",
+          "name": "Sample: team dashboard v1",
+          "self": "https://example.atlassian.net/rest/api/3/dashboard/10060"
+        }
+      ]
+    }
+  },
+  "DELETE /rest/api/3/dashboard/10300": {
+    "status": 204
+  },
+  "POST /rest/api/3/component": {
+    "status": 201,
+    "body": {
+      "self": "https://example.atlassian.net/rest/api/3/component/10400",
+      "id": "10400",
+      "name": "Sample Payments API",
+      "leadAccountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+      "assigneeType": "PROJECT_DEFAULT",
+      "project": "PAY",
+      "projectId": 10000
+    }
+  },
+  "GET /rest/api/3/project/PAY/components": {
+    "status": 200,
+    "body": [
+      {
+        "self": "https://example.atlassian.net/rest/api/3/component/10001",
+        "id": "10001",
+        "name": "Billing",
+        "project": "PAY",
+        "projectId": 10000
+      }
+    ]
+  },
+  "DELETE /rest/api/3/component/10400": {
+    "status": 204
   }
 }

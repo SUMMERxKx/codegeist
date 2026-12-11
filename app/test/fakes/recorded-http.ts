@@ -19,6 +19,7 @@ export type RecordedHttp = ProductHttp & {
   answerNext: (route: string, recording: Recording) => void
   failNext: (route: string, failure: HttpFailure) => void
   calls: string[]
+  sent: ProductRequest[]
 }
 
 export const answerFor = (failure: Exclude<HttpFailure, 'consent-required'>): Recording => {
@@ -48,10 +49,12 @@ const answerFrom = (recording: Recording): ProductAnswer => ({
 export const recordedHttp = (recordings: Recordings): RecordedHttp => {
   const next = new Map<string, Recording | 'consent-required'>()
   const calls: string[] = []
+  const sent: ProductRequest[] = []
 
   const http = (request: ProductRequest): Promise<ProductAnswer> => {
     const route = routeOf(request)
     calls.push(route)
+    sent.push(request)
     const queued = next.get(route)
     next.delete(route)
     if (queued === 'consent-required') return Promise.reject(consentRequired())
@@ -65,5 +68,6 @@ export const recordedHttp = (recordings: Recordings): RecordedHttp => {
     failNext: (route: string, failure: HttpFailure) =>
       next.set(route, failure === 'consent-required' ? failure : answerFor(failure)),
     calls,
+    sent,
   })
 }

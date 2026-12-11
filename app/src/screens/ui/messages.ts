@@ -1,3 +1,5 @@
+import type { SkipReason } from '../../features/sample/plan-sample'
+import type { SampleCount, SampleSummary } from '../../features/sample/sample-summary'
 import type { Readiness } from '../../features/setup/check-readiness'
 import type { ErrorCode } from '../../shared/errors'
 
@@ -14,6 +16,7 @@ export const checkLabels: Record<Check | 'jiraAdmin', string> = {
 
 const errorWords: Record<ErrorCode, string> = {
   NOT_ALLOWED: 'You do not have permission for this.',
+  INVALID_INPUT: 'Handover could not read that request. Reload the page and try again.',
   NOT_VISIBLE:
     'The product answered "not found". It may not be on this site, or you cannot see it.',
   RATE_LIMITED: 'Atlassian asked Handover to slow down. Try again in a minute.',
@@ -60,3 +63,50 @@ export const wordsForLine = <C extends Check>(check: C, line: Readiness[C]): str
   line.state === 'attention' && line.reason === 'FAILED'
     ? wordsForError(line.code ?? 'UNKNOWN')
     : reasonWords[check](line)
+
+type SampleObjectType = SampleCount['type']
+
+const sampleNouns: Record<SampleObjectType, [string, string]> = {
+  component: ['component', 'components'],
+  work_item: ['work item', 'work items'],
+  filter: ['filter', 'filters'],
+  dashboard: ['dashboard', 'dashboards'],
+  page: ['page', 'pages'],
+  request: ['request', 'requests'],
+}
+
+const listed = (parts: string[]): string =>
+  parts.length <= 1
+    ? parts.join('')
+    : `${parts.slice(0, -1).join(', ')} and ${String(parts.at(-1))}`
+
+export const madeWords = (made: SampleCount[]): string =>
+  listed(made.map(({ type, count }) => `${count} ${sampleNouns[type][count === 1 ? 0 : 1]}`))
+
+export const placesWords = (places: SampleSummary['places']): string =>
+  listed([places.project, places.space, places.serviceProject].flatMap((place) => place ?? []))
+
+export const skippedWords: Record<SkipReason, string> = {
+  NO_SOFTWARE_PROJECT:
+    'No work items, filter, dashboard or component: there is no software project you can create work items in.',
+  NO_WORK_ITEM_TYPE:
+    'No work items, filter, dashboard or component: the software project has no work item type Handover can use.',
+  NO_PAGE_SPACE: 'No pages: choose where handover pages go above, then create the sample again.',
+  NO_SERVICE_PROJECT: 'No offboarding request: there is no service project on this site.',
+  NO_SIMPLE_REQUEST_TYPE:
+    'No offboarding request: every request type in the service project needs more than a summary.',
+}
+
+export const keptPagesWords = (kept: number): string =>
+  kept === 1
+    ? 'The sample page stays in Confluence. Delete it there when you no longer need it.'
+    : `The ${kept} sample pages stay in Confluence. Delete them there when you no longer need them.`
+
+export const notVisibleWords = (count: number): string =>
+  `${count === 1 ? '1 sample object was' : `${count} sample objects were`} already gone, or you cannot see ${count === 1 ? 'it' : 'them'}.`
+
+export const pausedWords = (until: string): string =>
+  `Atlassian asked Handover to slow down. It carries on by itself at ${new Date(until).toISOString().slice(11, 16)} UTC. Keep this page open.`
+
+export const busyWords =
+  'Someone else is working on the sample right now. This carries on when they finish.'

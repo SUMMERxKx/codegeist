@@ -1,5 +1,6 @@
 export type ErrorCode =
   | 'NOT_ALLOWED'
+  | 'INVALID_INPUT'
   | 'NOT_VISIBLE'
   | 'RATE_LIMITED'
   | 'PRODUCT_NOT_CONNECTED'

@@ -1,0 +1,228 @@
+import { describe, expect, test, vi } from 'vitest'
+import type { DevSite } from '../../fakes/dev-site'
+import { siteAdmin } from '../../fakes/dev-site'
+import {
+  lastOf,
+  makeSlice,
+  productObjects,
+  readySite,
+  recordsOf,
+  removeSlice,
+  untilSettled,
+} from './sample-site'
+
+const me = siteAdmin.accountId
+
+const madeSite = async () => {
+  const site = await readySite()
+  await untilSettled(() => makeSlice(site))
+  return site
+}
+
+const deletions = (site: DevSite) => {
+  const order: string[] = []
+  for (const name of [
+    'deleteWorkItem',
+    'deleteFilter',
+    'deleteDashboard',
+    'deleteComponent',
+  ] as const) {
+    const original = site.jira[name].bind(site.jira)
+    site.jira[name] = (id) => {
+      order.push(`${name} ${id}`)
+      return original(id)
+    }
+  }
+  return order
+}
+
+describe('removing the sample', () => {
+  test('deletes every object it made, newest first, and leaves the two pages', async () => {
+    const site = await madeSite()
+    const records = recordsOf(site)
+    const order = deletions(site)
+
+    const steps = await untilSettled(() => removeSlice(site))
+
+    expect(lastOf(steps)).toEqual({ state: 'done', done: 12, total: 12 })
+    const refOf = (seq: number) => records.find((record) => record.seq === seq)?.refId
+    expect(order).toEqual([
+      `deleteWorkItem ${String(refOf(12))}`,
+      `deleteDashboard ${String(refOf(9))}`,
+      `deleteFilter ${String(refOf(8))}`,
+      ...[7, 6, 5, 4, 3, 2].map((seq) => `deleteWorkItem ${String(refOf(seq))}`),
+      `deleteComponent ${String(refOf(1))}`,
+    ])
+    expect(site.confluence.state.pages.filter(({ owner }) => owner === me)).toHaveLength(2)
+  })
+
+  test('marks the records removed, and the pages kept', async () => {
+    const site = await madeSite()
+
+    await untilSettled(() => removeSlice(site))
+
+    expect(recordsOf(site).map(({ status }) => status)).toEqual([
+      ...Array<string>(9).fill('removed'),
+      'kept',
+      'kept',
+      'removed',
+    ])
+    expect(site.sampleRecords.state.rows.every(({ removedAt }) => removedAt !== null)).toBe(true)
+  })
+
+  test('nothing that existed before the sample is touched by making or removing it', async () => {
+    const site = await readySite()
+    site.jira.state.filters.push({
+      id: '1',
+      name: 'Sample: team sprint filter',
+      owner: 'someone-else',
+      projectId: '10000',
+    })
+    site.jira.addRequest('ITH', 'Offboarding: Priya Shah')
+    site.confluence.state.pages.push({
+      id: '2',
+      title: 'Sample: team notes',
+      spaceId: '98305',
+      owner: me,
+    })
+    const before = productObjects(site)
+
+    await untilSettled(() => makeSlice(site))
+    await untilSettled(() => removeSlice(site))
+
+    const after = productObjects(site)
+    expect(after.workItems).toEqual(before.workItems)
+    expect(after.filters).toEqual(before.filters)
+    expect(after.dashboards).toEqual(before.dashboards)
+    expect(after.components).toEqual(before.components)
+    expect(after.pages.slice(0, before.pages.length)).toEqual(before.pages)
+    expect(after.pages.slice(before.pages.length).map(({ title }) => title)).toEqual([
+      'Sample: payments API runbook',
+      'Sample: team onboarding notes',
+    ])
+  })
+
+  test('removing twice is safe: the second time finds nothing and calls no product', async () => {
+    const site = await madeSite()
+    await untilSettled(() => removeSlice(site))
+    const order = deletions(site)
+
+    await expect(removeSlice(site)).resolves.toEqual({ state: 'done', done: 0, total: 0 })
+    expect(order).toEqual([])
+  })
+
+  test('runs in short slices and resumes after a closed browser', async () => {
+    const site = await madeSite()
+    site.clock.tickMs = 3_000
+    const first = await removeSlice(site)
+    site.clock.advance(3_600_000)
+
+    const rest = await untilSettled(() => removeSlice(site))
+
+    expect(first).toMatchObject({ state: 'running', total: 12 })
+    expect(lastOf(rest)).toEqual({ state: 'done', done: 12, total: 12 })
+    expect(productObjects(site).workItems.filter(({ labels }) => labels.length > 0)).toEqual([])
+  })
+
+  test('a crash after a delete, before its record closed, finishes on the next slice', async () => {
+    const site = await madeSite()
+    const close = site.sampleRecords.close.bind(site.sampleRecords)
+    vi.spyOn(site.sampleRecords, 'close').mockImplementationOnce(() =>
+      Promise.reject(new Error('Forge function timed out')),
+    )
+    await expect(removeSlice(site)).rejects.toThrow('timed out')
+    vi.mocked(site.sampleRecords.close).mockImplementation(close)
+
+    const steps = await untilSettled(() => removeSlice(site))
+
+    expect(lastOf(steps)).toEqual({ state: 'done', done: 12, total: 12 })
+    expect(recordsOf(site).find(({ seq }) => seq === 12)?.status).toBe('not_visible')
+    expect(site.jira.state.workItems.filter(({ projectKey }) => projectKey === 'ITH')).toEqual([])
+  })
+
+  test('an object someone already deleted is recorded as not visible, and the rest is removed', async () => {
+    const site = await madeSite()
+    site.jira.state.dashboards = site.jira.state.dashboards.filter(
+      ({ name }) => name !== 'Sample: team dashboard',
+    )
+
+    const steps = await untilSettled(() => removeSlice(site))
+
+    expect(lastOf(steps)).toEqual({ state: 'done', done: 12, total: 12 })
+    expect(recordsOf(site).find(({ seq }) => seq === 9)?.status).toBe('not_visible')
+  })
+
+  test('a refusal stops removing with its code, keeps the record, and Try again finishes', async () => {
+    const site = await madeSite()
+    site.jira.failNext('deleteFilter', 'not-allowed')
+
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toEqual({
+      state: 'failed',
+      code: 'NOT_ALLOWED',
+    })
+    expect(recordsOf(site).find(({ seq }) => seq === 8)?.status).toBe('created')
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toMatchObject({ state: 'done' })
+    expect(
+      site.jira.state.filters.filter(({ owner }) => owner === me).map(({ name }) => name),
+    ).toEqual(['Sample: team sprint filter (copy)'])
+  })
+
+  test('removing while the sample is half made removes what was made, and making starts afresh', async () => {
+    const site = await readySite()
+    site.clock.tickMs = 3_000
+    await makeSlice(site)
+
+    await untilSettled(() => removeSlice(site))
+    expect(
+      recordsOf(site).every(({ status }) => status !== 'created' && status !== 'creating'),
+    ).toBe(true)
+
+    site.clock.tickMs = 0
+    await expect(untilSettled(() => makeSlice(site))).resolves.toContainEqual({
+      state: 'done',
+      done: 12,
+      total: 12,
+    })
+  })
+
+  test('an object whose making crashed is found and removed', async () => {
+    const site = await readySite()
+    const markCreated = site.sampleRecords.markCreated.bind(site.sampleRecords)
+    vi.spyOn(site.sampleRecords, 'markCreated').mockImplementation((seq, refId) =>
+      seq === 8 ? Promise.reject(new Error('Forge function timed out')) : markCreated(seq, refId),
+    )
+    await expect(untilSettled(() => makeSlice(site))).rejects.toThrow('timed out')
+
+    await untilSettled(() => removeSlice(site))
+
+    expect(
+      site.jira.state.filters.filter(({ name }) => name === 'Sample: team sprint filter'),
+    ).toEqual([])
+    expect(recordsOf(site).find(({ seq }) => seq === 8)?.status).toBe('removed')
+  })
+
+  test('a record begun but never made is closed with nothing to delete', async () => {
+    const site = await readySite()
+    site.jira.failNext('createComponent', 'consent-required')
+    await expect(makeSlice(site)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' })
+    const order = deletions(site)
+
+    await expect(removeSlice(site)).resolves.toEqual({ state: 'done', done: 1, total: 1 })
+    expect(order).toEqual([])
+    expect(recordsOf(site)).toEqual([
+      { seq: 1, objectType: 'component', status: 'removed', refId: null },
+    ])
+  })
+
+  test('records left without a saved plan are still removed by their ids', async () => {
+    const site = await madeSite()
+    site.steps.state.rows.clear()
+
+    await expect(untilSettled(() => removeSlice(site))).resolves.toContainEqual({
+      state: 'done',
+      done: 12,
+      total: 12,
+    })
+    expect(site.jira.state.components.map(({ name }) => name)).toEqual(['Billing'])
+  })
+})

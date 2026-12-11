@@ -43,12 +43,14 @@ Example: every product answer goes through `errorForAnswer` in `platform/atlassi
 |---|---|
 | Call Jira, JSM, Confluence or Teamwork Graph | That product's port in `platform/atlassian` |
 | Turn an HTTP answer into an error code | `errorForAnswer` in `platform/atlassian/product-http.ts` |
-| Read or write a table | That table's repository in `platform/db` |
+| Read or write a table | That table's repository in `platform/db`, over `SqlPort` |
+| Run long work | A `StepJob` run by `runSlice` in `platform/steps`, driven from the screen by `useSteps` ([ADR 0004](adr/0004-long-jobs-in-short-slices.md)) |
 | Change the schema | A new numbered step at the end of `platform/db/migrations.ts` |
 | Check who may call | The access check in `shared/pipeline.ts` |
 | Fail a call | One error type and one list of codes in `shared/errors.ts` |
 | Turn a code into words | `screens/ui/messages.ts` |
 | Call the backend from a screen | `callBackend` in `screens/ui/call-backend.ts` |
+| Read a screen call's input | The route's `readInput`, run by `runRoute` after the access check |
 | Add a backend call for a screen | A function in its feature folder, plus one line in `entry/resolvers.ts` |
 
 ## 5. Every product call goes through one port, tested with fakes
@@ -78,16 +80,19 @@ app/
   src/
     screens/          what people see. UI Kit only. Talks to the backend through invoke
       get-started/
-      ui/             messages.ts and call-backend.ts, shared by every screen
+      ui/             messages.ts, call-backend.ts and use-steps.ts, shared by every screen
     entry/            what the manifest calls. Thin: maps names to feature functions
       resolvers.ts
       jobs.ts
     features/         what Handover does, one folder per job
       access/         the access check through Jira
       setup/          readiness
+      settings/       the page space setting
+      sample/         the sample footprint: plan, make, remove
     platform/         the only code that reaches Atlassian or Forge SQL
       atlassian/      one port and adapter per product, plus product-http.ts
       db/             migrations.ts, schema.ts (runs them), and one repository per table
+      steps/          the step runner for long jobs
     shared/           used by entry, features and platform
       errors.ts
       pipeline.ts
@@ -100,7 +105,7 @@ docs/
   engineering.md      this page
 ```
 
-Later chunks add `features/` folders (`handover`, `item-types`, `scan`, `suggest`, `apply`, `page`, `sample`, `maintenance`) and `platform/steps`, the step runner for long jobs.
+Later chunks add `features/` folders (`handover`, `item-types`, `scan`, `suggest`, `apply`, `page`, `maintenance`).
 
 Imports only point down: `screens` may import types from `features` and anything from `shared`, `entry` imports `features`, `features` import `platform`, and everything may import `shared`. One exported unit per file, named after the file. `features/item-types/filter/find.ts` is tested by `test/features/item-types/filter/find.test.ts`.
 
@@ -117,6 +122,7 @@ CI only lets code through when every test passes, so a test is the only proof a 
 | Flow | A feature from its entry to its answer, with every port faked, including each way it can fail | `test/features/<feature>/<file>.test.ts` | `devSite()`: stateful fakes seeded from the recordings |
 | Forge glue | The code that touches Forge (`product-ports-as-user.ts`, `schema.ts`) calls Forge the right way and passes Forge's consent error on untouched | `test/platform/...` | Mocked `@forge/*` modules |
 | Migration | Every step applies cleanly to an empty database and changes nothing when run again, through Forge's own migration runner. Database change 1 refuses a second open handover for one leaver | `test/platform/db/*.db.test.ts` | TiDB 8.5, the engine behind Forge SQL |
+| Repository | Each repository and its in-memory fake keep the same contract: one suite, `repositories.contract.ts`, runs on the fakes in `npm test` and on the real repositories in `npm run test:db`. A unit test per repository checks how it binds values and reads rows | `test/platform/db/` | The fakes, and TiDB 8.5 |
 | Screen | What a screen shows for each answer the backend can give, and what its buttons do | `test/screens/<screen>/<screen>.test.tsx` | Forge's real UI Kit renderer and real `invoke`, through a stand-in bridge |
 | Manifest | Scopes match [docs/scopes.md](scopes.md), and every handler, function and resource the manifest names exists | `test/manifest.test.ts` | `manifest.yml` |
 
@@ -127,6 +133,7 @@ Screen tests follow how `@forge/react` tests itself. The component renders throu
 ### Fixtures and fakes
 
 - `test/recordings/<product>/`: responses keyed by `METHOD path`, scrubbed of names, emails and real account ids. See `test/recordings/README.md`.
+- `test/fakes/fake-<repository>.ts`, `fake-clock.ts`: in-memory repositories and a clock that can tick on every reading, so tests can cut a job into slices.
 - `test/fakes/fake-<product>.ts`: a stateful fake per port. It is seeded from the recordings by `<product>StateFrom`. Tests change its `state` directly, and `failNext(operation, failure)` makes the next call fail with `rate-limited`, `unavailable`, `not-allowed`, `not-visible`, `not-connected` or `consent-required`. Every later chunk adds its operations here and reuses `devSite()`.
 - `test/fakes/recorded-http.ts`: the HTTP stand-in that the real adapters run on in contract tests.
 - `test/screens/ui-kit.ts`: renders a screen and finds its text, components and buttons.

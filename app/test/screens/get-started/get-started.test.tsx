@@ -1,25 +1,17 @@
 import React from 'react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Readiness } from '../../../src/features/setup/check-readiness'
+import { describe, expect, test } from 'vitest'
 import { GetStarted } from '../../../src/screens/get-started/get-started'
 import { checkLabels, notAdminWords } from '../../../src/screens/ui/messages'
-import type { Envelope } from '../../../src/shared/pipeline'
+import { fakeBackend, never } from '../backend'
+import { noSample, readySite } from './answers'
 import { ofType, press, renderScreen, textOf } from '../ui-kit'
-import { answerInvokes } from '../ui-kit-bridge'
 
-const backend = vi.fn<(functionKey: string, payload: unknown) => Promise<unknown>>()
-
-const readySite: Readiness = {
-  confluence: { state: 'ready', reason: 'CONNECTED', count: 0, names: [] },
-  teamworkGraph: { state: 'ready', reason: 'ANSWERS', count: 2, names: [] },
-  otherUsers: { state: 'ready', reason: 'FOUND', count: 2, names: [] },
-  serviceProjects: { state: 'ready', reason: 'FOUND', count: 1, names: ['IT Help (ITH)'] },
-  database: { state: 'ready', reason: 'READY', count: 0, names: [] },
-}
-
-const answer = (envelope: Envelope<Readiness>) => {
-  backend.mockResolvedValueOnce(envelope)
-}
+const site = () =>
+  fakeBackend({
+    getReadiness: { ok: true, value: readySite },
+    getPageSpaces: { ok: true, value: { spaces: [], chosen: null } },
+    getSample: { ok: true, value: noSample },
+  })
 
 const lozenges = (doc: Parameters<typeof textOf>[0]) =>
   ofType(doc, 'Lozenge').map((lozenge) => ({
@@ -27,22 +19,17 @@ const lozenges = (doc: Parameters<typeof textOf>[0]) =>
     text: textOf(lozenge),
   }))
 
-beforeEach(() => {
-  backend.mockReset()
-  answerInvokes(backend)
-})
-
 describe('Get started screen', () => {
   test('asks the backend for readiness once when it opens', async () => {
-    answer({ ok: true, value: readySite })
+    const backend = site()
 
     await renderScreen(<GetStarted />)
 
-    expect(backend).toHaveBeenCalledWith('getReadiness', undefined)
+    expect(backend.calls('getReadiness')).toEqual([['getReadiness', undefined]])
   })
 
   test('a ready site shows six green rows, each with its reason', async () => {
-    answer({ ok: true, value: readySite })
+    site()
 
     const doc = await renderScreen(<GetStarted />)
 
@@ -52,8 +39,23 @@ describe('Get started screen', () => {
     expect(textOf(doc())).toContain('2 other active people')
   })
 
+  test('a ready site goes on to where pages go and the sample, in that order', async () => {
+    site()
+
+    const doc = await renderScreen(<GetStarted />)
+
+    const headings = ofType(doc(), 'Heading').map(textOf)
+    expect(headings).toEqual([
+      'Get started with Handover',
+      '1. Is this site ready?',
+      '2. Where handover pages go',
+      '3. Try it on yourself',
+    ])
+  })
+
   test('a row to act on is amber and says what to do', async () => {
-    answer({
+    const backend = site()
+    backend.answer('getReadiness', {
       ok: true,
       value: {
         ...readySite,
@@ -70,7 +72,8 @@ describe('Get started screen', () => {
   })
 
   test('a row whose check failed shows the words for its error code', async () => {
-    answer({
+    const backend = site()
+    backend.answer('getReadiness', {
       ok: true,
       value: {
         ...readySite,
@@ -89,32 +92,35 @@ describe('Get started screen', () => {
     expect(textOf(doc())).toContain('Atlassian asked Handover to slow down')
   })
 
-  test('a caller who is not a Jira admin sees only that row, amber', async () => {
-    answer({ ok: false, code: 'NOT_ALLOWED' })
+  test('a caller who is not a Jira admin sees only that row, amber, and nothing more is asked', async () => {
+    const backend = site()
+    backend.answer('getReadiness', { ok: false, code: 'NOT_ALLOWED' })
 
     const doc = await renderScreen(<GetStarted />)
 
     expect(lozenges(doc())).toEqual([{ appearance: 'moved', text: 'Check' }])
     expect(textOf(doc())).toContain(notAdminWords)
     expect(textOf(doc())).not.toContain(checkLabels.database)
+    expect(backend.call.mock.calls.map(([key]) => key)).toEqual(['getReadiness'])
   })
 
   test('a failed call shows why, and Try again asks once more', async () => {
-    answer({ ok: false, code: 'PRODUCT_UNAVAILABLE' })
+    const backend = site()
+    backend.answer('getReadiness', { ok: false, code: 'PRODUCT_UNAVAILABLE' })
     const doc = await renderScreen(<GetStarted />)
     expect(ofType(doc(), 'SectionMessage')).toHaveLength(1)
     expect(textOf(doc())).toContain('The product did not answer')
 
-    answer({ ok: true, value: readySite })
     await press(ofType(doc(), 'Button')[0])
 
-    expect(backend).toHaveBeenCalledTimes(2)
-    expect(ofType(doc(), 'SectionMessage')).toHaveLength(0)
+    expect(backend.calls('getReadiness')).toHaveLength(2)
+    expect(textOf(doc())).not.toContain('The product did not answer')
     expect(lozenges(doc())).toHaveLength(6)
   })
 
   test('a call that never reaches the backend is shown as an error, not an endless spinner', async () => {
-    backend.mockRejectedValueOnce(new Error('network'))
+    const backend = site()
+    backend.answer('getReadiness', () => Promise.reject(new Error('network')))
 
     const doc = await renderScreen(<GetStarted />)
 
@@ -123,7 +129,8 @@ describe('Get started screen', () => {
   })
 
   test('shows a spinner while the site is being checked', async () => {
-    backend.mockReturnValueOnce(new Promise(() => undefined))
+    const backend = site()
+    backend.answer('getReadiness', never)
 
     const doc = await renderScreen(<GetStarted />)
 

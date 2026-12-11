@@ -13,8 +13,8 @@ import type { Readiness } from '../../features/setup/check-readiness'
 import type { Envelope } from '../../shared/pipeline'
 import { callBackend } from '../ui/call-backend'
 import { checkLabels, notAdminWords, wordsForError, wordsForLine } from '../ui/messages'
-
-const callFailed: Envelope<never> = { ok: false, code: 'UNKNOWN' }
+import { PageSpaceSection } from './page-space-section'
+import { SampleSection } from './sample-section'
 
 type LineView = { label: string; ready: boolean; words: string }
 
@@ -45,9 +45,7 @@ export const GetStarted = () => {
 
   const load = useCallback(() => {
     setAnswer(undefined)
-    callBackend<Readiness>('getReadiness').then(setAnswer, () => {
-      setAnswer(callFailed)
-    })
+    void callBackend<Readiness>('getReadiness').then(setAnswer)
   }, [])
 
   useEffect(load, [load])
@@ -55,7 +53,8 @@ export const GetStarted = () => {
   return (
     <Stack space="space.200">
       <Heading size="large">Get started with Handover</Heading>
-      <Text>Is this site ready for Handover?</Text>
+      <Text>Check the site, choose where handover pages go, then try it on yourself.</Text>
+      <Heading size="medium">1. Is this site ready?</Heading>
       {answer === undefined && <Spinner label="Checking your site" />}
       {answer?.ok === true && (
         <Stack space="space.100">
@@ -73,6 +72,8 @@ export const GetStarted = () => {
           <Button onClick={load}>Try again</Button>
         </SectionMessage>
       )}
+      {answer?.ok === true && <PageSpaceSection />}
+      {answer?.ok === true && <SampleSection />}
     </Stack>
   )
 }

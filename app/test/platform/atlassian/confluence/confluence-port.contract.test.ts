@@ -1,14 +1,35 @@
 import { describe, expect, test } from 'vitest'
 import { confluenceAdapter } from '../../../../src/platform/atlassian/confluence/confluence-adapter'
 import type { ConfluencePort } from '../../../../src/platform/atlassian/confluence/confluence-port'
-import { confluenceStateFrom, fakeConfluence } from '../../../fakes/fake-confluence'
+import { productPath } from '../../../../src/platform/atlassian/product-http'
+import {
+  confluenceStateFrom,
+  fakeConfluence,
+  recordedPageTitle,
+} from '../../../fakes/fake-confluence'
 import { expectedError, portFailures } from '../../../fakes/failures'
 import { recordedHttp, type HttpFailure } from '../../../fakes/recorded-http'
 import site from '../../../recordings/confluence/site.json'
 
-type Subject = { port: ConfluencePort; failNext: (failure: HttpFailure) => void }
+type Subject = {
+  port: ConfluencePort
+  failNext: (operation: keyof ConfluencePort, failure: HttpFailure) => void
+}
 
-const route = 'GET /wiki/api/v2/spaces?limit=1'
+const me = '712020:aaaaaaaa-0000-4000-8000-000000000001'
+const newPage = { spaceId: '98305', title: 'Sample: payments API runbook', storageBody: '<p>x</p>' }
+
+const routes: Record<keyof ConfluencePort, string> = {
+  listSpaces: 'GET /wiki/api/v2/spaces?limit=250',
+  findPages: `GET ${productPath`/wiki/api/v2/pages?space-id=${'98305'}&title=${recordedPageTitle}&limit=${5}`}`,
+  createPage: 'POST /wiki/api/v2/pages',
+}
+
+const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unknown>> = {
+  listSpaces: (port) => port.listSpaces(250),
+  findPages: (port) => port.findPages('98305', recordedPageTitle),
+  createPage: (port) => port.createPage(newPage),
+}
 
 const subjects: [string, () => Promise<Subject>][] = [
   [
@@ -17,8 +38,8 @@ const subjects: [string, () => Promise<Subject>][] = [
       const http = recordedHttp(site)
       return Promise.resolve({
         port: confluenceAdapter(http),
-        failNext: (failure) => {
-          http.failNext(route, failure)
+        failNext: (operation, failure) => {
+          http.failNext(routes[operation], failure)
         },
       })
     },
@@ -26,13 +47,8 @@ const subjects: [string, () => Promise<Subject>][] = [
   [
     'stateful fake',
     async () => {
-      const fake = fakeConfluence(await confluenceStateFrom(site, 1))
-      return {
-        port: fake,
-        failNext: (failure) => {
-          fake.failNext('listSpaces', failure)
-        },
-      }
+      const fake = fakeConfluence(await confluenceStateFrom(site, 250, me))
+      return { port: fake, failNext: fake.failNext }
     },
   ],
 ]
@@ -41,15 +57,66 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
   test('lists spaces with id, key and name only', async () => {
     const { port } = await make()
 
-    await expect(port.listSpaces(1)).resolves.toEqual([
+    await expect(port.listSpaces(250)).resolves.toEqual([
       { id: '98305', key: 'IT', name: 'IT Operations' },
+      { id: '98306', key: 'PAY', name: 'Payments team' },
     ])
   })
 
-  test.each(portFailures)('listSpaces fails with %s like the product does', async (failure) => {
-    const { port, failNext } = await make()
-    failNext(failure)
+  test('finds pages in a space by their exact title', async () => {
+    const { port } = await make()
 
-    await expect(port.listSpaces(1)).rejects.toMatchObject(expectedError(failure))
+    await expect(port.findPages('98305', recordedPageTitle)).resolves.toEqual([
+      { id: '200001', title: recordedPageTitle },
+    ])
+  })
+
+  test('creates a page and answers its id and title', async () => {
+    const { port } = await make()
+
+    await expect(port.createPage(newPage)).resolves.toEqual({
+      id: expect.any(String) as string,
+      title: newPage.title,
+    })
+  })
+
+  const cases = (Object.keys(call) as (keyof ConfluencePort)[]).flatMap((operation) =>
+    portFailures.map((failure): [keyof ConfluencePort, HttpFailure] => [operation, failure]),
+  )
+
+  test.each(cases)('%s fails with %s like the product does', async (operation, failure) => {
+    const { port, failNext } = await make()
+    failNext(operation, failure)
+
+    await expect(call[operation](port)).rejects.toMatchObject(expectedError(failure))
+  })
+})
+
+describe('Confluence fake keeps state', () => {
+  test('a created page is found by its title in its space, owned by the caller', async () => {
+    const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
+
+    const page = await confluence.createPage(newPage)
+
+    await expect(confluence.findPages('98305', newPage.title)).resolves.toEqual([page])
+    expect(confluence.state.pages.find(({ id }) => id === page.id)?.owner).toBe(me)
+  })
+
+  test('a page in a space the caller cannot see is not visible', async () => {
+    const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
+
+    await expect(confluence.createPage({ ...newPage, spaceId: '1' })).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+  })
+
+  test('a site with no spaces seeds no pages', async () => {
+    const empty = { 'GET /wiki/api/v2/spaces?limit=250': { status: 200, body: { results: [] } } }
+
+    await expect(confluenceStateFrom(empty, 250, me)).resolves.toEqual({
+      spaces: [],
+      pages: [],
+      me,
+    })
   })
 })

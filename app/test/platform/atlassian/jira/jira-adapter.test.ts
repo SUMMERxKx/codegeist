@@ -48,3 +48,119 @@ describe('jira adapter', () => {
     await expect(jiraAdapter(http).hasGlobalPermission('ADMINISTER')).resolves.toBe(false)
   })
 })
+
+describe('jira adapter writes', () => {
+  const me = '712020:a'
+
+  test('a work item is created assigned, labelled and in its project and type', async () => {
+    const http = recordedHttp({
+      'POST /rest/api/3/issue': { status: 201, body: { id: '1', key: 'P-1' } },
+    })
+
+    await jiraAdapter(http).createWorkItem({
+      projectId: '10000',
+      typeId: '10002',
+      summary: 'Rotate the key',
+      assigneeAccountId: me,
+      labels: ['handover-sample'],
+    })
+
+    expect(http.sent[0]?.body).toEqual({
+      fields: {
+        project: { id: '10000' },
+        issuetype: { id: '10002' },
+        summary: 'Rotate the key',
+        assignee: { accountId: me },
+        labels: ['handover-sample'],
+      },
+    })
+  })
+
+  test('a filter and a dashboard are shared with their project, and nobody else may edit the dashboard', async () => {
+    const http = recordedHttp({
+      'POST /rest/api/3/filter': { status: 200, body: { id: 1, name: 'f' } },
+      'POST /rest/api/3/dashboard': { status: 200, body: { id: 2, name: 'd' } },
+    })
+    const jira = jiraAdapter(http)
+
+    await expect(
+      jira.createFilter({ name: 'f', description: 'd', jql: 'project = P', projectId: '10000' }),
+    ).resolves.toEqual({ id: '1', name: 'f' })
+    await expect(
+      jira.createDashboard({ name: 'd', description: 'd', projectId: '10000' }),
+    ).resolves.toEqual({
+      id: '2',
+      name: 'd',
+    })
+
+    expect(http.sent.map(({ body }) => body)).toEqual([
+      {
+        name: 'f',
+        description: 'd',
+        jql: 'project = P',
+        sharePermissions: [{ type: 'project', project: { id: '10000' } }],
+      },
+      {
+        name: 'd',
+        description: 'd',
+        sharePermissions: [{ type: 'project', project: { id: '10000' } }],
+        editPermissions: [],
+      },
+    ])
+  })
+
+  test('a component is made with its lead and the project default assignee', async () => {
+    const http = recordedHttp({
+      'POST /rest/api/3/component': { status: 201, body: { id: '9', name: 'c' } },
+    })
+
+    await jiraAdapter(http).createComponent({
+      name: 'c',
+      description: 'd',
+      projectKey: 'PAY',
+      leadAccountId: me,
+    })
+
+    expect(http.sent[0]?.body).toEqual({
+      name: 'c',
+      description: 'd',
+      project: 'PAY',
+      leadAccountId: me,
+      assigneeType: 'PROJECT_DEFAULT',
+    })
+  })
+
+  test('answers without their lists read as empty', async () => {
+    const empty = { status: 200, body: {} }
+    const http = recordedHttp({
+      'GET /rest/api/3/project/search?typeKey=software&action=create&orderBy=key&maxResults=1':
+        empty,
+      'GET /rest/api/3/issue/createmeta/1/issuetypes?maxResults=50': empty,
+      [`GET /rest/api/3/search/jql?jql=${encodeURIComponent('project = "P" AND reporter = "a" ORDER BY created DESC')}&fields=summary&maxResults=100`]:
+        { status: 200, body: { issues: [{ id: '1', key: 'P-1' }] } },
+      'GET /rest/api/3/filter/search?filterName=x&accountId=a&maxResults=50': empty,
+      'GET /rest/api/3/dashboard/search?dashboardName=x&accountId=a&maxResults=50': empty,
+    })
+    const jira = jiraAdapter(http)
+
+    await expect(jira.findSoftwareProject()).resolves.toBeUndefined()
+    await expect(jira.listWorkItemTypes('1')).resolves.toEqual([])
+    await expect(jira.listWorkItemsReportedBy('P', 'a')).resolves.toEqual([
+      { id: '1', key: 'P-1', summary: '' },
+    ])
+    await expect(jira.findFilters('x', 'a')).resolves.toEqual([])
+    await expect(jira.findDashboards('x', 'a')).resolves.toEqual([])
+  })
+
+  test('a search answer without issues lists none', async () => {
+    const jql = encodeURIComponent('project = "P" AND reporter = "a" ORDER BY created DESC')
+    const http = recordedHttp({
+      [`GET /rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100`]: {
+        status: 200,
+        body: {},
+      },
+    })
+
+    await expect(jiraAdapter(http).listWorkItemsReportedBy('P', 'a')).resolves.toEqual([])
+  })
+})
