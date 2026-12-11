@@ -7,7 +7,7 @@ Handover's development install, and what was observed on it. Facts here come fro
 | | |
 |---|---|
 | App | Handover, `ari:cloud:ecosystem::app/2668b3ed-7b2c-48f9-8da0-f56cb001535b` |
-| Environment | development, app version 2 |
+| Environment | development, app version 4 (4.1.0 since C3) |
 | Site | `one-atlas-fjho.atlassian.net` |
 | Installed in | Jira (installation `89c89ee1-d03d-4156-808a-01bf4c996547`) and Confluence (installation `40f79fd1-c994-490f-a496-b9e52d4b609c`) |
 | Installed on | 2026-12-11 |
@@ -74,6 +74,8 @@ Each scan slice writes one log line with the step state only, for example `{"rou
 No scan had run on version 4 when this was written, so nothing is recorded here yet as observed. The first scan on the site also settles two answers the tests take from Atlassian's reference: that `approvals = pendingBy(accountId)` accepts an account id, and that the component list accepts `componentSource=jira`. If either search is refused, the plan names it as not searched rather than counting it as zero.
 
 ## C3: suggested successors
+
+On 2026-12-11, main at `635289f` (C3) was deployed to development as version 4.1.0. C3 adds no scope, so it is a minor version and applies to the existing installs without an upgrade. `forge install list` shows the Jira and Confluence installations on version 4, up to date. No suggestion had run on 4.1.0 when this was written, so nothing is recorded here yet as observed.
 
 To see suggestions from Jira and Confluence evidence:
 
