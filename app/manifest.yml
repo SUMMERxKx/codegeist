@@ -1,0 +1,51 @@
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+modules:
+  jira:adminPage:
+    - key: handover-home
+      title: Handover
+      resource: get-started
+      resolver:
+        function: resolver
+      render: native
+    - key: handover-get-started
+      title: Get started
+      resource: get-started
+      resolver:
+        function: resolver
+      render: native
+      useAsGetStarted: true
+  sql:
+    - key: main
+      engine: mysql
+  trigger:
+    - key: lifecycle
+      function: enqueue-migrations
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+  consumer:
+    - key: migrations-consumer
+      queue: schema-migrations
+      function: migrate
+  function:
+    - key: resolver
+      handler: entry/resolvers.handler
+    - key: enqueue-migrations
+      handler: entry/jobs.enqueueMigrations
+    - key: migrate
+      handler: entry/jobs.migrate
+      timeoutSeconds: 900
+resources:
+  - key: get-started
+    path: src/screens/get-started/index.tsx
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - read:servicedesk-request
+    - read:space:confluence
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian

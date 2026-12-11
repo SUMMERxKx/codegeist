@@ -1,0 +1,20 @@
+{
+  "GET /rest/servicedeskapi/servicedesk?start=0&limit=50": {
+    "status": 200,
+    "body": {
+      "size": 1,
+      "start": 0,
+      "limit": 50,
+      "isLastPage": true,
+      "values": [
+        {
+          "id": "1",
+          "projectId": "10002",
+          "projectName": "IT Help",
+          "projectKey": "ITH",
+          "_links": { "self": "https://example.atlassian.net/rest/servicedeskapi/servicedesk/1" }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,78 @@
+import {
+  Button,
+  Heading,
+  Inline,
+  Lozenge,
+  SectionMessage,
+  Spinner,
+  Stack,
+  Text,
+} from '@forge/react'
+import React, { useCallback, useEffect, useState } from 'react'
+import type { Readiness } from '../../features/setup/check-readiness'
+import type { Envelope } from '../../shared/pipeline'
+import { callBackend } from '../ui/call-backend'
+import { checkLabels, notAdminWords, wordsForError, wordsForLine } from '../ui/messages'
+
+const callFailed: Envelope<never> = { ok: false, code: 'UNKNOWN' }
+
+type LineView = { label: string; ready: boolean; words: string }
+
+const checks = ['confluence', 'teamworkGraph', 'otherUsers', 'serviceProjects', 'database'] as const
+
+const linesFor = (readiness: Readiness): LineView[] => [
+  { label: checkLabels.jiraAdmin, ready: true, words: 'Checked with Jira just now.' },
+  ...checks.map((check) => ({
+    label: checkLabels[check],
+    ready: readiness[check].state === 'ready',
+    words: wordsForLine(check, readiness[check]),
+  })),
+]
+
+const ReadinessRow = ({ line }: { line: LineView }) => (
+  <Inline space="space.100" alignBlock="center">
+    <Lozenge appearance={line.ready ? 'success' : 'moved'}>
+      {line.ready ? 'Ready' : 'Check'}
+    </Lozenge>
+    <Text>
+      {line.label}. {line.words}
+    </Text>
+  </Inline>
+)
+
+export const GetStarted = () => {
+  const [answer, setAnswer] = useState<Envelope<Readiness> | undefined>()
+
+  const load = useCallback(() => {
+    setAnswer(undefined)
+    callBackend<Readiness>('getReadiness').then(setAnswer, () => {
+      setAnswer(callFailed)
+    })
+  }, [])
+
+  useEffect(load, [load])
+
+  return (
+    <Stack space="space.200">
+      <Heading size="large">Get started with Handover</Heading>
+      <Text>Is this site ready for Handover?</Text>
+      {answer === undefined && <Spinner label="Checking your site" />}
+      {answer?.ok === true && (
+        <Stack space="space.100">
+          {linesFor(answer.value).map((line) => (
+            <ReadinessRow key={line.label} line={line} />
+          ))}
+        </Stack>
+      )}
+      {answer?.ok === false && answer.code === 'NOT_ALLOWED' && (
+        <ReadinessRow line={{ label: checkLabels.jiraAdmin, ready: false, words: notAdminWords }} />
+      )}
+      {answer?.ok === false && answer.code !== 'NOT_ALLOWED' && (
+        <SectionMessage appearance="error" title="Handover could not check your site">
+          <Text>{wordsForError(answer.code)}</Text>
+          <Button onClick={load}>Try again</Button>
+        </SectionMessage>
+      )}
+    </Stack>
+  )
+}

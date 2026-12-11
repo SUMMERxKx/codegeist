@@ -8,6 +8,8 @@ An Atlassian Codegeist 2026 entry. When someone leaves a company, Handover finds
 - `docs/devpost/` text for each Devpost submission field
 - `docs/demo/` video script and demo data story
 - `docs/decisions.md` decisions made along the way
+- `docs/engineering.md` how code is written here: read this first
+- `docs/adr/` the reason behind each decision
 - `experiments/` throwaway tests, never shipped
 
 ## Install
