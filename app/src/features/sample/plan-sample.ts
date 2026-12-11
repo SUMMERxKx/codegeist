@@ -1,5 +1,5 @@
 import type { JiraProject, Myself } from '../../platform/atlassian/jira/jira-port'
-import type { ServiceDesk } from '../../platform/atlassian/jsm/jsm-port'
+import type { RequestType, ServiceDesk } from '../../platform/atlassian/jsm/jsm-port'
 import { serviceDesksOnSite } from '../item-types/service-desks-on-site'
 import { readPageSpace, type PageSpace } from '../settings/page-space'
 import type { SamplePorts } from './sample-ports'
@@ -10,6 +10,7 @@ export type SkipReason =
   | 'NO_PAGE_SPACE'
   | 'NO_SERVICE_PROJECT'
   | 'NO_SIMPLE_REQUEST_TYPE'
+  | 'REQUEST_REFUSED'
 
 export type SampleProject = JiraProject & { workItemTypeId: string }
 
@@ -25,7 +26,9 @@ export type SamplePlan = {
 
 type Found<Value> = { value: Value; skipped?: never } | { value: null; skipped: SkipReason }
 
+const desksTried = 10
 const requestTypesTried = 5
+const offboarding = /offboard/i
 const fieldsEveryRequestHas = new Set(['summary'])
 
 const projectFor = async ({ jira }: SamplePorts): Promise<Found<SampleProject>> => {
@@ -42,15 +45,26 @@ const spaceFor = async ({ settings }: SamplePorts): Promise<Found<PageSpace>> =>
   return space ? { value: space } : { value: null, skipped: 'NO_PAGE_SPACE' }
 }
 
+type DeskChoice = { desk: ServiceDesk; type: RequestType }
+
+const raisableTypes = async ({ jsm }: SamplePorts, desks: ServiceDesk[]) => {
+  const choices: DeskChoice[] = []
+  for (const desk of desks) {
+    const types = await jsm.listRequestTypes(desk.id)
+    choices.push(...types.filter(({ raisable }) => raisable).map((type) => ({ desk, type })))
+  }
+  return choices
+}
+
 const deskFor = async (ports: SamplePorts): Promise<Found<SampleDesk>> => {
-  const [desk] = await serviceDesksOnSite(ports.jsm, 1)
-  if (!desk) return { value: null, skipped: 'NO_SERVICE_PROJECT' }
-  const types = await ports.jsm.listRequestTypes(desk.id)
+  const desks = await serviceDesksOnSite(ports.jsm, desksTried)
+  if (desks.length === 0) return { value: null, skipped: 'NO_SERVICE_PROJECT' }
+  const choices = await raisableTypes(ports, desks)
   const offboardingFirst = [
-    ...types.filter(({ name }) => /offboard/i.test(name)),
-    ...types.filter(({ name }) => !/offboard/i.test(name)),
+    ...choices.filter(({ type }) => offboarding.test(type.name)),
+    ...choices.filter(({ type }) => !offboarding.test(type.name)),
   ].slice(0, requestTypesTried)
-  for (const type of offboardingFirst) {
+  for (const { desk, type } of offboardingFirst) {
     const required = await ports.jsm.listRequiredFields(desk.id, type.id)
     if (required.every((field) => fieldsEveryRequestHas.has(field))) {
       return { value: { ...desk, requestTypeId: type.id } }

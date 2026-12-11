@@ -421,11 +421,17 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     portFailures.map((failure): [keyof JiraPort, HttpFailure] => [operation, failure]),
   )
 
+  // Jira answers 400 to a filter read it cannot show the caller, which both read as not visible.
+  const expectedFor = (operation: keyof JiraPort, failure: HttpFailure) =>
+    operation === 'readFilterOwner' && failure === 'refused'
+      ? { code: 'NOT_VISIBLE' }
+      : expectedError(failure)
+
   test.each(cases)('%s fails with %s like the product does', async (operation, failure) => {
     const { port, failNext } = await make()
     failNext(operation, failure)
 
-    await expect(call[operation](port)).rejects.toMatchObject(expectedError(failure))
+    await expect(call[operation](port)).rejects.toMatchObject(expectedFor(operation, failure))
   })
 })
 

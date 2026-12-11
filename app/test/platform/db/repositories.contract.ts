@@ -784,6 +784,29 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
         { ...begin(2), refId: '10102', status: 'created' },
       ])
     })
+    test('closed records are counted by how they closed, from a moment on', async () => {
+      const { sampleRecords } = await make()
+      for (const seq of [2, 3, 4, 10, 11]) await sampleRecords.begin(begin(seq))
+      await sampleRecords.close(2, 'removed', at - 1)
+      await sampleRecords.close(3, 'removed', at)
+      await sampleRecords.close(4, 'not_visible', at + 5)
+      await sampleRecords.close(10, 'kept', at + 5)
+      await sampleRecords.close(11, 'kept', at + 6)
+
+      await expect(sampleRecords.countClosedSince(at)).resolves.toEqual({
+        removed: 1,
+        not_visible: 1,
+        kept: 2,
+      })
+      await expect(sampleRecords.countClosedSince(at + 10)).resolves.toEqual({})
+    })
+
+    test('records still active are never counted as closed', async () => {
+      const { sampleRecords } = await make()
+      await sampleRecords.begin(begin(2))
+
+      await expect(sampleRecords.countClosedSince(0)).resolves.toEqual({})
+    })
   })
 
   describe('step states', () => {

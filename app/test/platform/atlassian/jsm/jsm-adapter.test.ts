@@ -30,6 +30,34 @@ describe('jsm adapter', () => {
 })
 
 describe('jsm adapter, requests', () => {
+  test('a request type can be raised only if the caller may, it is on the portal and it is open', async () => {
+    const types = [
+      { id: '1', name: 'Open', canCreateRequest: true, groupIds: ['1'], restrictionStatus: 'open' },
+      { id: '2', name: 'Older answer, no flags' },
+      { id: '3', name: 'Not for you', canCreateRequest: false, groupIds: ['1'] },
+      { id: '4', name: 'Hidden from the portal', groupIds: [] },
+      { id: '5', name: 'Restricted', groupIds: ['1'], restrictionStatus: 'restricted' },
+    ]
+    const jsm = jsmAdapter(
+      recordedHttp({
+        'GET /rest/servicedeskapi/servicedesk/1/requesttype?limit=50': {
+          status: 200,
+          body: { values: types },
+        },
+      }),
+    )
+
+    const raisable = (await jsm.listRequestTypes('1')).map((type) => [type.name, type.raisable])
+
+    expect(raisable).toEqual([
+      ['Open', true],
+      ['Older answer, no flags', true],
+      ['Not for you', false],
+      ['Hidden from the portal', false],
+      ['Restricted', false],
+    ])
+  })
+
   test('a request is raised with only its summary', async () => {
     const http = recordedHttp({
       'POST /rest/servicedeskapi/request': {

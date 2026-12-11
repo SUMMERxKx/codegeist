@@ -120,6 +120,31 @@ describe('product ports as the user', () => {
     })
   })
 
+  test.each([
+    ['Jira', () => forge.user.requestJira, () => productPortsAsUser().jira.deleteWorkItem('10101')],
+    [
+      'Confluence',
+      () => forge.user.requestConfluence,
+      () => productPortsAsUser().confluence.findPages('1', 't'),
+    ],
+  ] as const)(
+    'a refused %s call is logged by its shape before it is mapped',
+    async (_name, request, run) => {
+      request().mockResolvedValue(forge.response({ errors: { issue: 'x' } }, 403))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+      await expect(run()).rejects.toMatchObject({ code: 'NOT_ALLOWED' })
+
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+        productCall: 'failed',
+        status: 403,
+        errorFields: ['issue'],
+      })
+      warn.mockRestore()
+    },
+  )
+
   test('the consent request Forge throws is passed on untouched', async () => {
     const consent = consentRequired()
     forge.user.requestJira.mockRejectedValue(consent)

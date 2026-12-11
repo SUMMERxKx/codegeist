@@ -8,17 +8,19 @@ export type RemoveCursor = {
   job: 'remove'
   plan: SamplePlan | null
   total: number
-  kept: number
-  notVisible: number
+  since: number
+  refused: number[]
 }
 
 export type SampleCursor = MakeCursor | RemoveCursor
 
 export const sampleStepKey: StepKey = { handoverId: '0', phase: 'sample', step: 'sample' }
 
+// A remove saved by version 3.0 or 3.1 has no start time and no refusals.
 export const readSampleCursor = (saved: unknown): SampleCursor | undefined => {
   const cursor = saved as Partial<SampleCursor> | null | undefined
-  return cursor?.version === 1 && (cursor.job === 'make' || cursor.job === 'remove')
-    ? (cursor as SampleCursor)
-    : undefined
+  if (cursor?.version !== 1) return undefined
+  if (cursor.job === 'make') return cursor as MakeCursor
+  if (cursor.job !== 'remove') return undefined
+  return { ...(cursor as RemoveCursor), since: cursor.since ?? 0, refused: cursor.refused ?? [] }
 }

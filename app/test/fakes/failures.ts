@@ -5,9 +5,9 @@ export type Failure =
   | 'unavailable'
   | 'not-allowed'
   | 'not-visible'
+  | 'refused'
   | 'not-connected'
   | 'consent-required'
-  | 'refused'
   | 'conflict'
 
 export const rateLimitSeconds = 30
@@ -25,12 +25,12 @@ export const errorFor = (failure: Failure): Error => {
       return new AppError('NOT_ALLOWED')
     case 'not-visible':
       return new AppError('NOT_VISIBLE')
+    case 'refused':
+      return new AppError('REFUSED')
     case 'not-connected':
       return new AppError('PRODUCT_NOT_CONNECTED')
     case 'consent-required':
       return consentRequired()
-    case 'refused':
-      return new AppError('REFUSED')
     case 'conflict':
       return new AppError('CONFLICT')
   }
@@ -67,6 +67,7 @@ export const portFailures = [
   'unavailable',
   'not-allowed',
   'not-visible',
+  'refused',
   'consent-required',
 ] as const satisfies readonly Failure[]
 

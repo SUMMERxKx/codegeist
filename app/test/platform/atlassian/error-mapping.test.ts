@@ -105,6 +105,8 @@ const answers: [Recording, Record<string, unknown>][] = [
   ],
   [{ status: 400 }, { code: 'REFUSED' }],
   [{ status: 409 }, { code: 'CONFLICT' }],
+  [{ status: 422 }, { code: 'REFUSED' }],
+  [{ status: 418 }, { code: 'UNKNOWN' }],
   [{ status: 302 }, { code: 'UNKNOWN' }],
 ]
 

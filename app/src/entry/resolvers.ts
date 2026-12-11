@@ -42,10 +42,10 @@ import { settingsIn } from '../platform/db/settings'
 import { stepStatesIn } from '../platform/db/step-states'
 import { suggestionsIn } from '../platform/db/suggestions'
 import { runSlice } from '../platform/steps/run-slice'
+import { summarizeStep } from '../platform/steps/summarize-step'
 import { systemClock } from '../shared/clock'
 import { defineRoute, runRoute, type Caller, type Route } from '../shared/pipeline'
 import { routeLog } from '../shared/route-log'
-import type { Step } from '../shared/step'
 
 const ports = (): SamplePorts & ScanPorts & SuggestPorts & ApplyPorts => ({
   ...productPortsAsUser(),
@@ -58,8 +58,6 @@ const ports = (): SamplePorts & ScanPorts & SuggestPorts & ApplyPorts => ({
   suggestions: suggestionsIn(forgeSql),
   clock: systemClock,
 })
-
-const summarizeStep = (step: Step): Record<string, unknown> => ({ step: step.state })
 
 const callerFrom = (context: { accountId?: unknown }): Caller | undefined =>
   typeof context.accountId === 'string' ? { accountId: context.accountId } : undefined

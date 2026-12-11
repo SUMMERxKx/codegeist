@@ -528,7 +528,7 @@ describe('applying the plan', () => {
     const doc = await renderScreen(<HandoverApp />)
 
     expect(textOf(statusCell(doc(), runbook))).toContain('Fix needed')
-    expect(textOf(statusCell(doc(), runbook))).toContain('The product refused the change')
+    expect(textOf(statusCell(doc(), runbook))).toContain('Atlassian turned this down.')
     expect(pickerIn(successorCell(doc(), runbook))).toBeUndefined()
     expect(jiraItems.items).toHaveLength(2)
   })

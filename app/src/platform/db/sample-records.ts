@@ -1,4 +1,4 @@
-import type { SampleRecord, SampleRecordsPort } from './sample-records-port'
+import type { ClosedStatus, SampleRecord, SampleRecordsPort } from './sample-records-port'
 import type { SqlPort, SqlRow } from './sql-port'
 import { sqlText } from './sql-text'
 import { sqlTime } from './sql-time'
@@ -42,6 +42,16 @@ export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
       `UPDATE sample_record SET status = ?, removed_at = ?
        WHERE status IN ('creating', 'created') AND seq = ? LIMIT 1`,
       [status, sqlTime(at), seq],
+    )
+  },
+  countClosedSince: async (at) => {
+    const rows = await sql.select(
+      `SELECT status, COUNT(*) AS closed FROM sample_record
+       WHERE removed_at >= ? AND status NOT IN ('creating', 'created') GROUP BY status`,
+      [sqlTime(at)],
+    )
+    return Object.fromEntries(
+      rows.map((row) => [row['status'] as ClosedStatus, Number(row['closed'])]),
     )
   },
 })

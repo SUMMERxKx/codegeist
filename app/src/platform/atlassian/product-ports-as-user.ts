@@ -1,9 +1,10 @@
 import api, { assumeTrustedRoute, type APIResponse, type RequestInit } from '@forge/api'
 import { confluenceAdapter } from './confluence/confluence-adapter'
+import { logFailures, type FailureLine } from './failure-log'
 import { graphAdapter } from './graph/graph-adapter'
 import { jiraAdapter } from './jira/jira-adapter'
 import { jsmAdapter } from './jsm/jsm-adapter'
-import type { ProductAnswer, ProductHttp, ProductRequest } from './product-http'
+import type { ProductAnswer, ProductRequest } from './product-http'
 import type { ProductPorts } from './product-ports'
 
 const toAnswer = (response: APIResponse): ProductAnswer => ({
@@ -21,12 +22,22 @@ const toInit = ({ method, body }: ProductRequest): RequestInit =>
         body: JSON.stringify(body),
       }
 
+const warn = (line: FailureLine): void => {
+  console.warn(JSON.stringify(line))
+}
+
 export const productPortsAsUser = (): ProductPorts => {
   const user = api.asUser()
-  const jiraHttp: ProductHttp = async (request) =>
-    toAnswer(await user.requestJira(assumeTrustedRoute(request.path), toInit(request)))
-  const confluenceHttp: ProductHttp = async (request) =>
-    toAnswer(await user.requestConfluence(assumeTrustedRoute(request.path), toInit(request)))
+  const jiraHttp = logFailures(
+    async (request) =>
+      toAnswer(await user.requestJira(assumeTrustedRoute(request.path), toInit(request))),
+    warn,
+  )
+  const confluenceHttp = logFailures(
+    async (request) =>
+      toAnswer(await user.requestConfluence(assumeTrustedRoute(request.path), toInit(request))),
+    warn,
+  )
 
   return {
     jira: jiraAdapter(jiraHttp),

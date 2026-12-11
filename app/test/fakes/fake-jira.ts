@@ -379,7 +379,14 @@ export const fakeJira = (initial: JiraState): FakeJira => {
         component.lead = accountId
       }),
     readFilterOwner: (filterId) =>
-      answer('readFilterOwner', () => found(state.filters, filterId).owner),
+      answer('readFilterOwner', () => found(state.filters, filterId).owner).catch(
+        (error: unknown) => {
+          // Jira answers 400, not 404, for a filter it cannot find or show the caller.
+          throw error instanceof AppError && error.code === 'REFUSED'
+            ? new AppError('NOT_VISIBLE')
+            : error
+        },
+      ),
     changeFilterOwner: (filterId, accountId) =>
       answer('changeFilterOwner', () => {
         const filter = found(state.filters, filterId)

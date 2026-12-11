@@ -1,9 +1,9 @@
 export type SampleObjectType =
   'component' | 'work_item' | 'filter' | 'dashboard' | 'page' | 'request'
 
-export type SampleStatus = 'creating' | 'created' | 'removed' | 'kept' | 'not_visible'
+export type SampleStatus = 'creating' | 'created' | 'removed' | 'kept' | 'not_visible' | 'not_made'
 
-export type ClosedStatus = Extract<SampleStatus, 'removed' | 'kept' | 'not_visible'>
+export type ClosedStatus = Exclude<SampleStatus, 'creating' | 'created'>
 
 export type SampleRecord = {
   seq: number
@@ -21,4 +21,5 @@ export type SampleRecordsPort = {
   begin: (record: NewSampleRecord) => Promise<void>
   markCreated: (seq: number, refId: string) => Promise<void>
   close: (seq: number, status: ClosedStatus, at: number) => Promise<void>
+  countClosedSince: (at: number) => Promise<Partial<Record<ClosedStatus, number>>>
 }
