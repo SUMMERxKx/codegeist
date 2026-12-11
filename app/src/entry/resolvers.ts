@@ -1,5 +1,12 @@
 import Resolver from '@forge/resolver'
 import { jiraAccessCheck } from '../features/access/jira-access-check'
+import { applyHandover } from '../features/apply/apply-handover'
+import type { ApplyPorts } from '../features/apply/apply-ports'
+import { approvePlan } from '../features/apply/approve-plan'
+import { checkAgain } from '../features/apply/check-again'
+import { checkPlan } from '../features/apply/check-plan'
+import { readMarkedRef } from '../features/apply/plan-mark'
+import { retryFailed } from '../features/apply/retry-failed'
 import { findPeople, readPeopleQuery } from '../features/handover/find-people'
 import { getPlan } from '../features/handover/get-plan'
 import { readHandoverRef } from '../features/handover/handover-ref'
@@ -12,6 +19,11 @@ import { getSampleSummary } from '../features/sample/sample-summary'
 import type { SamplePorts } from '../features/sample/sample-ports'
 import { choosePageSpace, readSpaceChoice } from '../features/settings/choose-page-space'
 import { listPageSpaces } from '../features/settings/list-page-spaces'
+import { editItem } from '../features/review/edit-item'
+import { readItemEdit } from '../features/review/item-edit'
+import { sendBack } from '../features/review/send-back'
+import { readDefaultChoice, setDefaultSuccessor } from '../features/review/set-default-successor'
+import { submitPlan } from '../features/review/submit-plan'
 import { scanAgain } from '../features/scan/scan-again'
 import { scanHandover } from '../features/scan/scan-handover'
 import type { ScanPorts } from '../features/scan/scan-ports'
@@ -20,6 +32,7 @@ import type { SuggestPorts } from '../features/suggest/suggest-ports'
 import { checkReadiness } from '../features/setup/check-readiness'
 import { summarizeReadiness } from '../features/setup/summarize-readiness'
 import { productPortsAsUser } from '../platform/atlassian/product-ports-as-user'
+import { actionLogIn } from '../platform/db/action-log'
 import { forgeSql } from '../platform/db/forge-sql'
 import { handoversIn } from '../platform/db/handovers'
 import { itemsIn } from '../platform/db/items'
@@ -34,8 +47,9 @@ import { defineRoute, runRoute, type Caller, type Route } from '../shared/pipeli
 import { routeLog } from '../shared/route-log'
 import type { Step } from '../shared/step'
 
-const ports = (): SamplePorts & ScanPorts & SuggestPorts => ({
+const ports = (): SamplePorts & ScanPorts & SuggestPorts & ApplyPorts => ({
   ...productPortsAsUser(),
+  actionLog: actionLogIn(forgeSql),
   settings: settingsIn(forgeSql),
   sampleRecords: sampleRecordsIn(forgeSql),
   handovers: handoversIn(forgeSql),
@@ -193,6 +207,96 @@ serve(
     readInput: readHandoverRef,
     run: (_caller, ref) => suggestHandover(ports(), ref),
     summarize: summarizeStep,
+  }),
+)
+
+serve(
+  'editItem',
+  defineRoute({
+    access: 'admin',
+    readInput: readItemEdit,
+    run: (caller, edit) => editItem(ports(), caller, edit),
+    summarize: (answer) => ({ saved: answer.saved }),
+  }),
+)
+
+serve(
+  'setDefaultSuccessor',
+  defineRoute({
+    access: 'admin',
+    readInput: readDefaultChoice,
+    run: (caller, choice) => setDefaultSuccessor(ports(), caller, choice),
+    summarize: (answer) => ({ saved: answer.saved }),
+  }),
+)
+
+serve(
+  'submitPlan',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (caller, ref) => submitPlan(ports(), caller, ref),
+    summarize: ({ submitted }) => ({ submitted }),
+  }),
+)
+
+serve(
+  'sendBack',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (caller, ref) => sendBack(ports(), caller, ref),
+    summarize: ({ sentBack }) => ({ sentBack }),
+  }),
+)
+
+serve(
+  'checkPlan',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (caller, ref) => checkPlan(ports(), caller, ref),
+    summarize: summarizeStep,
+  }),
+)
+
+serve(
+  'checkAgain',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (_caller, ref) => checkAgain(ports(), ref),
+    summarize: ({ restarted }) => ({ restarted }),
+  }),
+)
+
+serve(
+  'approvePlan',
+  defineRoute({
+    access: 'admin',
+    readInput: readMarkedRef,
+    run: (caller, ref) => approvePlan(ports(), caller, ref),
+    summarize: ({ approved }) => ({ approved }),
+  }),
+)
+
+serve(
+  'applyHandover',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (caller, ref) => applyHandover(ports(), caller, ref),
+    summarize: summarizeStep,
+  }),
+)
+
+serve(
+  'retryFailed',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (caller, ref) => retryFailed(ports(), caller, ref),
+    summarize: ({ retried }) => ({ retried }),
   }),
 )
 

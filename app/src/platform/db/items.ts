@@ -1,11 +1,21 @@
-import type { ItemRow, ItemsPort, StoredItem } from './items-port'
-import type { SqlPort, SqlRow } from './sql-port'
+import type {
+  ChosenItem,
+  ItemRef,
+  ItemRow,
+  ItemsPort,
+  ItemTally,
+  StoredItem,
+  SuccessorCount,
+} from './items-port'
+import type { SqlPort, SqlRow, SqlValue } from './sql-port'
 import { sqlText } from './sql-text'
 
 export const itemPageSize = 100
 const kindLimit = 200
+const tallyLimit = 200
+export const successorLimit = 50
 
-const limits = { refId: 255, title: 512, url: 1024 }
+const limits = { refId: 255, title: 512, url: 1024, note: 1000 }
 
 const clip = (value: string, length: number) => value.slice(0, length)
 
@@ -21,6 +31,12 @@ const valuesOf = (handoverId: string, foundAs: string, item: ItemRow) => [
   foundAs,
 ]
 
+const columns = `id, item_type, product, mode, ref_id, title, url, context_json,
+  included, chosen_account_id, chosen_by, note, status, error_code`
+
+const textOrNull = (value: unknown) =>
+  value === null || value === undefined ? null : sqlText(value)
+
 const toItem = (row: SqlRow): StoredItem => ({
   id: sqlText(row['id']),
   itemType: row['item_type'] as StoredItem['itemType'],
@@ -28,43 +44,180 @@ const toItem = (row: SqlRow): StoredItem => ({
   mode: row['mode'] as StoredItem['mode'],
   refId: sqlText(row['ref_id']),
   title: sqlText(row['title']),
-  url: row['url'] === null ? null : sqlText(row['url']),
+  url: textOrNull(row['url']),
   context: JSON.parse(sqlText(row['context_json'])) as StoredItem['context'],
+  included: Number(row['included']) === 1,
+  successor: textOrNull(row['chosen_account_id']),
+  chosenBy: textOrNull(row['chosen_by']) as StoredItem['chosenBy'],
+  note: textOrNull(row['note']),
+  status: row['status'] as StoredItem['status'],
+  reason: textOrNull(row['error_code']) as StoredItem['reason'],
 })
 
-export const itemsIn = (sql: SqlPort): ItemsPort => ({
-  save: async (handoverId, foundAs, items) => {
-    if (items.length === 0) return
+const placeholders = (count: number, each: string) =>
+  Array.from({ length: count }, () => each).join(', ')
+
+// Ids are bound as text. Casting keeps each comparison on integers: MySQL compares a BIGINT
+// with text as doubles, which cannot hold every digit of an AUTO_RANDOM id.
+const id = 'CAST(? AS SIGNED)'
+
+const oneItem = `handover_id = ${id} AND id = ${id}`
+
+const clearedRefusal = "error_code = IF(status = 'planned', NULL, error_code)"
+
+export const itemsIn = (sql: SqlPort): ItemsPort => {
+  const change = async (set: string, handoverId: string, itemId: string, values: SqlValue[]) => {
     await sql.change(
-      `INSERT INTO item
-         (handover_id, item_type, product, ref_id, title, url, context_json, mode, found_as)
-       VALUES ${items.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}
-       ON DUPLICATE KEY UPDATE title = VALUES(title), url = VALUES(url),
-         context_json = VALUES(context_json), updated_at = CURRENT_TIMESTAMP(3)`,
-      items.flatMap((item) => valuesOf(handoverId, foundAs, item)),
+      `UPDATE item SET ${set}, updated_at = CURRENT_TIMESTAMP(3) WHERE ${oneItem} LIMIT 1`,
+      [...values, handoverId, itemId],
     )
-  },
-  count: async (handoverId) =>
-    (
-      await sql.select(
-        `SELECT product, item_type, mode, COUNT(*) AS found FROM item WHERE handover_id = ?
-         GROUP BY product, item_type, mode ORDER BY product, item_type, mode LIMIT ${kindLimit}`,
+  }
+
+  return {
+    save: async (handoverId, foundAs, items) => {
+      if (items.length === 0) return
+      await sql.change(
+        `INSERT INTO item
+           (handover_id, item_type, product, ref_id, title, url, context_json, mode, found_as)
+         VALUES ${placeholders(items.length, '(?, ?, ?, ?, ?, ?, ?, ?, ?)')}
+         ON DUPLICATE KEY UPDATE title = VALUES(title), url = VALUES(url),
+           context_json = VALUES(context_json), mode = VALUES(mode), updated_at = CURRENT_TIMESTAMP(3)`,
+        items.flatMap((item) => valuesOf(handoverId, foundAs, item)),
+      )
+    },
+    count: async (handoverId) =>
+      (
+        await sql.select(
+          `SELECT product, item_type, mode, COUNT(*) AS found FROM item WHERE handover_id = ?
+           GROUP BY product, item_type, mode ORDER BY product, item_type, mode LIMIT ${kindLimit}`,
+          [handoverId],
+        )
+      ).map((row) => ({
+        product: row['product'] as StoredItem['product'],
+        itemType: row['item_type'] as StoredItem['itemType'],
+        mode: row['mode'] as StoredItem['mode'],
+        count: Number(row['found']),
+      })),
+    list: async (handoverId, product, after) =>
+      (
+        await sql.select(
+          `SELECT ${columns} FROM item
+           WHERE handover_id = ? AND product = ?
+             AND (item_type > ? OR (item_type = ? AND id > CAST(? AS SIGNED)))
+           ORDER BY item_type, id LIMIT ${itemPageSize}`,
+          [handoverId, product, after?.itemType ?? '', after?.itemType ?? '', after?.id ?? '0'],
+        )
+      ).map(toItem),
+    get: async (handoverId, itemId) => {
+      const [row] = await sql.select(`SELECT ${columns} FROM item WHERE ${oneItem} LIMIT 1`, [
+        handoverId,
+        itemId,
+      ])
+      return row && toItem(row)
+    },
+    known: async (handoverId, refs) => {
+      if (refs.length === 0) return []
+      return (
+        await sql.select(
+          `SELECT item_type, ref_id FROM item
+           WHERE handover_id = ${id} AND (item_type, ref_id) IN (${placeholders(refs.length, '(?, ?)')})
+           LIMIT ${refs.length}`,
+          [handoverId, ...refs.flatMap((ref) => [ref.itemType, clip(ref.refId, limits.refId)])],
+        )
+      ).map((row): ItemRef => ({
+        itemType: row['item_type'] as ItemRef['itemType'],
+        refId: sqlText(row['ref_id']),
+      }))
+    },
+    suggest: async (handoverId, itemId, successor) => {
+      await sql.change(
+        `UPDATE item SET chosen_account_id = ?, chosen_by = IF(? IS NULL, NULL, 'suggestion'),
+           ${clearedRefusal}, updated_at = CURRENT_TIMESTAMP(3)
+         WHERE ${oneItem} AND (chosen_by IS NULL OR chosen_by = 'suggestion') LIMIT 1`,
+        [successor, successor, handoverId, itemId],
+      )
+    },
+    choose: (handoverId, itemId, successor) =>
+      change(`chosen_account_id = ?, chosen_by = 'person', ${clearedRefusal}`, handoverId, itemId, [
+        successor,
+      ]),
+    chooseForAll: (handoverId, successor, itemTypes, onlyUnchosen) =>
+      itemTypes.length === 0
+        ? Promise.resolve(0)
+        : sql.change(
+            `UPDATE item SET chosen_account_id = ?, chosen_by = 'default', ${clearedRefusal},
+               updated_at = CURRENT_TIMESTAMP(3)
+             WHERE handover_id = ${id} AND included = 1 AND status <> 'applied'
+               AND item_type IN (${placeholders(itemTypes.length, '?')})
+               ${onlyUnchosen ? 'AND chosen_account_id IS NULL' : ''}`,
+            [successor, handoverId, ...itemTypes],
+          ),
+    include: (handoverId, itemId, included) =>
+      change('included = ?', handoverId, itemId, [included]),
+    note: (handoverId, itemId, note) =>
+      change('note = ?', handoverId, itemId, [note === null ? null : clip(note, limits.note)]),
+    flag: async (handoverId, itemId, status, reason) => {
+      await sql.change(
+        `UPDATE item SET status = ?, error_code = ?, updated_at = CURRENT_TIMESTAMP(3)
+         WHERE ${oneItem} AND status <> 'applied' LIMIT 1`,
+        [status, reason, handoverId, itemId],
+      )
+    },
+    pending: async (handoverId, itemType, limit) =>
+      (
+        await sql.select(
+          `SELECT ${columns} FROM item
+           WHERE handover_id = ${id} AND status = 'planned' AND included = 1 AND mode = 'auto'
+             AND chosen_account_id IS NOT NULL AND item_type = ?
+           ORDER BY id LIMIT ${Math.max(1, Math.trunc(limit))}`,
+          [handoverId, itemType],
+        )
+      ).map(toItem) as ChosenItem[],
+    record: (handoverId, itemId, { status, reason, previousOwner }) =>
+      change(
+        `status = ?, error_code = ?, previous_owner = COALESCE(?, previous_owner),
+           attempts = attempts + 1,
+           applied_at = IF(? = 'applied', CURRENT_TIMESTAMP(3), applied_at)`,
+        handoverId,
+        itemId,
+        [status, reason, previousOwner, status],
+      ),
+    retryFailed: (handoverId) =>
+      sql.change(
+        `UPDATE item SET status = 'planned', error_code = NULL, updated_at = CURRENT_TIMESTAMP(3)
+         WHERE handover_id = ${id} AND status = 'failed'`,
         [handoverId],
-      )
-    ).map((row) => ({
-      product: row['product'] as StoredItem['product'],
-      itemType: row['item_type'] as StoredItem['itemType'],
-      mode: row['mode'] as StoredItem['mode'],
-      count: Number(row['found']),
-    })),
-  list: async (handoverId, product, after) =>
-    (
-      await sql.select(
-        `SELECT id, item_type, product, mode, ref_id, title, url, context_json FROM item
-         WHERE handover_id = ? AND product = ?
-           AND (item_type > ? OR (item_type = ? AND id > CAST(? AS SIGNED)))
-         ORDER BY item_type, id LIMIT ${itemPageSize}`,
-        [handoverId, product, after?.itemType ?? '', after?.itemType ?? '', after?.id ?? '0'],
-      )
-    ).map(toItem),
-})
+      ),
+    tally: async (handoverId) =>
+      (
+        await sql.select(
+          `SELECT mode, included, status, chosen_account_id IS NOT NULL AS chosen,
+             error_code IS NOT NULL AS flagged, COUNT(*) AS found
+           FROM item WHERE handover_id = ${id}
+           GROUP BY mode, included, status, chosen, flagged
+           ORDER BY mode, included, status, chosen, flagged LIMIT ${tallyLimit}`,
+          [handoverId],
+        )
+      ).map((row): ItemTally => ({
+        mode: row['mode'] as ItemTally['mode'],
+        included: Number(row['included']) === 1,
+        status: row['status'] as ItemTally['status'],
+        chosen: Number(row['chosen']) === 1,
+        flagged: Number(row['flagged']) === 1,
+        count: Number(row['found']),
+      })),
+    successors: async (handoverId) =>
+      (
+        await sql.select(
+          `SELECT chosen_account_id, COUNT(*) AS found FROM item
+           WHERE handover_id = ${id} AND included = 1 AND mode = 'auto'
+             AND chosen_account_id IS NOT NULL
+           GROUP BY chosen_account_id ORDER BY found DESC, chosen_account_id LIMIT ${successorLimit}`,
+          [handoverId],
+        )
+      ).map((row): SuccessorCount => ({
+        accountId: sqlText(row['chosen_account_id']),
+        count: Number(row['found']),
+      })),
+  }
+}

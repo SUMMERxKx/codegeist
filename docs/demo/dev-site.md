@@ -82,3 +82,20 @@ To see suggestions from Jira and Confluence evidence:
 3. In the Jira tab, the work item suggests test account two with the chip "Commented once · Jira". In the Confluence tab, the page suggests them with "Edited once · Confluence".
 
 While Teamwork Graph answers "permission checks temporarily unavailable", the plan says it did not answer and the suggestions leave out shared teams. Each suggest slice logs one line with the step state only, for example `{"route":"suggestHandover","outcome":"ok","step":"running"}`.
+
+## C4: review, preview and apply
+
+C4 had not been deployed to development when this was written. Once it is, this applies the sample handover to test account two ([ADR 0008](../adr/0008-review-and-apply.md)):
+
+1. As the site admin, press **Create sample** in Get started if the sample is not there. To see a board survive the move, make a board in Jira from the saved filter "Sample: team sprint filter" (Handover makes no board).
+2. Open **Apps → Handover**, and open the site admin's own handover, or start one by picking yourself under "Who is leaving?". Wait for the scan and the suggestions to finish.
+3. Under **Default successor**, search for test account two. Each person is shown with their email, or their account id when Jira hides it. Pick them, untick "Only rows without a choice", and press **Use for these rows**. Each row's Successor column now names them. A row can be changed, excluded with its Include box, or given a note.
+4. Press **Submit for approval**. Handover checks every item again as you and lists anything changed, new, or not yours to apply. Press **Approve and start applying**, and keep the tab open and in front until it says Applied. If the tab closes, open the plan again and press **Continue**.
+5. Check the result:
+   - In Jira, the filter "Sample: team sprint filter" is owned by test account two, and the board made from it still shows the sample's work items.
+   - The component "Sample Payments API" has test account two as its lead.
+   - The six sample work items (`labels = handover-sample`) are assigned to test account two.
+   - In Confluence, the two sample pages are owned by test account two, each with a new version "Owner changed by Handover".
+   - The offboarding request stays on the checklist.
+
+Each row then says Moved, Skipped (someone else owned it by then) or why it was not moved, and **Retry items not moved** tries those again. Every action is in `action_log`. Each apply slice writes one log line with the step state only, for example `{"route":"applyHandover","outcome":"ok","step":"running"}`. Undo is not in C4: to move the sample back, start a handover for test account two with the site admin as successor.

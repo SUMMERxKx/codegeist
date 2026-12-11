@@ -77,6 +77,16 @@ const routes: Record<keyof JiraPort, string> = {
   getProjectLead: 'GET /rest/api/3/project/PAY',
   listRecentAssignees: `GET ${productPath`/rest/api/3/search/jql?jql=${`project = "PAY" AND assignee IS NOT EMPTY AND assignee != "${someoneElse}" AND updated >= -90d ORDER BY updated DESC`}&fields=assignee&maxResults=${100}`}`,
   isAssignable: `GET ${productPath`/rest/api/3/user/assignable/search?project=PAY&accountId=${me}&maxResults=${1}`}`,
+  changeProjectLead: 'PUT /rest/api/3/project/10000',
+  readComponentLead: 'GET /rest/api/3/component/10001',
+  changeComponentLead: 'PUT /rest/api/3/component/10001',
+  readFilterOwner: 'GET /rest/api/3/filter/10050?overrideSharePermissions=true',
+  changeFilterOwner: 'PUT /rest/api/3/filter/10050/owner',
+  readDashboardOwner: 'GET /rest/api/3/dashboard/10060',
+  changeDashboardOwner: 'PUT /rest/api/3/dashboard/bulk/edit',
+  readAssignees: `GET ${productPath`/rest/api/3/search/jql?jql=${'id IN (10020, 10021)'}&fields=assignee&maxResults=${50}`}&reconcileIssues=10020&reconcileIssues=10021`,
+  assignWorkItems: 'POST /rest/api/3/bulk/issues/fields',
+  readBulkTask: 'GET /rest/api/3/bulk/queue/10641',
 }
 
 const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
@@ -115,6 +125,17 @@ const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
   getProjectLead: (port) => port.getProjectLead('PAY'),
   listRecentAssignees: (port) => port.listRecentAssignees('PAY', someoneElse),
   isAssignable: (port) => port.isAssignable('PAY', me),
+  changeProjectLead: (port) => port.changeProjectLead('10000', ana),
+  readComponentLead: (port) => port.readComponentLead('10001'),
+  changeComponentLead: (port) => port.changeComponentLead('10001', ana),
+  readFilterOwner: (port) => port.readFilterOwner('10050'),
+  changeFilterOwner: (port) => port.changeFilterOwner('10050', ana),
+  readDashboardOwner: (port) => port.readDashboardOwner('10060'),
+  changeDashboardOwner: (port) => port.changeDashboardOwner('10060', ana),
+  readAssignees: (port) => port.readAssignees(['10020', '10021']),
+  assignWorkItems: (port) => port.assignWorkItems(['10020', '10021'], ana),
+  readBulkTask: async (port) =>
+    port.readBulkTask(await port.assignWorkItems(['10020', '10021'], ana)),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -245,6 +266,7 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     await expect(port.getUser(me)).resolves.toEqual({
       accountId: me,
       displayName: 'Ines Garcia',
+      email: 'ines@example.com',
       accountType: 'atlassian',
       active: true,
     })
@@ -342,6 +364,44 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     await expect(port.listRecentAssignees('PAY', someoneElse)).resolves.toEqual([me, me])
   })
 
+  test('reads the live lead of a component and owner of a filter and a dashboard', async () => {
+    const { port } = await make()
+
+    await expect(port.readComponentLead('10001')).resolves.toBe(
+      '712020:aaaaaaaa-0000-4000-8000-000000000002',
+    )
+    await expect(port.readFilterOwner('10050')).resolves.toBe(me)
+    await expect(port.readDashboardOwner('10060')).resolves.toBe(me)
+  })
+
+  test('changes a project lead, component lead, filter owner and dashboard owner', async () => {
+    const { port } = await make()
+
+    await expect(port.changeProjectLead('10000', ana)).resolves.toBeUndefined()
+    await expect(port.changeComponentLead('10001', ana)).resolves.toBeUndefined()
+    await expect(port.changeFilterOwner('10050', ana)).resolves.toBeUndefined()
+    await expect(port.changeDashboardOwner('10060', ana)).resolves.toBeUndefined()
+  })
+
+  test('reads who each work item is assigned to, asking Jira to reconcile them', async () => {
+    const { port } = await make()
+
+    await expect(port.readAssignees(['10020', '10021'])).resolves.toEqual({
+      '10020': me,
+      '10021': me,
+    })
+    await expect(port.readAssignees([])).resolves.toEqual({})
+  })
+
+  test('moves work items as one bulk task and reads how it ended', async () => {
+    const { port } = await make()
+
+    const task = await port.assignWorkItems(['10020', '10021'], ana)
+
+    expect(task).toMatch(/^\d+$/)
+    await expect(port.readBulkTask(task)).resolves.toEqual({ state: 'finished', refused: [] })
+  })
+
   test('says whether a person can be assigned work in a project', async () => {
     const { port } = await make()
 
@@ -370,6 +430,97 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
 })
 
 describe('Jira fake keeps state', () => {
+  const site2 = () => jiraStateFrom(site)
+
+  test('owner and lead changes are read back', async () => {
+    const jira = fakeJira(await site2())
+
+    await jira.changeProjectLead('PAY', ana)
+    await jira.changeComponentLead('10001', ana)
+    await jira.changeFilterOwner('10050', ana)
+    await jira.changeDashboardOwner('10060', ana)
+
+    await expect(jira.getProjectLead('10000')).resolves.toBe(ana)
+    await expect(jira.readComponentLead('10001')).resolves.toBe(ana)
+    await expect(jira.readFilterOwner('10050')).resolves.toBe(ana)
+    await expect(jira.readDashboardOwner('10060')).resolves.toBe(ana)
+  })
+
+  test('Jira refuses a lead or owner it does not know as a person, as it does with 400', async () => {
+    const jira = fakeJira(await site2())
+    const tom = '712020:aaaaaaaa-0000-4000-8000-000000000004'
+
+    await expect(jira.changeProjectLead('PAY', tom)).rejects.toMatchObject({ code: 'REFUSED' })
+    await expect(jira.changeComponentLead('10001', tom)).rejects.toMatchObject({ code: 'REFUSED' })
+    await expect(jira.changeDashboardOwner('10060', tom)).rejects.toMatchObject({ code: 'REFUSED' })
+    await expect(jira.changeDashboardOwner('404', ana)).rejects.toMatchObject({ code: 'REFUSED' })
+    await expect(jira.changeFilterOwner('10050', tom)).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+  })
+
+  test('a filter cannot go to someone who owns one with the same name', async () => {
+    const state = await site2()
+    const jira = fakeJira({
+      ...state,
+      filters: [
+        ...state.filters,
+        { id: '2', name: 'SAMPLE: TEAM SPRINT FILTER (COPY)', owner: ana, projectId: null },
+      ],
+    })
+
+    await expect(jira.changeFilterOwner('10050', ana)).rejects.toMatchObject({ code: 'REFUSED' })
+  })
+
+  test('a private dashboard is left out of search and cannot be read, as Gate A found', async () => {
+    const state = await site2()
+    const jira = fakeJira({
+      ...state,
+      dashboards: state.dashboards.map((dashboard) => ({ ...dashboard, private: true })),
+    })
+
+    await expect(jira.findDashboardsOwnedBy(me, 0)).resolves.toMatchObject({ values: [] })
+    await expect(jira.findDashboards(dashboardName, me)).resolves.toEqual([])
+    await expect(jira.readDashboardOwner('10060')).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+
+  test('a bulk move runs as a task, then assigns those Jira allows and names the rest', async () => {
+    const state = await site2()
+    const jira = fakeJira({
+      ...state,
+      projects: state.projects.map((project) => ({ ...project, unassignable: [ana] })),
+    })
+    jira.bulk.runningPolls = 1
+    const sam = '712020:aaaaaaaa-0000-4000-8000-000000000002'
+
+    const refusedTask = await jira.assignWorkItems(['10020'], ana)
+    const task = await jira.assignWorkItems(['10021'], sam)
+
+    await expect(jira.readBulkTask(task)).resolves.toEqual({ state: 'running', refused: [] })
+    await expect(jira.readBulkTask(task)).resolves.toEqual({ state: 'finished', refused: [] })
+    await expect(jira.readBulkTask(task)).resolves.toEqual({ state: 'finished', refused: [] })
+    await jira.readBulkTask(refusedTask)
+    await expect(jira.readBulkTask(refusedTask)).resolves.toEqual({
+      state: 'finished',
+      refused: ['10020'],
+    })
+    await expect(jira.readAssignees(['10020', '10021'])).resolves.toEqual({
+      '10020': me,
+      '10021': sam,
+    })
+    await expect(jira.readBulkTask('404')).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+
+  test('work items in archived projects are not returned, as search leaves them out', async () => {
+    const state = await site2()
+    const jira = fakeJira({
+      ...state,
+      projects: state.projects.map((project) => ({ ...project, archived: true })),
+    })
+
+    await expect(jira.readAssignees(['10020'])).resolves.toEqual({})
+  })
+
   test('only active people who are not barred from a project can be assigned there', async () => {
     const state = await jiraStateFrom(site)
     const jira = fakeJira({

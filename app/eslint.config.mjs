@@ -89,6 +89,11 @@ export default tseslint.config(
           selector: `Literal[value=/${retiredJiraSearch}/], TemplateElement[value.raw=/${retiredJiraSearch}/]`,
           message: 'Jira is removing the old search. Use /rest/api/3/search/jql with page tokens.',
         },
+        {
+          selector: "MemberExpression[property.name='asApp']",
+          message:
+            'Every product call runs as the person using the screen. Gate A showed the app cannot move filters or dashboards.',
+        },
       ],
     },
   },

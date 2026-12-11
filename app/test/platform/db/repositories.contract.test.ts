@@ -1,4 +1,5 @@
 import { describe } from 'vitest'
+import { fakeActionLog } from '../../fakes/fake-action-log'
 import { fakeHandovers } from '../../fakes/fake-handovers'
 import { fakeItems } from '../../fakes/fake-items'
 import { fakeSampleRecords } from '../../fakes/fake-sample-records'
@@ -17,6 +18,7 @@ describe('repository contract, in-memory fakes', () => {
       handovers: fakeHandovers(items),
       items,
       suggestions: fakeSuggestions(),
+      actionLog: fakeActionLog(),
     })
   })
 })

@@ -3,6 +3,8 @@ export type ErrorCode =
   | 'INVALID_INPUT'
   | 'NOT_VISIBLE'
   | 'RATE_LIMITED'
+  | 'REFUSED'
+  | 'CONFLICT'
   | 'PRODUCT_NOT_CONNECTED'
   | 'PRODUCT_UNAVAILABLE'
   | 'SCHEMA_NOT_READY'

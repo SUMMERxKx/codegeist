@@ -28,7 +28,10 @@ const mostFrequent = (accountIds: string[]): string[] =>
     .slice(0, mostActiveLimit)
     .map(([accountId]) => accountId)
 
-export const lookupsFor = ({ jira, handovers }: SuggestPorts, leaver: string): Lookups => {
+export const lookupsFor = (
+  { jira, handovers }: Pick<SuggestPorts, 'jira' | 'handovers'>,
+  leaver: string,
+): Lookups => {
   const assignable = remembered((pair) => {
     const [projectKey = '', accountId = ''] = JSON.parse(pair) as string[]
     return orWhenMissing(jira.isAssignable(projectKey, accountId), false)

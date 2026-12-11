@@ -8,54 +8,28 @@ import {
   Stack,
   Text,
 } from '@forge/react'
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import type { Person } from '../../features/handover/find-people'
 import type { StartAnswer } from '../../features/handover/start-handover'
 import { callBackend } from '../ui/call-backend'
-import { wordsForError } from '../ui/messages'
+import { personWords, wordsForError } from '../ui/messages'
+import { usePeopleSearch, type PersonOption as Option } from '../ui/use-people-search'
 import type { ErrorCode } from '../../shared/errors'
 
-type Option = { label: string; value: string }
+const optionFor = (person: Person): Option => {
+  const label = personWords(person.accountId, { name: person.displayName, email: person.email })
+  return { label: person.active ? label : `${label} (deactivated)`, value: person.accountId }
+}
 
-export const searchDelayMs = 400
-const shortestQuery = 2
-
-const optionFor = (person: Person): Option => ({
-  label: person.active ? person.displayName : `${person.displayName} (deactivated)`,
-  value: person.accountId,
-})
+const optionsFor = (people: Person[]) => people.map(optionFor)
 
 const pickerId = 'handover-leaver'
 
 export const StartSection = ({ onStarted }: { onStarted: (handoverId: string) => void }) => {
-  const [query, setQuery] = useState('')
-  const [options, setOptions] = useState<Option[]>([])
-  const [searching, setSearching] = useState(false)
-  const [searchFailed, setSearchFailed] = useState<ErrorCode | undefined>()
+  const people = usePeopleSearch(optionsFor)
   const [picked, setPicked] = useState<Option | undefined>()
   const [starting, setStarting] = useState(false)
   const [startFailed, setStartFailed] = useState<ErrorCode | undefined>()
-
-  useEffect(() => {
-    if (query.trim().length < shortestQuery) {
-      setOptions([])
-      return
-    }
-    let current = true
-    const timer = setTimeout(() => {
-      setSearching(true)
-      void callBackend<Person[]>('findPeople', { query }).then((answer) => {
-        if (!current) return
-        setSearching(false)
-        setSearchFailed(answer.ok ? undefined : answer.code)
-        setOptions(answer.ok ? answer.value.map(optionFor) : [])
-      })
-    }, searchDelayMs)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [query])
 
   const start = () => {
     if (!picked) return
@@ -77,14 +51,12 @@ export const StartSection = ({ onStarted }: { onStarted: (handoverId: string) =>
         <Stack space="space.050">
           <Select
             inputId={pickerId}
-            placeholder="Search by name or account id"
+            placeholder="Search by name, email or account id"
             isSearchable
-            isLoading={searching}
-            options={options}
+            isLoading={people.searching}
+            options={people.options}
             value={picked}
-            onInputChange={(value: string) => {
-              setQuery(value)
-            }}
+            onInputChange={people.search}
             onChange={(option: Option | null) => {
               setPicked(option ?? undefined)
               setStartFailed(undefined)
@@ -107,9 +79,9 @@ export const StartSection = ({ onStarted }: { onStarted: (handoverId: string) =>
         Deactivate the leaver’s account rather than deleting it until the handover is applied. A
         deleted account cannot be scanned or moved.
       </Text>
-      {searchFailed && (
+      {people.failed && (
         <SectionMessage appearance="error" title="Handover could not search for people">
-          <Text>{wordsForError(searchFailed)}</Text>
+          <Text>{wordsForError(people.failed)}</Text>
         </SectionMessage>
       )}
       {startFailed && (

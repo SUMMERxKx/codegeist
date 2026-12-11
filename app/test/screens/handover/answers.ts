@@ -1,4 +1,5 @@
 import type { Plan } from '../../../src/features/handover/get-plan'
+import type { StateCounts } from '../../../src/features/handover/item-state'
 import type { ItemsAnswer } from '../../../src/features/handover/list-items'
 import type { Handover } from '../../../src/features/handover/list-handovers'
 
@@ -17,6 +18,35 @@ export const handover: Handover = {
   leaverName: 'Priya Shah',
   preparedBy: '712020:admin',
   status: 'preparing',
+  defaultSuccessor: null,
+}
+
+export const states = (counts: Partial<StateCounts>): StateCounts => ({
+  ready: 0,
+  choose: 0,
+  refused: 0,
+  failed: 0,
+  excluded: 0,
+  by_hand: 0,
+  moved: 0,
+  changed: 0,
+  gone: 0,
+  not_allowed: 0,
+  ...counts,
+})
+
+const planned = {
+  included: true,
+  chosenBy: null,
+  note: null,
+  status: 'planned',
+  reason: null,
+} as const
+
+export const people = {
+  [sam]: { name: 'Sam Okafor', email: 'sam@example.com' },
+  [ana]: { name: 'Ana Silva', email: null },
+  [bo]: { name: 'Bo Chen', email: 'bo@example.com' },
 }
 
 export const scannedPlan: Plan = {
@@ -45,6 +75,17 @@ export const scannedPlan: Plan = {
       kinds: [{ product: 'jsm', itemType: 'request', mode: 'manual', count: 1 }],
     },
   ],
+  review: {
+    states: states({ ready: 10, choose: 1, by_hand: 1 }),
+    successors: [
+      { accountId: sam, count: 6 },
+      { accountId: ana, count: 4 },
+    ],
+    people,
+    mark: '3',
+  },
+  preview: { by: null, finished: false, appeared: 0, notSearched: [] },
+  apply: { done: 0, total: 10 },
 }
 
 export const unscannedPlan: Plan = {
@@ -52,6 +93,9 @@ export const unscannedPlan: Plan = {
   scan: { finished: false, searched: 3, total: 12, notSearched: [] },
   suggest: { finished: false, team: null },
   products: scannedPlan.products.map(({ product }) => ({ product, total: 0, kinds: [] })),
+  review: { states: states({}), successors: [], people: {}, mark: '0' },
+  preview: scannedPlan.preview,
+  apply: { done: 0, total: 0 },
 }
 
 export const jiraItems: ItemsAnswer = {
@@ -65,8 +109,11 @@ export const jiraItems: ItemsAnswer = {
       title: 'Sample Payments API',
       url: '/browse/PAY',
       context: { projectKey: 'PAY' },
+      ...planned,
+      successor: null,
       takesSuccessor: true,
       suggestions: [],
+      state: 'choose',
     },
     {
       id: '12',
@@ -77,6 +124,10 @@ export const jiraItems: ItemsAnswer = {
       title: 'PAY-1 Rotate the payments API signing key',
       url: '/browse/PAY-1',
       context: { key: 'PAY-1' },
+      ...planned,
+      successor: sam,
+      chosenBy: 'suggestion',
+      state: 'ready',
       takesSuccessor: true,
       suggestions: [
         {
@@ -106,6 +157,7 @@ export const jiraItems: ItemsAnswer = {
     },
   ],
   next: null,
+  people,
 }
 
 export const jsmItems: ItemsAnswer = {
@@ -119,11 +171,15 @@ export const jsmItems: ItemsAnswer = {
       title: 'ITH-5 Offboarding: Priya Shah',
       url: '/browse/ITH-5',
       context: { key: 'ITH-5' },
+      ...planned,
+      successor: null,
       takesSuccessor: false,
       suggestions: [],
+      state: 'by_hand',
     },
   ],
   next: null,
+  people: {},
 }
 
 export const confluenceItems: ItemsAnswer = {
@@ -137,6 +193,10 @@ export const confluenceItems: ItemsAnswer = {
       title: 'Sample: payments API runbook',
       url: null,
       context: { spaceKey: 'IT' },
+      ...planned,
+      successor: ana,
+      chosenBy: 'default',
+      state: 'ready',
       takesSuccessor: true,
       suggestions: [
         {
@@ -150,6 +210,7 @@ export const confluenceItems: ItemsAnswer = {
     },
   ],
   next: null,
+  people: { [ana]: people[ana] },
 }
 
 export const itemsFor = (payload: unknown) => {

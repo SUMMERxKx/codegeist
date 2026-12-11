@@ -29,6 +29,8 @@ const routes: Record<keyof ConfluencePort, string> = {
   listSpaceOwners: 'GET /wiki/api/v2/spaces?limit=250',
   listSpacesBlockingApps: 'GET /wiki/api/v2/data-policies/spaces?limit=250',
   listPageEditors: 'GET /wiki/api/v2/pages/200001/versions?limit=50',
+  readPage: 'GET /wiki/api/v2/pages/200001?body-format=storage&include-operations=true',
+  changePageOwner: 'PUT /wiki/api/v2/pages/200001',
 }
 
 const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unknown>> = {
@@ -39,6 +41,9 @@ const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unkno
   listSpaceOwners: (port) => port.listSpaceOwners(null),
   listSpacesBlockingApps: (port) => port.listSpacesBlockingApps(null),
   listPageEditors: (port) => port.listPageEditors('200001'),
+  readPage: (port) => port.readPage('200001'),
+  changePageOwner: async (port) =>
+    port.changePageOwner(await port.readPage('200001'), ana, 'Owner changed by Handover'),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -136,6 +141,42 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
     })
   })
 
+  test('reads a page with its owner, version, body and whether the caller may edit it', async () => {
+    const { port } = await make()
+
+    await expect(port.readPage('200001')).resolves.toMatchObject({
+      id: '200001',
+      title: recordedPageTitle,
+      status: 'current',
+      ownerId: sam,
+      version: 1,
+      canEdit: true,
+    })
+  })
+
+  test('gives a page a new owner by writing the next version of it', async () => {
+    const { port } = await make()
+
+    await expect(
+      port.changePageOwner(await port.readPage('200001'), ana, 'Owner changed by Handover'),
+    ).resolves.toBeUndefined()
+  })
+
+  test('refuses to read or move a page the caller cannot see', async () => {
+    const { port, failNext } = await make()
+    failNext('readPage', 'not-visible')
+
+    await expect(port.readPage('200001')).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+
+  test('a version clash on the write is a conflict', async () => {
+    const { port, failNext } = await make()
+    const page = await port.readPage('200001')
+    failNext('changePageOwner', 'conflict')
+
+    await expect(port.changePageOwner(page, ana, 'm')).rejects.toMatchObject({ code: 'CONFLICT' })
+  })
+
   const cases = (Object.keys(call) as (keyof ConfluencePort)[]).flatMap((operation) =>
     portFailures.map((failure): [keyof ConfluencePort, HttpFailure] => [operation, failure]),
   )
@@ -149,6 +190,33 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
 })
 
 describe('Confluence fake keeps state', () => {
+  test('a page owner change moves the owner and writes the next version', async () => {
+    const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
+    const page = await confluence.readPage('200001')
+
+    await confluence.changePageOwner(page, ana, 'm')
+
+    await expect(confluence.readPage('200001')).resolves.toMatchObject({ ownerId: ana, version: 2 })
+    await expect(confluence.changePageOwner(page, me, 'm')).rejects.toMatchObject({
+      code: 'CONFLICT',
+    })
+  })
+
+  test('a page the caller cannot edit answers not visible to a write, as Confluence does', async () => {
+    const state = await confluenceStateFrom(site, 250, me)
+    const confluence = fakeConfluence({
+      ...state,
+      pages: state.pages.map((page) => ({ ...page, canEdit: false, status: 'archived' })),
+    })
+    const page = await confluence.readPage('200001')
+
+    expect(page).toMatchObject({ canEdit: false, status: 'archived' })
+    await expect(confluence.changePageOwner(page, ana, 'm')).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+    await expect(confluence.readPage('404')).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+
   test('a created page lists its creator as its only editor, and other content has none', async () => {
     const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
 

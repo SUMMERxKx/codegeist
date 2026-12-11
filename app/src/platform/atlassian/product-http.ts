@@ -1,7 +1,7 @@
 import { AppError } from '../../shared/errors'
 
 export type ProductRequest = {
-  method: 'GET' | 'POST' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   path: string
   body?: unknown
 }
@@ -30,6 +30,8 @@ const retryAfterSeconds = (answer: ProductAnswer): number | undefined => {
 export const errorForAnswer = (answer: ProductAnswer): AppError => {
   if (answer.status === 401 || answer.status === 403) return new AppError('NOT_ALLOWED')
   if (answer.status === 404) return new AppError('NOT_VISIBLE')
+  if (answer.status === 400) return new AppError('REFUSED')
+  if (answer.status === 409) return new AppError('CONFLICT')
   if (answer.status === 429) return new AppError('RATE_LIMITED', retryAfterSeconds(answer))
   if (answer.status >= 500) return new AppError('PRODUCT_UNAVAILABLE', retryAfterSeconds(answer))
   return new AppError('UNKNOWN')

@@ -12,6 +12,7 @@ const asHandover = ({
   leaverName,
   preparedBy,
   status,
+  defaultSuccessor,
 }: StoredHandover): Handover => ({
   id,
   number,
@@ -19,6 +20,7 @@ const asHandover = ({
   leaverName,
   preparedBy,
   status,
+  defaultSuccessor,
 })
 
 export const fakeHandovers = (items: FakeItems): FakeHandovers => {
@@ -41,6 +43,7 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
         leaverName: handover.leaverName,
         preparedBy: handover.startedBy,
         status: 'scanning',
+        defaultSuccessor: null,
         touched: clock,
       }
       state.rows.push(created)
@@ -60,19 +63,19 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
             items: items.state.rows.filter(({ handoverId }) => handoverId === row.id).length,
           })),
       ),
-    markScanned: (id) => {
-      const row = state.rows.find((stored) => stored.id === id && stored.status === 'scanning')
+    move: (id, from, to) => {
+      const row = state.rows.find((stored) => stored.id === id && stored.status === from)
       if (row) {
         clock += 1
-        Object.assign(row, { status: 'preparing', touched: clock })
+        Object.assign(row, { status: to, touched: clock })
       }
-      return Promise.resolve()
+      return Promise.resolve(row !== undefined)
     },
-    markScanning: (id) => {
-      const row = state.rows.find((stored) => stored.id === id && stored.status === 'preparing')
+    setDefaultSuccessor: (id, accountId) => {
+      const row = state.rows.find((stored) => stored.id === id)
       if (row) {
         clock += 1
-        Object.assign(row, { status: 'scanning', touched: clock })
+        Object.assign(row, { defaultSuccessor: accountId, touched: clock })
       }
       return Promise.resolve()
     },

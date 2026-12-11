@@ -13,7 +13,7 @@ export const itemKinds: Record<ItemType, ItemKind> = {
   work_item: jira('auto'),
   project_lead: jira('auto'),
   component_lead: jira('auto'),
-  release_driver: jira('auto'),
+  release_driver: jira('manual'),
   filter: jira('auto'),
   dashboard: jira('auto'),
   blocked_project: jira('manual'),

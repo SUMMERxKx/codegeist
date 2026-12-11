@@ -65,6 +65,11 @@ const suggestionsFor = async (
   return pickSuccessors(checksFor(context), item, rankCandidates(evidence))
 }
 
+const suggest = async ({ ports, handover }: Context, item: StoredItem, ranked: Suggestion[]) => {
+  await ports.suggestions.replace(handover.id, item.id, ranked)
+  await ports.items.suggest(handover.id, item.id, ranked[0]?.accountId ?? null)
+}
+
 const firstEligible = async (context: Context, item: StoredItem, people: string[]) => {
   for (const accountId of people) {
     if ((await refusalFor(checksFor(context), item, accountId)) === null) return accountId
@@ -87,9 +92,7 @@ const scoreItems: Stage = async (context, cursor, keepGoing, save) => {
   for (const item of items) {
     if (at !== cursor && !keepGoing()) return
     const scored = takesSuccessor[item.itemType]
-    if (scored) {
-      await ports.suggestions.replace(handover.id, item.id, await suggestionsFor(context, at, item))
-    }
+    if (scored) await suggest(context, item, await suggestionsFor(context, at, item))
     at = { ...at, after: placeOf(item), scored: at.scored + (scored ? 1 : 0) }
     save(at)
   }
@@ -115,7 +118,7 @@ const fillGaps: Stage = async (context, cursor, keepGoing, save) => {
     if (takesSuccessor[item.itemType] && suggested[item.id] === undefined) {
       const fallback = await firstEligible(context, item, defaults)
       if (fallback !== undefined) {
-        await ports.suggestions.replace(handover.id, item.id, [
+        await suggest(context, item, [
           { accountId: fallback, score: 0, reasons: [reasons.defaultSuccessor] },
         ])
       }
@@ -167,6 +170,6 @@ export const suggestHandover = async (
 ): Promise<Step> => {
   const handover = await ports.handovers.get(handoverId)
   if (!handover) throw new AppError('NOT_VISIBLE')
-  if (handover.status === 'scanning') throw new AppError('INVALID_INPUT')
+  if (handover.status !== 'preparing') throw new AppError('INVALID_INPUT')
   return runSlice(ports, suggestJob(ports, handover))
 }

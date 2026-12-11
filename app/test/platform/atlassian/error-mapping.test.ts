@@ -26,6 +26,15 @@ const shared = { name: 'n', description: 'd', projectId: '1' }
 const newComponent = { name: 'n', description: 'd', projectKey: 'P', leadAccountId: 'a' }
 const newRequest = { serviceDeskId: '1', requestTypeId: '2', summary: 's' }
 const newPage = { spaceId: '1', title: 't', storageBody: '<p/>' }
+const livePage = {
+  id: '1',
+  title: 't',
+  status: 'current',
+  ownerId: 'a',
+  version: 1,
+  storageBody: '<p/>',
+  canEdit: true,
+}
 
 const operations: [string, (recording: Recording) => Promise<unknown>][] = [
   ['Jira permissions', (r) => jiraAdapter(answering(r)).hasGlobalPermission('ADMINISTER')],
@@ -57,6 +66,20 @@ const operations: [string, (recording: Recording) => Promise<unknown>][] = [
   ['Jira project lead', (r) => jiraAdapter(answering(r)).getProjectLead('P')],
   ['Jira recent assignees', (r) => jiraAdapter(answering(r)).listRecentAssignees('P', 'a')],
   ['Jira assignable', (r) => jiraAdapter(answering(r)).isAssignable('P', 'a')],
+  ['Jira project lead change', (r) => jiraAdapter(answering(r)).changeProjectLead('1', 'a')],
+  ['Jira component lead', (r) => jiraAdapter(answering(r)).readComponentLead('1')],
+  ['Jira component lead change', (r) => jiraAdapter(answering(r)).changeComponentLead('1', 'a')],
+  ['Jira filter owner change', (r) => jiraAdapter(answering(r)).changeFilterOwner('1', 'a')],
+  ['Jira dashboard owner', (r) => jiraAdapter(answering(r)).readDashboardOwner('1')],
+  ['Jira dashboard owner change', (r) => jiraAdapter(answering(r)).changeDashboardOwner('1', 'a')],
+  ['Jira assignees', (r) => jiraAdapter(answering(r)).readAssignees(['1'])],
+  ['Jira bulk assign', (r) => jiraAdapter(answering(r)).assignWorkItems(['1'], 'a')],
+  ['Jira bulk task', (r) => jiraAdapter(answering(r)).readBulkTask('1')],
+  ['Confluence page', (r) => confluenceAdapter(answering(r)).readPage('1')],
+  [
+    'Confluence page owner change',
+    (r) => confluenceAdapter(answering(r)).changePageOwner(livePage, 'b', 'm'),
+  ],
   ['Teamwork Graph teams', (r) => graphAdapter(graphAnswering(r)).listTeamsOf('712020:a')],
   ['Teamwork Graph members', (r) => graphAdapter(graphAnswering(r)).listTeamMembers('team-1')],
 ]
@@ -80,7 +103,9 @@ const answers: [Recording, Record<string, unknown>][] = [
     { status: 503, headers: { 'Retry-After': '5' } },
     { code: 'PRODUCT_UNAVAILABLE', retryAfterSeconds: 5 },
   ],
-  [{ status: 400 }, { code: 'UNKNOWN' }],
+  [{ status: 400 }, { code: 'REFUSED' }],
+  [{ status: 409 }, { code: 'CONFLICT' }],
+  [{ status: 302 }, { code: 'UNKNOWN' }],
 ]
 
 const cases = operations.flatMap(([name, run]) =>
@@ -90,5 +115,14 @@ const cases = operations.flatMap(([name, run]) =>
 describe('every adapter maps product answers through the one error mapping', () => {
   test.each(cases)('$name: HTTP $recording.status', async ({ run, recording, error }) => {
     await expect(run(recording)).rejects.toMatchObject(error)
+  })
+
+  test('a filter Jira cannot find or show reads as not visible, because Jira answers 400', async () => {
+    const read = (recording: Recording) => jiraAdapter(answering(recording)).readFilterOwner('1')
+
+    await expect(read({ status: 400 })).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+    await expect(read({ status: 404 })).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+    await expect(read({ status: 403 })).rejects.toMatchObject({ code: 'NOT_ALLOWED' })
+    await expect(read({ status: 429 })).rejects.toMatchObject({ code: 'RATE_LIMITED' })
   })
 })

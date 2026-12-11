@@ -1,6 +1,7 @@
 import React, { act } from 'react'
 import { describe, expect, test, vi } from 'vitest'
-import { searchDelayMs, StartSection } from '../../../src/screens/handover/start-section'
+import { StartSection } from '../../../src/screens/handover/start-section'
+import { searchDelayMs } from '../../../src/screens/ui/use-people-search'
 import { fakeBackend } from '../backend'
 import {
   ofType,
@@ -15,8 +16,13 @@ import {
 import { ok, refused } from './answers'
 
 const people = [
-  { accountId: '712020:tom', displayName: 'Tom Reed', active: false },
-  { accountId: '712020:tomas', displayName: 'Tomas Ruiz', active: true },
+  { accountId: '712020:tom', displayName: 'Tom Reed', email: null, active: false },
+  {
+    accountId: '712020:tomas',
+    displayName: 'Tomas Ruiz',
+    email: 'tomas@example.com',
+    active: true,
+  },
 ]
 
 const picker = (doc: ForgeDoc) => ofType(doc, 'Select')[0]
@@ -53,7 +59,7 @@ describe('Start a handover', () => {
     expect(startButton(doc())?.props['isDisabled']).toBe(true)
   })
 
-  test('typing searches people once typing pauses, and labels deactivated people', async () => {
+  test('typing searches people once typing pauses, naming each by email or account id', async () => {
     const backend = fakeBackend({ findPeople: ok(people) })
     const doc = await renderScreen(<StartSection onStarted={vi.fn()} />)
 
@@ -61,8 +67,8 @@ describe('Start a handover', () => {
 
     expect(backend.calls('findPeople')).toEqual([['findPeople', { query: 'tom' }]])
     expect(picker(doc())?.props['options']).toEqual([
-      { label: 'Tom Reed (deactivated)', value: '712020:tom' },
-      { label: 'Tomas Ruiz', value: '712020:tomas' },
+      { label: 'Tom Reed · 712020:tom (deactivated)', value: '712020:tom' },
+      { label: 'Tomas Ruiz · tomas@example.com', value: '712020:tomas' },
     ])
   })
 

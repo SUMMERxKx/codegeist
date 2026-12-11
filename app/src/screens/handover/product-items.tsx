@@ -1,13 +1,4 @@
-import {
-  Button,
-  DynamicTable,
-  Link,
-  Lozenge,
-  SectionMessage,
-  Spinner,
-  Stack,
-  Text,
-} from '@forge/react'
+import { Box, Button, DynamicTable, Link, SectionMessage, Spinner, Stack, Text } from '@forge/react'
 import React, { useCallback, useEffect, useState } from 'react'
 import type { ItemsAnswer } from '../../features/handover/list-items'
 import type { Product } from '../../features/item-types/item-kinds'
@@ -15,16 +6,15 @@ import type { ErrorCode } from '../../shared/errors'
 import { callBackend } from '../ui/call-backend'
 import {
   itemKindWords,
-  modeLozenges,
   noStrongMatchWords,
   noSuccessorWords,
   notSuggestedYetWords,
   productWords,
   wordsForError,
 } from '../ui/messages'
+import { NoteCell, StatusCell, SuccessorCell, type Editing, type Item } from './item-cells'
 import { SuggestedPerson } from './suggested-person'
-
-type Item = ItemsAnswer['items'][number]
+import type { SavedEdit } from './use-item-edit'
 
 type Props = {
   handoverId: string
@@ -32,6 +22,8 @@ type Props = {
   total: number
   loaded: number
   suggesting: boolean
+  editing: (item: Item) => Editing
+  onEdited: () => void
 }
 
 const head = {
@@ -40,7 +32,9 @@ const head = {
     { key: 'kind', content: 'Kind' },
     { key: 'suggested', content: 'Suggested, and why' },
     { key: 'alternatives', content: 'Alternatives' },
-    { key: 'mode', content: 'How it moves' },
+    { key: 'successor', content: 'Successor' },
+    { key: 'note', content: 'Note' },
+    { key: 'status', content: 'Status' },
   ],
 }
 
@@ -49,42 +43,29 @@ const withoutSuggestion = (item: Item, suggesting: boolean) => {
   return suggesting ? notSuggestedYetWords : noStrongMatchWords
 }
 
-const rowFor = (suggesting: boolean) => (item: Item) => {
-  const mode = modeLozenges[item.mode]
-  const [top, ...alternatives] = item.suggestions
-  return {
-    key: item.id,
-    cells: [
-      {
-        key: 'item',
-        content: item.url === null ? item.title : <Link href={item.url}>{item.title}</Link>,
-      },
-      { key: 'kind', content: itemKindWords(item) },
-      {
-        key: 'suggested',
-        content: top ? (
-          <SuggestedPerson suggestion={top} />
-        ) : (
-          <Text>{withoutSuggestion(item, suggesting)}</Text>
-        ),
-      },
-      {
-        key: 'alternatives',
-        content: (
-          <Stack space="space.100">
-            {alternatives.map((alternative) => (
-              <SuggestedPerson key={alternative.accountId} suggestion={alternative} />
-            ))}
-          </Stack>
-        ),
-      },
-      { key: 'mode', content: <Lozenge appearance={mode.appearance}>{mode.words}</Lozenge> },
-    ],
+const edited = (item: Item, saved: SavedEdit): Item => {
+  const changed = { ...item, state: saved.state }
+  switch (saved.field) {
+    case 'successor':
+      return { ...changed, successor: saved.value === '' ? null : saved.value }
+    case 'included':
+      return { ...changed, included: saved.value === 'true' }
+    case 'note':
+      return { ...changed, note: saved.value === '' ? null : saved.value }
   }
 }
 
-export const ProductItems = ({ handoverId, product, total, loaded, suggesting }: Props) => {
+export const ProductItems = ({
+  handoverId,
+  product,
+  total,
+  loaded,
+  suggesting,
+  editing,
+  onEdited,
+}: Props) => {
   const [items, setItems] = useState<Item[]>([])
+  const [people, setPeople] = useState<ItemsAnswer['people']>({})
   const [next, setNext] = useState<ItemsAnswer['next']>(null)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState<ErrorCode | undefined>()
@@ -101,6 +82,7 @@ export const ProductItems = ({ handoverId, product, total, loaded, suggesting }:
           setFailed(answer.ok ? undefined : answer.code)
           if (!answer.ok) return
           setItems([...kept, ...answer.value.items])
+          setPeople((known) => ({ ...(after ? known : {}), ...answer.value.people }))
           setNext(answer.value.next)
         },
       )
@@ -112,7 +94,75 @@ export const ProductItems = ({ handoverId, product, total, loaded, suggesting }:
     if (total > 0) fetchPage(null, [])
   }, [fetchPage, total, loaded])
 
+  const onSaved = useCallback(
+    (itemId: string, saved: SavedEdit) => {
+      setItems((known) => known.map((item) => (item.id === itemId ? edited(item, saved) : item)))
+      setPeople((known) => ({ ...known, ...saved.people }))
+      onEdited()
+    },
+    [onEdited],
+  )
+
   if (total === 0) return <Text>Nothing found in {productWords[product]}.</Text>
+
+  const rowFor = (item: Item) => {
+    const [top, ...alternatives] = item.suggestions
+    const cell = { handoverId, item, people, editing: editing(item), onSaved }
+    return {
+      key: item.id,
+      cells: [
+        {
+          key: 'item',
+          content: item.url === null ? item.title : <Link href={item.url}>{item.title}</Link>,
+        },
+        { key: 'kind', content: itemKindWords(item) },
+        {
+          key: 'suggested',
+          content: top ? (
+            <SuggestedPerson suggestion={top} />
+          ) : (
+            <Text>{withoutSuggestion(item, suggesting)}</Text>
+          ),
+        },
+        {
+          key: 'alternatives',
+          content: (
+            <Stack space="space.100">
+              {alternatives.map((alternative) => (
+                <SuggestedPerson key={alternative.accountId} suggestion={alternative} />
+              ))}
+            </Stack>
+          ),
+        },
+        // DynamicTable calls a component given as cell content as a plain function, so its
+        // hooks would become the table's; a Box keeps each editable cell its own component.
+        {
+          key: 'successor',
+          content: (
+            <Box>
+              <SuccessorCell {...cell} />
+            </Box>
+          ),
+        },
+        {
+          key: 'note',
+          content: (
+            <Box>
+              <NoteCell {...cell} />
+            </Box>
+          ),
+        },
+        {
+          key: 'status',
+          content: (
+            <Box>
+              <StatusCell {...cell} />
+            </Box>
+          ),
+        },
+      ],
+    }
+  }
 
   return (
     <Stack space="space.100">
@@ -134,7 +184,7 @@ export const ProductItems = ({ handoverId, product, total, loaded, suggesting }:
         <DynamicTable
           label={`Items found in ${productWords[product]}`}
           head={head}
-          rows={items.map(rowFor(suggesting))}
+          rows={items.map(rowFor)}
           rowsPerPage={50}
         />
       )}

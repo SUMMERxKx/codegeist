@@ -154,6 +154,7 @@ describe('suggesting successors, from each source of evidence', () => {
       ...['5', '6'].map((n) => ({
         accountId: `712020:aaaaaaaa-0000-4000-8000-00000000000${n}`,
         displayName: `Person ${n}`,
+        email: null,
         accountType: 'atlassian' as const,
         active: true,
       })),

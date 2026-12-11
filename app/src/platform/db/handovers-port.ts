@@ -1,4 +1,4 @@
-export type HandoverStatus = 'scanning' | 'preparing'
+export type HandoverStatus = 'scanning' | 'preparing' | 'waiting' | 'applying' | 'done'
 
 export type HandoverSource = 'admin_page'
 
@@ -9,6 +9,7 @@ export type Handover = {
   leaverName: string | null
   preparedBy: string
   status: HandoverStatus
+  defaultSuccessor: string | null
 }
 
 export type HandoverListing = Handover & { items: number }
@@ -26,7 +27,7 @@ export type HandoversPort = {
   start: (handover: NewHandover) => Promise<StartedHandover>
   get: (id: string) => Promise<Handover | undefined>
   listRecent: () => Promise<HandoverListing[]>
-  markScanned: (id: string) => Promise<void>
-  markScanning: (id: string) => Promise<void>
+  move: (id: string, from: HandoverStatus, to: HandoverStatus) => Promise<boolean>
+  setDefaultSuccessor: (id: string, accountId: string) => Promise<void>
   isLeaving: (accountId: string) => Promise<boolean>
 }

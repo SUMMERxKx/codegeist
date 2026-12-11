@@ -9,13 +9,14 @@ import { devSite } from '../../fakes/dev-site'
 const tom = '712020:aaaaaaaa-0000-4000-8000-000000000004'
 
 describe('finding the leaver', () => {
-  test('people are found by part of their name, any case', async () => {
+  test('people are found by part of their name, any case, with their email', async () => {
     const site = await devSite()
 
     await expect(findPeople(site, { query: 'ana' })).resolves.toEqual([
       {
         accountId: '712020:aaaaaaaa-0000-4000-8000-000000000003',
         displayName: 'Ana Silva',
+        email: 'ana@example.com',
         active: true,
       },
     ])
@@ -26,6 +27,7 @@ describe('finding the leaver', () => {
     site.jira.state.users.push({
       accountId: '712020:active-tom',
       displayName: 'Tom Reed',
+      email: null,
       accountType: 'atlassian',
       active: true,
     })
@@ -56,7 +58,7 @@ describe('finding the leaver', () => {
     const site = await devSite()
 
     await expect(findPeople(site, { query: tom })).resolves.toEqual([
-      { accountId: tom, displayName: 'Tom Reed', active: false },
+      { accountId: tom, displayName: 'Tom Reed', email: null, active: false },
     ])
   })
 
@@ -87,6 +89,7 @@ describe('finding the leaver', () => {
     site.jira.state.users = Array.from({ length: 30 }, (_, index) => ({
       accountId: `712020:p${String(index)}`,
       displayName: `Pat ${String(index).padStart(2, '0')}`,
+      email: null,
       accountType: 'atlassian' as const,
       active: true,
     }))

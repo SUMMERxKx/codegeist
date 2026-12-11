@@ -31,6 +31,33 @@ describe('the handover plan', () => {
         { product: 'confluence', total: 0, kinds: [] },
         { product: 'jsm', total: 0, kinds: [] },
       ],
+      review: {
+        states: expect.objectContaining({ ready: 0, choose: 0, moved: 0 }) as unknown,
+        successors: [],
+        people: {},
+        mark: '0',
+      },
+      preview: { by: null, finished: false, appeared: 0, notSearched: [] },
+      apply: { done: 0, total: 0 },
+    })
+  })
+
+  test('after suggestions, the plan counts items by state and says who gets what, by name and email', async () => {
+    const site = await devSite()
+    const handover = await started(site)
+    await untilSettled(() => scanHandover(site, { handoverId: handover.id }))
+    await untilSettled(() => suggestHandover(site, { handoverId: handover.id }))
+
+    const { review } = await getPlan(site, { handoverId: handover.id })
+
+    expect(review.states.ready + review.states.choose).toBeGreaterThan(0)
+    expect(review.successors.length).toBeGreaterThan(0)
+    for (const { accountId } of review.successors) {
+      expect(review.people[accountId]?.name).not.toBe('')
+    }
+    expect(Object.values(review.people)).toContainEqual({
+      name: 'Sam Okafor',
+      email: 'sam@example.com',
     })
   })
 

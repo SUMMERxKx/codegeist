@@ -36,13 +36,13 @@ describe('a handover’s plan', () => {
 
     const doc = await renderScreen(<HandoverApp />)
 
-    expect(tabs(doc())).toEqual(['Jira 9', 'Confluence 2', 'Service Management 1'])
+    expect(tabs(doc())).toEqual(['Jira 9', 'Confluence 2', 'Service Management 1', 'Checklist'])
     expect(textOf(doc())).toContain(
       '12 items found: 11 can move automatically, 1 goes on the checklist.',
     )
   })
 
-  test('each item links to where it lives, says its kind and how it moves', async () => {
+  test('each item links to where it lives, says its kind, its state and how it moves', async () => {
     const { backend } = openPlan({ getPlan: ok(scannedPlan) })
 
     const doc = await renderScreen(<HandoverApp />)
@@ -60,7 +60,9 @@ describe('a handover’s plan', () => {
     ])
     expect(textOf(doc())).toContain('Sample: payments API runbook')
     expect(textOf(doc())).toContain('Component lead, PAY')
-    expect(lozenges(doc()).slice(1)).toEqual(['Automatic', 'Automatic', 'Automatic', 'Checklist'])
+    expect(lozenges(doc()).slice(1)).toEqual(['Fix needed', 'Ready', 'Ready', 'Checklist'])
+    expect(textOf(doc())).toContain('Moves automatically')
+    expect(textOf(doc())).toContain('On the checklist')
   })
 
   test('a product with nothing found says so instead of an empty table', async () => {
@@ -132,7 +134,7 @@ describe('a handover’s plan', () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 
     expect(ofType(doc(), 'ProgressBar')).toEqual([])
-    expect(tabs(doc())).toEqual(['Jira 9', 'Confluence 2', 'Service Management 1'])
+    expect(tabs(doc())).toEqual(['Jira 9', 'Confluence 2', 'Service Management 1', 'Checklist'])
   })
 
   test('a finished scan asks nothing more of the scan', async () => {
@@ -220,7 +222,7 @@ describe('a handover’s plan', () => {
     expect(titlesOf(doc(), 'SectionMessage')).toContain('Handover could not open this handover')
     await press(withText(doc(), 'Button', 'Try again'))
 
-    expect(tabs(doc())).toEqual(['Jira 9', 'Confluence 2', 'Service Management 1'])
+    expect(tabs(doc())).toEqual(['Jira 9', 'Confluence 2', 'Service Management 1', 'Checklist'])
   })
 
   test('All handovers goes back to the list', async () => {

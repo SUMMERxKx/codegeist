@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { consentRequired } from '../../fakes/failures'
 
@@ -15,6 +17,7 @@ const forge = vi.hoisted(() => {
   return { response, user, asUser: vi.fn(() => user) }
 })
 
+// Only asUser exists here, so any call made as the app fails this test.
 vi.mock('@forge/api', () => ({
   default: { asUser: forge.asUser },
   assumeTrustedRoute: (path: string) => ({ value: path }),
@@ -122,5 +125,77 @@ describe('product ports as the user', () => {
     forge.user.requestJira.mockRejectedValue(consent)
 
     await expect(productPortsAsUser().jira.listUsers(1)).rejects.toBe(consent)
+  })
+
+  test('every transfer Handover makes goes to the product as the admin who clicked', async () => {
+    forge.user.requestJira.mockImplementation((route: { value: string }) =>
+      Promise.resolve(
+        route.value.startsWith('/rest/api/3/bulk/issues')
+          ? forge.response({ taskId: '10641' }, 201)
+          : route.value.startsWith('/rest/api/3/dashboard/bulk')
+            ? forge.response({ entityErrors: {} })
+            : forge.response(undefined, 204),
+      ),
+    )
+    forge.user.requestConfluence.mockResolvedValue(forge.response({}))
+    const { jira, confluence } = productPortsAsUser()
+    const page = {
+      id: '1',
+      title: 't',
+      status: 'current',
+      ownerId: 'a',
+      version: 1,
+      storageBody: '',
+      canEdit: true,
+    }
+
+    await jira.changeProjectLead('10000', 'b')
+    await jira.changeComponentLead('10001', 'b')
+    await jira.changeFilterOwner('10050', 'b')
+    await jira.changeDashboardOwner('10060', 'b')
+    await jira.assignWorkItems(['10020'], 'b')
+    await confluence.changePageOwner(page, 'b', 'm')
+
+    expect(forge.asUser).toHaveBeenCalled()
+    expect(
+      forge.user.requestJira.mock.calls.map(([route, init]) => [
+        (init as { method: string }).method,
+        (route as { value: string }).value,
+      ]),
+    ).toEqual([
+      ['PUT', '/rest/api/3/project/10000'],
+      ['PUT', '/rest/api/3/component/10001'],
+      ['PUT', '/rest/api/3/filter/10050/owner'],
+      ['PUT', '/rest/api/3/dashboard/bulk/edit'],
+      ['POST', '/rest/api/3/bulk/issues/fields'],
+    ])
+    expect(forge.user.requestConfluence).toHaveBeenCalledWith(
+      { value: '/wiki/api/v2/pages/1' },
+      expect.objectContaining({ method: 'PUT' }),
+    )
+  })
+})
+
+const sourcesIn = async (folder: string): Promise<string[]> => {
+  const entries = await readdir(folder, { withFileTypes: true })
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const path = join(folder, entry.name)
+      return entry.isDirectory() ? sourcesIn(path) : Promise.resolve([path])
+    }),
+  )
+  return nested.flat()
+}
+
+describe('no product call runs as the app', () => {
+  test('no source asks Forge for the app’s own identity', async () => {
+    const sources = await sourcesIn(join(import.meta.dirname, '../../../src'))
+    const asApp = []
+    for (const source of sources) {
+      if (/\basApp\b/.test(await readFile(source, 'utf8'))) asApp.push(source)
+    }
+
+    expect(sources.length).toBeGreaterThan(50)
+    expect(asApp).toEqual([])
   })
 })

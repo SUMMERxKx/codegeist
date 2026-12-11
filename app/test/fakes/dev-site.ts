@@ -3,6 +3,7 @@ import teamMembers from '../recordings/graph/team-members.json'
 import teamsOfUser from '../recordings/graph/teams-of-user.json'
 import jiraSite from '../recordings/jira/site.json'
 import jsmSite from '../recordings/jsm/site.json'
+import { fakeActionLog } from './fake-action-log'
 import { fakeClock } from './fake-clock'
 import { confluenceStateFrom, fakeConfluence } from './fake-confluence'
 import { fakeGraph, graphStateFrom } from './fake-graph'
@@ -41,6 +42,7 @@ export const devSite = async () => {
     handovers: fakeHandovers(items),
     items,
     suggestions: fakeSuggestions(),
+    actionLog: fakeActionLog(),
     clock: fakeClock(),
   }
 }

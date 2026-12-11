@@ -5,6 +5,7 @@ export type GlobalPermission = 'ADMINISTER'
 export type JiraUser = {
   accountId: string
   displayName: string
+  email: string | null
   accountType: 'atlassian' | 'app' | 'customer' | 'unknown'
   active: boolean
 }
@@ -45,6 +46,10 @@ export type NewComponent = {
 export type LedProject = JiraProject & { leadAccountId: string | null }
 
 export type LedObject = NamedObject & { leadAccountId: string | null }
+
+export type Assignees = Record<string, string | null>
+
+export type BulkTask = { state: 'running' | 'finished'; refused: string[] }
 
 export type JiraPort = {
   hasGlobalPermission: (permission: GlobalPermission) => Promise<boolean>
@@ -87,7 +92,17 @@ export type JiraPort = {
   anyContentBlocked: () => Promise<boolean>
   projectsBlockingApps: (projectIds: string[]) => Promise<string[]>
   listCommentAuthors: (workItemId: string) => Promise<string[]>
-  getProjectLead: (projectKey: string) => Promise<string | null>
+  getProjectLead: (projectIdOrKey: string) => Promise<string | null>
   listRecentAssignees: (projectKey: string, leaverAccountId: string) => Promise<string[]>
   isAssignable: (projectKey: string, accountId: string) => Promise<boolean>
+  changeProjectLead: (projectIdOrKey: string, accountId: string) => Promise<void>
+  readComponentLead: (componentId: string) => Promise<string | null>
+  changeComponentLead: (componentId: string, accountId: string) => Promise<void>
+  readFilterOwner: (filterId: string) => Promise<string | null>
+  changeFilterOwner: (filterId: string, accountId: string) => Promise<void>
+  readDashboardOwner: (dashboardId: string) => Promise<string | null>
+  changeDashboardOwner: (dashboardId: string, accountId: string) => Promise<void>
+  readAssignees: (workItemIds: string[]) => Promise<Assignees>
+  assignWorkItems: (workItemIds: string[], accountId: string) => Promise<string>
+  readBulkTask: (taskId: string) => Promise<BulkTask>
 }

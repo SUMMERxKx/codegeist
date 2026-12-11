@@ -1,7 +1,19 @@
-import type { ItemCount, ItemRow, ItemsPort, StoredItem } from '../../src/platform/db/items-port'
+import type {
+  ItemCount,
+  ItemRow,
+  ItemsPort,
+  ItemTally,
+  StoredItem,
+} from '../../src/platform/db/items-port'
 import { failureQueue, type FailureQueue } from './failures'
 
-export type FakeItemRow = StoredItem & { handoverId: string; foundAs: string }
+export type FakeItemRow = StoredItem & {
+  handoverId: string
+  foundAs: string
+  previousOwner: string | null
+  attempts: number
+  appliedAt: number | null
+}
 
 export type FakeItems = ItemsPort &
   FailureQueue<keyof ItemsPort> & { state: { rows: FakeItemRow[] } }
@@ -12,33 +24,54 @@ const fitted = (item: ItemRow): ItemRow => ({
   url: item.url?.slice(0, 1024) ?? null,
 })
 
-const asItem = ({
-  id,
-  itemType,
-  product,
-  mode,
-  refId,
-  title,
-  url,
-  context,
-}: FakeItemRow): StoredItem => ({
-  id,
-  itemType,
-  product,
-  mode,
-  refId,
-  title,
-  url,
-  context: structuredClone(context),
+const asItem = (row: FakeItemRow): StoredItem => ({
+  id: row.id,
+  itemType: row.itemType,
+  product: row.product,
+  mode: row.mode,
+  refId: row.refId,
+  title: row.title,
+  url: row.url,
+  context: structuredClone(row.context),
+  included: row.included,
+  successor: row.successor,
+  chosenBy: row.chosenBy,
+  note: row.note,
+  status: row.status,
+  reason: row.reason,
 })
 
 const byPlace = (a: StoredItem, b: StoredItem) =>
   a.itemType.localeCompare(b.itemType) || Number(BigInt(a.id) - BigInt(b.id))
 
+const byId = (a: StoredItem, b: StoredItem) => Number(BigInt(a.id) - BigInt(b.id))
+
+const freshPlan = {
+  included: true,
+  successor: null,
+  chosenBy: null,
+  note: null,
+  status: 'planned',
+  reason: null,
+  previousOwner: null,
+  attempts: 0,
+  appliedAt: null,
+} as const
+
+const clearedRefusal = (row: FakeItemRow) => (row.status === 'planned' ? null : row.reason)
+
 export const fakeItems = (): FakeItems => {
   const state = { rows: [] as FakeItemRow[] }
   const failures = failureQueue<keyof ItemsPort>()
   let nextId = 0
+  let appliedAt = 0
+  const rowsOf = (handoverId: string) => state.rows.filter((row) => row.handoverId === handoverId)
+  const one = (handoverId: string, itemId: string) =>
+    state.rows.find((row) => row.handoverId === handoverId && row.id === itemId)
+  const change = (handoverId: string, itemId: string, values: Partial<FakeItemRow>) => {
+    const row = one(handoverId, itemId)
+    if (row) Object.assign(row, values)
+  }
   return {
     state,
     failNext: failures.failNext,
@@ -51,19 +84,23 @@ export const fakeItems = (): FakeItems => {
               row.itemType === item.itemType &&
               row.refId === item.refId,
           )
-          if (same) Object.assign(same, { title: item.title, url: item.url, context: item.context })
-          else {
+          if (same) {
+            Object.assign(same, {
+              title: item.title,
+              url: item.url,
+              context: item.context,
+              mode: item.mode,
+            })
+          } else {
             nextId += 1
-            state.rows.push({ ...item, id: String(nextId), handoverId, foundAs })
+            state.rows.push({ ...item, ...freshPlan, id: String(nextId), handoverId, foundAs })
           }
         }
       }),
     count: (handoverId) =>
       failures.answer('count', () => {
         const counts = new Map<string, ItemCount>()
-        for (const { product, itemType, mode } of state.rows.filter(
-          (row) => row.handoverId === handoverId,
-        )) {
+        for (const { product, itemType, mode } of rowsOf(handoverId)) {
           const key = [product, itemType, mode].join(' ')
           const known = counts.get(key) ?? { product, itemType, mode, count: 0 }
           known.count += 1
@@ -73,8 +110,8 @@ export const fakeItems = (): FakeItems => {
       }),
     list: (handoverId, product, after) =>
       failures.answer('list', () =>
-        state.rows
-          .filter((row) => row.handoverId === handoverId && row.product === product)
+        rowsOf(handoverId)
+          .filter((row) => row.product === product)
           .sort(byPlace)
           .filter(
             (row) =>
@@ -85,5 +122,125 @@ export const fakeItems = (): FakeItems => {
           .slice(0, 100)
           .map(asItem),
       ),
+    get: (handoverId, itemId) =>
+      failures.answer('get', () => {
+        const row = one(handoverId, itemId)
+        return row && asItem(row)
+      }),
+    known: (handoverId, refs) =>
+      failures.answer('known', () =>
+        rowsOf(handoverId)
+          .filter((row) =>
+            refs.some(({ itemType, refId }) => row.itemType === itemType && row.refId === refId),
+          )
+          .map(({ itemType, refId }) => ({ itemType, refId })),
+      ),
+    suggest: (handoverId, itemId, successor) =>
+      failures.answer('suggest', () => {
+        const row = one(handoverId, itemId)
+        if (row && (row.chosenBy === null || row.chosenBy === 'suggestion')) {
+          Object.assign(row, {
+            successor,
+            chosenBy: successor === null ? null : 'suggestion',
+            reason: clearedRefusal(row),
+          })
+        }
+      }),
+    choose: (handoverId, itemId, successor) =>
+      failures.answer('choose', () => {
+        const row = one(handoverId, itemId)
+        if (row) Object.assign(row, { successor, chosenBy: 'person', reason: clearedRefusal(row) })
+      }),
+    chooseForAll: (handoverId, successor, itemTypes, onlyUnchosen) =>
+      failures.answer('chooseForAll', () => {
+        const chosen = rowsOf(handoverId).filter(
+          (row) =>
+            row.included &&
+            row.status !== 'applied' &&
+            itemTypes.includes(row.itemType) &&
+            (!onlyUnchosen || row.successor === null),
+        )
+        for (const row of chosen) {
+          Object.assign(row, { successor, chosenBy: 'default', reason: clearedRefusal(row) })
+        }
+        return chosen.length
+      }),
+    include: (handoverId, itemId, included) =>
+      failures.answer('include', () => {
+        change(handoverId, itemId, { included })
+      }),
+    note: (handoverId, itemId, note) =>
+      failures.answer('note', () => {
+        change(handoverId, itemId, { note: note === null ? null : note.slice(0, 1000) })
+      }),
+    flag: (handoverId, itemId, status, reason) =>
+      failures.answer('flag', () => {
+        const row = one(handoverId, itemId)
+        if (row && row.status !== 'applied') Object.assign(row, { status, reason })
+      }),
+    pending: (handoverId, itemType, limit) =>
+      failures.answer('pending', () =>
+        rowsOf(handoverId)
+          .filter(
+            (row) =>
+              row.status === 'planned' &&
+              row.included &&
+              row.mode === 'auto' &&
+              row.successor !== null &&
+              row.itemType === itemType,
+          )
+          .sort(byId)
+          .slice(0, limit)
+          .map((row) => ({ ...asItem(row), successor: row.successor as string })),
+      ),
+    record: (handoverId, itemId, { status, reason, previousOwner }) =>
+      failures.answer('record', () => {
+        const row = one(handoverId, itemId)
+        if (!row) return
+        appliedAt += 1
+        Object.assign(row, {
+          status,
+          reason,
+          previousOwner: previousOwner ?? row.previousOwner,
+          attempts: row.attempts + 1,
+          appliedAt: status === 'applied' ? appliedAt : row.appliedAt,
+        })
+      }),
+    retryFailed: (handoverId) =>
+      failures.answer('retryFailed', () => {
+        const failed = rowsOf(handoverId).filter((row) => row.status === 'failed')
+        for (const row of failed) Object.assign(row, { status: 'planned', reason: null })
+        return failed.length
+      }),
+    tally: (handoverId) =>
+      failures.answer('tally', () => {
+        const tally = new Map<string, ItemTally>()
+        for (const row of rowsOf(handoverId)) {
+          const facts = {
+            mode: row.mode,
+            included: row.included,
+            status: row.status,
+            chosen: row.successor !== null,
+            flagged: row.reason !== null,
+          }
+          const key = JSON.stringify(facts)
+          const known = tally.get(key) ?? { ...facts, count: 0 }
+          known.count += 1
+          tally.set(key, known)
+        }
+        return [...tally.values()]
+      }),
+    successors: (handoverId) =>
+      failures.answer('successors', () => {
+        const counts = new Map<string, number>()
+        for (const row of rowsOf(handoverId)) {
+          if (row.included && row.mode === 'auto' && row.successor !== null) {
+            counts.set(row.successor, (counts.get(row.successor) ?? 0) + 1)
+          }
+        }
+        return [...counts.entries()]
+          .map(([accountId, count]) => ({ accountId, count }))
+          .sort((a, b) => b.count - a.count || a.accountId.localeCompare(b.accountId))
+      }),
   }
 }
