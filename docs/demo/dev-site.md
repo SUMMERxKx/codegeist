@@ -37,3 +37,9 @@ Open **Jira settings → Apps → Handover → Get started** as a Jira admin. Ea
 ```
 {"route":"getReadiness","outcome":"ok","confluence":"ready CONNECTED 0","otherUsers":"ready FOUND 2", ...}
 ```
+
+## C1: the sample and the page space
+
+On 2026-12-11, C1 was deployed to development as version 3.0.0. Its new scopes made this a major version, and `forge install --upgrade` was run for Jira and for Confluence on this site to accept them. Both completed.
+
+Each press of Create sample or Remove sample writes one log line per slice, with the step state only, for example `{"route":"makeSample","outcome":"ok","step":"running"}`.
