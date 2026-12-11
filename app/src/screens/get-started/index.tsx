@@ -14,6 +14,8 @@ import type { Envelope } from '../../shared/pipeline'
 import { callBackend } from '../ui/call-backend'
 import { checkLabels, notAdminWords, wordsForError, wordsForLine } from '../ui/messages'
 
+const callFailed: Envelope<never> = { ok: false, code: 'UNKNOWN' }
+
 type LineView = { label: string; ready: boolean; words: string }
 
 const checks = ['confluence', 'teamworkGraph', 'otherUsers', 'serviceProjects', 'database'] as const
@@ -43,7 +45,9 @@ const GetStarted = () => {
 
   const load = useCallback(() => {
     setAnswer(undefined)
-    void callBackend<Readiness>('getReadiness').then(setAnswer)
+    callBackend<Readiness>('getReadiness').then(setAnswer, () => {
+      setAnswer(callFailed)
+    })
   }, [])
 
   useEffect(load, [load])

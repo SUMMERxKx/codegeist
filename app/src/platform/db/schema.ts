@@ -3,7 +3,7 @@ import { ForgeSQLAPIError, migrationRunner } from '@forge/sql'
 import { migrations } from './migrations'
 import type { SchemaPort } from './schema-port'
 
-export const migrationQueueKey = 'schema-migrations'
+const migrationQueueKey = 'schema-migrations'
 
 const retryWindowMs = 60_000
 const retryPauseMs = 5_000
