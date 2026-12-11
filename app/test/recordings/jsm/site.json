@@ -22,7 +22,7 @@
   "GET /rest/servicedeskapi/servicedesk/1/requesttype?limit=50": {
     "status": 200,
     "body": {
-      "size": 2,
+      "size": 3,
       "start": 0,
       "limit": 50,
       "isLastPage": true,
@@ -31,13 +31,25 @@
           "id": "11",
           "name": "Get IT help",
           "serviceDeskId": "1",
-          "groupIds": ["1"]
+          "groupIds": ["1"],
+          "canCreateRequest": true,
+          "restrictionStatus": "open"
         },
         {
           "id": "12",
           "name": "Offboard an employee",
           "serviceDeskId": "1",
-          "groupIds": ["1"]
+          "groupIds": ["1"],
+          "canCreateRequest": true,
+          "restrictionStatus": "open"
+        },
+        {
+          "id": "13",
+          "name": "Offboarding triage (agents only)",
+          "serviceDeskId": "1",
+          "groupIds": [],
+          "canCreateRequest": true,
+          "restrictionStatus": "open"
         }
       ]
     }
@@ -163,6 +175,20 @@
               "approverDecision": "pending"
             }
           ]
+        }
+      ]
+    }
+  },
+  "GET /rest/servicedeskapi/servicedesk/1/requesttype/13/field": {
+    "status": 200,
+    "body": {
+      "canRaiseOnBehalfOf": true,
+      "canAddRequestParticipants": true,
+      "requestTypeFields": [
+        {
+          "fieldId": "summary",
+          "name": "Summary",
+          "required": true
         }
       ]
     }

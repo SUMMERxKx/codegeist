@@ -64,4 +64,17 @@ describe('sample records in sample_record', () => {
       ['removed', '2026-12-11 09:00:00.250', 2],
     ])
   })
+
+  test('closed counts bind the moment as SQL time and read counts that come back as text', async () => {
+    const sql = scriptedSql()
+    sql.answer([
+      { status: 'kept', closed: '2' },
+      { status: 'not_visible', closed: 1 },
+    ])
+
+    await expect(
+      sampleRecordsIn(sql).countClosedSince(Date.parse('2026-12-11T09:00:00.250Z')),
+    ).resolves.toEqual({ kept: 2, not_visible: 1 })
+    expect(sql.selects).toEqual([['2026-12-11 09:00:00.250']])
+  })
 })

@@ -88,8 +88,9 @@ describe.each(subjects)('JsmPort contract, %s', (_, make) => {
     const { port } = await make()
 
     await expect(port.listRequestTypes('1')).resolves.toEqual([
-      { id: '11', name: 'Get IT help' },
-      { id: '12', name: 'Offboard an employee' },
+      { id: '11', name: 'Get IT help', raisable: true },
+      { id: '12', name: 'Offboard an employee', raisable: true },
+      { id: '13', name: 'Offboarding triage (agents only)', raisable: false },
     ])
   })
 
@@ -144,7 +145,7 @@ describe('JSM fake keeps state', () => {
 
     await expect(jsm.listRequestTypes('9')).resolves.toEqual([])
     await expect(jsm.listRequiredFields('1', '99')).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
-    jsm.state.requestTypes['9'] = [{ id: '12', name: 'Orphan', requiredFields: [] }]
+    jsm.state.requestTypes['9'] = [{ id: '12', name: 'Orphan', raisable: true, requiredFields: [] }]
     await expect(jsm.createRequest({ ...newRequest, serviceDeskId: '9' })).rejects.toMatchObject({
       code: 'NOT_VISIBLE',
     })

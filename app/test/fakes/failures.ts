@@ -5,6 +5,7 @@ export type Failure =
   | 'unavailable'
   | 'not-allowed'
   | 'not-visible'
+  | 'refused'
   | 'not-connected'
   | 'consent-required'
 
@@ -23,6 +24,8 @@ export const errorFor = (failure: Failure): Error => {
       return new AppError('NOT_ALLOWED')
     case 'not-visible':
       return new AppError('NOT_VISIBLE')
+    case 'refused':
+      return new AppError('REFUSED')
     case 'not-connected':
       return new AppError('PRODUCT_NOT_CONNECTED')
     case 'consent-required':
@@ -61,6 +64,7 @@ export const portFailures = [
   'unavailable',
   'not-allowed',
   'not-visible',
+  'refused',
   'consent-required',
 ] as const satisfies readonly Failure[]
 

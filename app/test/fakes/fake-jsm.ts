@@ -39,7 +39,11 @@ export const fakeJsm = (initial: JsmState, jira: Pick<FakeJira, 'addRequest'>): 
       ),
     listRequestTypes: (deskId) =>
       failures.answer('listRequestTypes', () =>
-        (state.requestTypes[deskId] ?? []).map(({ id, name }) => ({ id, name })),
+        (state.requestTypes[deskId] ?? []).map(({ id, name, raisable }) => ({
+          id,
+          name,
+          raisable,
+        })),
       ),
     listRequiredFields: (deskId, typeId) =>
       failures.answer('listRequiredFields', () => [...requestType(deskId, typeId).requiredFields]),

@@ -17,4 +17,5 @@ export const noSample: SampleSummary = {
   skipped: [],
   kept: 0,
   notVisible: 0,
+  refused: [],
 }

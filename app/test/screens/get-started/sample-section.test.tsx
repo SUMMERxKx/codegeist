@@ -26,6 +26,7 @@ const madeSample: SampleSummary = {
   skipped: [],
   kept: 0,
   notVisible: 0,
+  refused: [],
 }
 
 const removedSample: SampleSummary = {
@@ -249,6 +250,55 @@ describe('Try it on yourself', () => {
     expect(textOf(doc())).toContain(words)
     expect(enabled(doc(), 'Create sample')).toBe(true)
     expect(enabled(doc(), 'Remove sample')).toBe(true)
+  })
+
+  test('what Remove was refused is named, with what to do or how to delete it by hand', async () => {
+    backendWith({
+      ...removedSample,
+      made: [
+        { type: 'component', count: 1 },
+        { type: 'work_item', count: 6 },
+      ],
+      places: { project: 'Handover Test (HAND)', space: null, serviceProject: null },
+      notVisible: 0,
+      refused: [
+        { type: 'component', count: 1, name: 'Sample Payments API' },
+        { type: 'work_item', count: 6, name: 'Payments retry job drops failed webhooks' },
+      ],
+    })
+
+    const doc = await renderScreen(<SampleSection />)
+
+    expect(titlesOf(doc(), 'SectionMessage')).toEqual(['Some of the sample could not be removed'])
+    expect(textOf(doc())).toContain(
+      '6 work items in Handover Test (HAND): removing them needs the Delete work items permission in that project, which you do not have.',
+    )
+    expect(textOf(doc())).toContain('search for labels = handover-sample in Handover Test (HAND)')
+    expect(textOf(doc())).toContain(
+      'The component "Sample Payments API" in Handover Test (HAND): removing it needs you to administer that project.',
+    )
+    expect(textOf(doc())).not.toContain('The sample is removed.')
+    expect(textOf(doc())).toContain('The 2 sample pages stay in Confluence.')
+    expect(enabled(doc(), 'Remove sample')).toBe(true)
+  })
+
+  test('the kept pages are said even when removing stopped part way', async () => {
+    backendWith({ ...removedSample, finished: false, made: [{ type: 'work_item', count: 6 }] })
+
+    const doc = await renderScreen(<SampleSection />)
+
+    expect(textOf(doc())).toContain('Removing the sample stopped part way.')
+    expect(textOf(doc())).toContain('The 2 sample pages stay in Confluence.')
+  })
+
+  test('a request the service project turned down is listed as skipped, with why', async () => {
+    backendWith({ ...madeSample, skipped: ['REQUEST_REFUSED'] })
+
+    const doc = await renderScreen(<SampleSection />)
+
+    expect(textOf(doc())).toContain(
+      'No offboarding request: Jira Service Management turned down the request type Handover chose.',
+    )
   })
 
   test('a summary that could not be read says why and offers Try again', async () => {

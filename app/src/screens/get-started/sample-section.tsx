@@ -18,6 +18,8 @@ import {
   keptPagesWords,
   madeWords,
   notVisibleWords,
+  refusedTitle,
+  refusedWords,
   pausedWords,
   placesWords,
   skippedWords,
@@ -86,10 +88,18 @@ const SummaryLines = ({ summary }: { summary: SampleSummary }) => (
     {summary.job === 'remove' && !summary.finished && (
       <Text>Removing the sample stopped part way. Remove sample carries on from there.</Text>
     )}
-    {summary.job === 'remove' && summary.finished && (
-      <Text>The sample is removed. {summary.kept > 0 && keptPagesWords(summary.kept)}</Text>
+    {summary.job === 'remove' && summary.finished && summary.refused.length === 0 && (
+      <Text>The sample is removed.</Text>
     )}
+    {summary.kept > 0 && <Text>{keptPagesWords(summary.kept)}</Text>}
     {summary.notVisible > 0 && <Text>{notVisibleWords(summary.notVisible)}</Text>}
+    {summary.refused.length > 0 && (
+      <SectionMessage appearance="warning" title={refusedTitle}>
+        {summary.refused.map((count) => (
+          <Text key={count.type}>{refusedWords(count, summary.places)}</Text>
+        ))}
+      </SectionMessage>
+    )}
     {summary.skipped.length > 0 && (
       <SectionMessage appearance="warning" title="Some of the sample was skipped">
         {summary.skipped.map((reason) => (

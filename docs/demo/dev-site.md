@@ -84,3 +84,17 @@ To see suggestions from Jira and Confluence evidence:
 3. In the Jira tab, the work item suggests test account two with the chip "Commented once · Jira". In the Confluence tab, the page suggests them with "Edited once · Confluence".
 
 While Teamwork Graph answers "permission checks temporarily unavailable", the plan says it did not answer and the suggestions leave out shared teams. Each suggest slice logs one line with the step state only, for example `{"route":"suggestHandover","outcome":"ok","step":"running"}`.
+
+## Create and Remove sample, first run
+
+The owner ran them on 2026-12-11 at about 22:21Z, on version 3.1.0, as the site admin, with the pages going to Mobile Development (MD).
+
+| Step | Seen | Cause | Fixed by |
+|---|---|---|---|
+| Create sample | Component, 6 work items (HAND-3 to HAND-8), the filter, the dashboard and both pages were made in Handover Test (HAND) and MD. It then stopped with "Something went wrong" at the offboarding request in Commercial Legal Service Desk (CLSD). | The request was refused with a status Handover did not map. The planner took the first service project and any request type that needed only a summary. It did not check whether the type is shown on the portal, restricted, or one the admin may raise, and a form on the type is not visible beforehand. | Request types are chosen from the first 10 service projects, among those the admin can raise. A refused request is skipped with its reason, and the rest of the sample is made. |
+| Remove sample | The filter and the dashboard were deleted. Remove stopped with "You do not have permission for this". The 6 work items and the component stayed. | Deleting work items needs the Delete work items project permission, which the admin, a Jira admin outside HAND's roles, lacks. Remove stopped at the first work item and never reached the component. | A 403 on one object no longer stops the rest. Get started names what is left and what to do. |
+| Kept pages | Get started did not say the two pages stay. | The kept count lived in the saved place, and the slice that kept the pages failed later, so it was never saved. | The count comes from `sample_record`. |
+
+The logs showed only `"step":"failed"`. They now also carry the step's error code, and one line for each failed product call with its method, path, status, and the fields and message keys of the refusal, never its text.
+
+Left on the site from this run, all still recorded in `sample_record`: HAND-3 to HAND-8, component 10116, and pages 5931009 and 5636108. Once the fixed version is deployed, Remove sample deletes the component, and the work items too once the admin has Delete work items in HAND. The pages stay, as designed.

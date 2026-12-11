@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { getSampleSummary } from '../../../src/features/sample/sample-summary'
 import type { DevSite } from '../../fakes/dev-site'
 import { siteAdmin } from '../../fakes/dev-site'
 import {
@@ -16,6 +17,16 @@ const me = siteAdmin.accountId
 const madeSite = async () => {
   const site = await readySite()
   await untilSettled(() => makeSlice(site))
+  return site
+}
+
+// As on the dev site: the service project turned the request down, and the caller may not delete
+// work items in the sample project.
+const madeLikeTheDevSite = async () => {
+  const site = await readySite()
+  site.jsm.failNext('createRequest', 'refused')
+  await untilSettled(() => makeSlice(site))
+  for (let item = 0; item < 6; item += 1) site.jira.failNext('deleteWorkItem', 'not-allowed')
   return site
 }
 
@@ -159,19 +170,100 @@ describe('removing the sample', () => {
     expect(recordsOf(site).find(({ seq }) => seq === 9)?.status).toBe('not_visible')
   })
 
-  test('a refusal stops removing with its code, keeps the record, and Try again finishes', async () => {
+  test('a permission refusal on one object does not stop the others, and its record stays', async () => {
     const site = await madeSite()
     site.jira.failNext('deleteFilter', 'not-allowed')
 
     expect(lastOf(await untilSettled(() => removeSlice(site)))).toEqual({
+      state: 'done',
+      done: 12,
+      total: 12,
+    })
+    expect(recordsOf(site).find(({ seq }) => seq === 8)?.status).toBe('created')
+    expect(recordsOf(site).filter(({ status }) => status === 'removed')).toHaveLength(9)
+    expect(
+      site.jira.state.filters.filter(({ owner }) => owner === me).map(({ name }) => name),
+    ).toEqual(['Sample: team sprint filter (copy)', 'Sample: team sprint filter'])
+  })
+
+  test('work items the caller may not delete are left, and the component after them is still removed', async () => {
+    const site = await madeLikeTheDevSite()
+
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toMatchObject({ state: 'done' })
+
+    const sample = productObjects(site)
+    expect(sample.components.map(({ name }) => name)).not.toContain('Sample Payments API')
+    expect(sample.filters.map(({ name }) => name)).not.toContain('Sample: team sprint filter')
+    expect(sample.dashboards.map(({ name }) => name)).not.toContain('Sample: team dashboard')
+    expect(
+      sample.workItems.filter(({ labels }) => labels.includes('handover-sample')),
+    ).toHaveLength(6)
+    expect(
+      recordsOf(site)
+        .filter(({ status }) => status === 'created')
+        .map(({ objectType }) => objectType),
+    ).toEqual(Array<string>(6).fill('work_item'))
+  })
+
+  test('once the caller may delete them, Remove sample again takes what was refused', async () => {
+    const site = await madeLikeTheDevSite()
+    await untilSettled(() => removeSlice(site))
+
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toEqual({
+      state: 'done',
+      done: 6,
+      total: 6,
+    })
+    expect(
+      productObjects(site).workItems.filter(({ labels }) => labels.includes('handover-sample')),
+    ).toEqual([])
+  })
+
+  test('a refused object is tried once per Remove, not once per slice', async () => {
+    const site = await madeSite()
+    site.clock.tickMs = 3_000
+    const order = deletions(site)
+    site.jira.failNext('deleteFilter', 'not-allowed')
+
+    await untilSettled(() => removeSlice(site))
+
+    expect(order.filter((call) => call.startsWith('deleteFilter'))).toHaveLength(1)
+  })
+
+  test('a refusal that is not about permission stops removing with its code, and Try again finishes', async () => {
+    const site = await madeSite()
+    site.jira.failNext('deleteFilter', 'refused')
+
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toEqual({
       state: 'failed',
-      code: 'NOT_ALLOWED',
+      code: 'REFUSED',
     })
     expect(recordsOf(site).find(({ seq }) => seq === 8)?.status).toBe('created')
     expect(lastOf(await untilSettled(() => removeSlice(site)))).toMatchObject({ state: 'done' })
     expect(
       site.jira.state.filters.filter(({ owner }) => owner === me).map(({ name }) => name),
     ).toEqual(['Sample: team sprint filter (copy)'])
+  })
+
+  test('a remove left part way by version 3.1 carries on, and its kept pages are still counted', async () => {
+    const site = await madeSite()
+    site.clock.tickMs = 3_000
+    await removeSlice(site)
+    const row = [...site.steps.state.rows.values()][0]
+    const saved = row?.cursor as { plan: unknown; total: number } | undefined
+    if (!row || !saved) throw new Error('no saved remove')
+    row.cursor = {
+      version: 1,
+      job: 'remove',
+      plan: saved.plan,
+      total: saved.total,
+      kept: 0,
+      notVisible: 0,
+    }
+
+    site.clock.tickMs = 0
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toMatchObject({ state: 'done' })
+    await expect(getSampleSummary(site)).resolves.toMatchObject({ finished: true, kept: 2 })
   })
 
   test('removing while the sample is half made removes what was made, and making starts afresh', async () => {

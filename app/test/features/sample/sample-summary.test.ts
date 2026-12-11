@@ -13,6 +13,7 @@ describe('sample summary for Get started', () => {
       skipped: [],
       kept: 0,
       notVisible: 0,
+      refused: [],
     })
   })
 
@@ -39,6 +40,7 @@ describe('sample summary for Get started', () => {
       skipped: [],
       kept: 0,
       notVisible: 0,
+      refused: [],
     })
   })
 
@@ -69,6 +71,64 @@ describe('sample summary for Get started', () => {
       skipped: [],
       kept: 2,
       notVisible: 1,
+    })
+  })
+  test('places are named only where something of the sample is', async () => {
+    const site = await readySite()
+    site.jsm.failNext('createRequest', 'refused')
+    await untilSettled(() => makeSlice(site))
+
+    await expect(getSampleSummary(site)).resolves.toMatchObject({
+      places: { project: 'Payments (PAY)', space: 'IT Operations (IT)', serviceProject: null },
+      skipped: ['REQUEST_REFUSED'],
+    })
+  })
+
+  test('what a remove was refused is counted and named, and the place it is in is given', async () => {
+    const site = await readySite()
+    await untilSettled(() => makeSlice(site))
+    site.jira.failNext('deleteComponent', 'not-allowed')
+    await untilSettled(() => removeSlice(site))
+
+    await expect(getSampleSummary(site)).resolves.toMatchObject({
+      job: 'remove',
+      finished: true,
+      made: [{ type: 'component', count: 1 }],
+      places: { project: 'Payments (PAY)', space: null, serviceProject: null },
+      refused: [{ type: 'component', count: 1, name: 'Sample Payments API' }],
+      kept: 2,
+    })
+  })
+
+  test('kept pages are counted when a remove stops part way', async () => {
+    const site = await readySite()
+    await untilSettled(() => makeSlice(site))
+    site.jira.failNext('deleteDashboard', 'refused')
+    await untilSettled(() => removeSlice(site))
+
+    await expect(getSampleSummary(site)).resolves.toMatchObject({
+      job: 'remove',
+      finished: false,
+      kept: 2,
+    })
+  })
+
+  test('the dev-site run: request turned down, work items refused, the rest removed and the pages kept', async () => {
+    const site = await readySite()
+    site.jsm.failNext('createRequest', 'refused')
+    await untilSettled(() => makeSlice(site))
+    for (let item = 0; item < 6; item += 1) site.jira.failNext('deleteWorkItem', 'not-allowed')
+    await untilSettled(() => removeSlice(site))
+
+    await expect(getSampleSummary(site)).resolves.toEqual({
+      job: 'remove',
+      finished: true,
+      made: [{ type: 'work_item', count: 6 }],
+      places: { project: 'Payments (PAY)', space: null, serviceProject: null },
+      skipped: [],
+      kept: 2,
+      notVisible: 0,
+      refused: [{ type: 'work_item', count: 6, name: 'Payments retry job drops failed webhooks' }],
     })
   })
 })

@@ -21,7 +21,7 @@ const removeOne = async (
   context: SampleContext | null,
   record: SampleRecord,
   taken: ReadonlySet<string>,
-): Promise<ClosedStatus> => {
+): Promise<ClosedStatus | 'refused'> => {
   const { remove } = sampleKinds[record.objectType]
   if (remove === 'kept') return 'kept'
   const refId = record.refId ?? (await findAgain(context, record, taken))
@@ -31,15 +31,10 @@ const removeOne = async (
     return 'removed'
   } catch (error) {
     if (error instanceof AppError && error.code === 'NOT_VISIBLE') return 'not_visible'
+    if (error instanceof AppError && error.code === 'NOT_ALLOWED') return 'refused'
     throw error
   }
 }
-
-const counted = (cursor: RemoveCursor, status: ClosedStatus): RemoveCursor => ({
-  ...cursor,
-  kept: cursor.kept + (status === 'kept' ? 1 : 0),
-  notVisible: cursor.notVisible + (status === 'not_visible' ? 1 : 0),
-})
 
 export const removeSample = (ports: SamplePorts): StepJob<RemoveCursor> => ({
   key: sampleStepKey,
@@ -51,24 +46,28 @@ export const removeSample = (ports: SamplePorts): StepJob<RemoveCursor> => ({
       job: 'remove',
       plan: cursor?.plan ?? null,
       total: (await ports.sampleRecords.listActive()).length,
-      kept: 0,
-      notVisible: 0,
+      since: ports.clock.now(),
+      refused: [],
     }
   },
   slice: async (cursor, hasTime) => {
     const context = cursor.plan && { ports, plan: cursor.plan }
     const active = (await ports.sampleRecords.listActive()).reverse()
     const taken = new Set(active.flatMap(({ refId }) => refId ?? []))
+    const toRemove = active.filter(({ seq }) => !cursor.refused.includes(seq))
     let next = { ...cursor, total: Math.max(cursor.total, active.length) }
     let handled = 0
-    for (const record of active) {
+    for (const record of toRemove) {
       if (handled > 0 && !hasTime()) break
-      const status = await removeOne(ports, context, record, taken)
-      await ports.sampleRecords.close(record.seq, status, ports.clock.now())
-      next = counted(next, status)
       handled += 1
+      const status = await removeOne(ports, context, record, taken)
+      if (status === 'refused') {
+        next = { ...next, refused: [...next.refused, record.seq] }
+        continue
+      }
+      await ports.sampleRecords.close(record.seq, status, ports.clock.now())
     }
-    const remaining = active.length - handled
+    const remaining = toRemove.length - handled
     return {
       cursor: next,
       done: next.total - remaining,
