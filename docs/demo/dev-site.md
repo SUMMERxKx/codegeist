@@ -42,7 +42,7 @@ Open **Jira settings → Apps → Handover → Get started** as a Jira admin. Ea
 
 On 2026-12-11, C1 was deployed to development as version 3.0.0. Its new scopes made this a major version, and `forge install --upgrade` was run for Jira and for Confluence on this site to accept them. Both completed.
 
-Each press of Create sample or Remove sample writes one log line per slice, with the step state only, for example `{"route":"makeSample","outcome":"ok","step":"running"}`.
+Each press of Create sample or Remove sample writes one log line per slice, with the step state and its progress, for example `{"route":"makeSample","outcome":"ok","step":"running","done":3,"total":12}`. A failed step also logs its error code, as `"code":"REFUSED"`.
 
 ## Readiness observed
 
@@ -69,7 +69,7 @@ On 2026-12-11, main at `5bed831` (C2) was deployed to development as version 4.0
 
 To see the scan, open **Apps → Handover** in Jira as a Jira admin, pick yourself under "Who is leaving?" and press **Start a handover**. What the plan should show after Create sample is in [sample-data.md](sample-data.md#what-a-scan-of-the-sample-shows). On this site the admin owns more than the sample, so the counts there are the least the plan shows, not the exact counts.
 
-Each scan slice writes one log line with the step state only, for example `{"route":"scanHandover","outcome":"ok","step":"running"}`. Opening a plan logs the handover id, how many of the twelve searches ran, and any search not run with its reason, such as `"notSearched":["filters NOT_VISIBLE"]`. No names or titles are logged.
+Each scan slice writes one log line with the step state and its progress, for example `{"route":"scanHandover","outcome":"ok","step":"running","done":3,"total":12}`. A failed step also logs its error code, as `"code":"REFUSED"`. Opening a plan logs the handover id, how many of the twelve searches ran, and any search not run with its reason, such as `"notSearched":["filters NOT_VISIBLE"]`. No names or titles are logged.
 
 No scan had run on version 4 when this was written, so nothing is recorded here yet as observed. The first scan on the site also settles two answers the tests take from Atlassian's reference: that `approvals = pendingBy(accountId)` accepts an account id, and that the component list accepts `componentSource=jira`. If either search is refused, the plan names it as not searched rather than counting it as zero.
 
@@ -83,7 +83,7 @@ To see suggestions from Jira and Confluence evidence:
 2. As the site admin, open **Apps → Handover** in Jira, open the site admin's own handover (start one if there is none) and press **Scan again**. The scan runs, then suggesting starts by itself.
 3. In the Jira tab, the work item suggests test account two with the chip "Commented once · Jira". In the Confluence tab, the page suggests them with "Edited once · Confluence".
 
-While Teamwork Graph answers "permission checks temporarily unavailable", the plan says it did not answer and the suggestions leave out shared teams. Each suggest slice logs one line with the step state only, for example `{"route":"suggestHandover","outcome":"ok","step":"running"}`.
+While Teamwork Graph answers "permission checks temporarily unavailable", the plan says it did not answer and the suggestions leave out shared teams. Each suggest slice logs one line with the step state and its progress, for example `{"route":"suggestHandover","outcome":"ok","step":"running","done":3,"total":12}`. A failed step also logs its error code, as `"code":"REFUSED"`.
 
 ## Create and Remove sample, first run
 
