@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "atlassianUserInTeams": {
+        "edges": [
+          { "__typename": "AtlassianUserInTeamsEdge" },
+          { "__typename": "AtlassianUserInTeamsEdge" }
+        ]
+      }
+    }
+  }
+}

@@ -48,6 +48,7 @@ Example: every product answer goes through `errorForAnswer` in `platform/atlassi
 | Check who may call | The access check in `shared/pipeline.ts` |
 | Fail a call | One error type and one list of codes in `shared/errors.ts` |
 | Turn a code into words | `screens/ui/messages.ts` |
+| Call the backend from a screen | `callBackend` in `screens/ui/call-backend.ts` |
 | Add a backend call for a screen | A function in its feature folder, plus one line in `entry/resolvers.ts` |
 
 ## 5. Every product call goes through one port, tested with fakes
@@ -56,7 +57,7 @@ Each product (Jira, JSM, Confluence, Teamwork Graph) has one small port: a TypeS
 
 ```ts
 test('a 429 becomes RATE_LIMITED with the seconds Jira asked for', async () => {
-  const jira = fakeJira(admin)
+  const jira = fakeJira(site)
   jira.http.failNext(myPermissions, { status: 429, headers: { 'Retry-After': '30' } })
 
   await expect(jira.hasGlobalPermission('ADMINISTER')).rejects.toMatchObject({
@@ -76,7 +77,7 @@ app/
   src/
     screens/          what people see. UI Kit only. Talks to the backend through invoke
       get-started/
-      ui/             shared screen parts and messages.ts
+      ui/             messages.ts and call-backend.ts, shared by every screen
     entry/            what the manifest calls. Thin: maps names to feature functions
       resolvers.ts
       jobs.ts
@@ -84,7 +85,7 @@ app/
       setup/          readiness
     platform/         the only code that reaches Atlassian or Forge SQL
       atlassian/      one port and adapter per product, plus product-http.ts
-      db/             migrations, schema and one repository per table
+      db/             migrations.ts, schema.ts (runs them), and one repository per table
     shared/           used by entry, features and platform
       errors.ts
       pipeline.ts

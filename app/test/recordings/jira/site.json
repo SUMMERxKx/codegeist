@@ -1,0 +1,51 @@
+{
+  "GET /rest/api/3/mypermissions?permissions=ADMINISTER": {
+    "status": 200,
+    "body": {
+      "permissions": {
+        "ADMINISTER": {
+          "id": "0",
+          "key": "ADMINISTER",
+          "name": "Administer Jira",
+          "type": "GLOBAL",
+          "havePermission": true
+        }
+      }
+    }
+  },
+  "GET /rest/api/3/users/search?startAt=0&maxResults=100": {
+    "status": 200,
+    "body": [
+      {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+        "accountType": "atlassian",
+        "active": true
+      },
+      {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+        "accountType": "atlassian",
+        "active": true
+      },
+      {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003",
+        "accountType": "atlassian",
+        "active": true
+      },
+      {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000004",
+        "accountType": "atlassian",
+        "active": false
+      },
+      {
+        "accountId": "557058:bbbbbbbb-0000-4000-8000-000000000001",
+        "accountType": "app",
+        "active": true
+      },
+      {
+        "accountId": "qm:cccccccc-0000-4000-8000-000000000001",
+        "accountType": "customer",
+        "active": true
+      }
+    ]
+  }
+}

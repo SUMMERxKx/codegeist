@@ -1,0 +1,17 @@
+{
+  "GET /wiki/api/v2/spaces?limit=1": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "id": "98305",
+          "key": "IT",
+          "name": "IT Operations",
+          "type": "global",
+          "status": "current"
+        }
+      ],
+      "_links": { "next": "/wiki/api/v2/spaces?limit=1&cursor=example" }
+    }
+  }
+}
