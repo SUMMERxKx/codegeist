@@ -1,7 +1,10 @@
+import type { Paged } from '../paged'
+
 export type GlobalPermission = 'ADMINISTER'
 
 export type JiraUser = {
   accountId: string
+  displayName: string
   accountType: 'atlassian' | 'app' | 'customer' | 'unknown'
   active: boolean
 }
@@ -39,6 +42,10 @@ export type NewComponent = {
   leadAccountId: string
 }
 
+export type LedProject = JiraProject & { leadAccountId: string | null }
+
+export type LedObject = NamedObject & { leadAccountId: string | null }
+
 export type JiraPort = {
   hasGlobalPermission: (permission: GlobalPermission) => Promise<boolean>
   listUsers: (max: number) => Promise<JiraUser[]>
@@ -57,4 +64,26 @@ export type JiraPort = {
   createComponent: (component: NewComponent) => Promise<NamedObject>
   listComponents: (projectKey: string) => Promise<NamedObject[]>
   deleteComponent: (id: string) => Promise<void>
+  getUser: (accountId: string) => Promise<JiraUser>
+  findOpenWorkItemsAssignedTo: (
+    accountId: string,
+    pageToken: string | null,
+  ) => Promise<Paged<WorkItem, string>>
+  listProjects: (startAt: number) => Promise<Paged<LedProject, number>>
+  listComponentLeads: (projectKey: string, startAt: number) => Promise<Paged<LedObject, number>>
+  listUnreleasedVersions: (projectKey: string, startAt: number) => Promise<Paged<LedObject, number>>
+  findFiltersOwnedBy: (accountId: string, startAt: number) => Promise<Paged<NamedObject, number>>
+  findDashboardsOwnedBy: (accountId: string, startAt: number) => Promise<Paged<NamedObject, number>>
+  findOpenRequestsReportedBy: (
+    projectKeys: string[],
+    accountId: string,
+    pageToken: string | null,
+  ) => Promise<Paged<WorkItem, string>>
+  findRequestsAwaitingApprovalBy: (
+    projectKeys: string[],
+    accountId: string,
+    pageToken: string | null,
+  ) => Promise<Paged<WorkItem, string>>
+  anyContentBlocked: () => Promise<boolean>
+  projectsBlockingApps: (projectIds: string[]) => Promise<string[]>
 }

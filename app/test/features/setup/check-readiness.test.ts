@@ -87,6 +87,7 @@ describe('readiness', () => {
     const site = await devSite()
     site.jira.state.users = Array.from({ length: 1000 }, (_, index) => ({
       accountId: `712020:person-${index}`,
+      displayName: `Person ${index}`,
       accountType: 'atlassian' as const,
       active: true,
     }))

@@ -1,0 +1,86 @@
+import { AppError } from '../../shared/errors'
+import type { Handover, HandoversPort, NewHandover } from './handovers-port'
+import type { SqlPort, SqlRow } from './sql-port'
+import { sqlText } from './sql-text'
+
+export const recentLimit = 50
+const numberAttempts = 5
+
+const columns = 'id, number, leaver_account_id, leaver_name, prepared_by, status'
+
+const toHandover = (row: SqlRow): Handover => ({
+  id: sqlText(row['id']),
+  number: Number(row['number']),
+  leaverAccountId: sqlText(row['leaver_account_id']),
+  leaverName: row['leaver_name'] === null ? null : sqlText(row['leaver_name']),
+  preparedBy: sqlText(row['prepared_by']),
+  status: row['status'] as Handover['status'],
+})
+
+export const handoversIn = (sql: SqlPort): HandoversPort => {
+  const openFor = async (leaverAccountId: string) => {
+    const [row] = await sql.select(
+      `SELECT ${columns} FROM handover WHERE open_leaver_account_id = ? LIMIT 1`,
+      [leaverAccountId],
+    )
+    return row && toHandover(row)
+  }
+
+  const lastNumber = async () => {
+    const [row] = await sql.select('SELECT MAX(number) AS highest FROM handover LIMIT 1', [])
+    return Number(row?.['highest'] ?? 0)
+  }
+
+  // The unique open_leaver_account_id keeps one open handover per leaver, and the unique
+  // number keeps numbers apart. INSERT IGNORE lets either refuse the row; the next pass
+  // then finds the leaver's open handover or tries the next number.
+  const insert = (handover: NewHandover, number: number) =>
+    sql.change(
+      `INSERT IGNORE INTO handover
+         (number, leaver_account_id, leaver_name, started_by, prepared_by, source, status,
+          open_leaver_account_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'scanning', ?)`,
+      [
+        number,
+        handover.leaverAccountId,
+        handover.leaverName,
+        handover.startedBy,
+        handover.startedBy,
+        handover.source,
+        handover.leaverAccountId,
+      ],
+    )
+
+  return {
+    start: async (handover) => {
+      for (let attempt = 0; attempt < numberAttempts; attempt += 1) {
+        const open = await openFor(handover.leaverAccountId)
+        if (open) return { handover: open, created: false }
+        const inserted = await insert(handover, (await lastNumber()) + 1)
+        const after = inserted > 0 && (await openFor(handover.leaverAccountId))
+        if (after) return { handover: after, created: true }
+      }
+      throw new AppError('UNKNOWN')
+    },
+    get: async (id) => {
+      const [row] = await sql.select(`SELECT ${columns} FROM handover WHERE id = ? LIMIT 1`, [id])
+      return row && toHandover(row)
+    },
+    listRecent: async () =>
+      (
+        await sql.select(
+          `SELECT ${columns},
+             (SELECT COUNT(*) FROM item WHERE item.handover_id = handover.id) AS items
+           FROM handover ORDER BY updated_at DESC, id DESC LIMIT ${recentLimit}`,
+          [],
+        )
+      ).map((row) => ({ ...toHandover(row), items: Number(row['items']) })),
+    markScanned: async (id) => {
+      await sql.change(
+        `UPDATE handover SET status = 'preparing', updated_at = CURRENT_TIMESTAMP(3)
+         WHERE id = ? AND status = 'scanning' LIMIT 1`,
+        [id],
+      )
+    },
+  }
+}

@@ -1,4 +1,4 @@
-import { sql } from '@forge/sql'
+import { sql, type UpdateQueryResponse } from '@forge/sql'
 import type { SqlPort, SqlRow } from './sql-port'
 
 export const forgeSql: SqlPort = {
@@ -9,10 +9,11 @@ export const forgeSql: SqlPort = {
         .bindParams(...params)
         .execute()
     ).rows,
-  change: async (query, params) => {
-    await sql
-      .prepare(query)
-      .bindParams(...params)
-      .execute()
-  },
+  change: async (query, params) =>
+    (
+      await sql
+        .prepare<UpdateQueryResponse>(query)
+        .bindParams(...params)
+        .execute()
+    ).rows.affectedRows,
 }

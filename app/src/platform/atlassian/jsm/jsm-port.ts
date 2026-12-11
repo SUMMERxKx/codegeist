@@ -19,4 +19,5 @@ export type JsmPort = {
   listRequestTypes: (serviceDeskId: string) => Promise<RequestType[]>
   listRequiredFields: (serviceDeskId: string, requestTypeId: string) => Promise<string[]>
   createRequest: (request: NewRequest) => Promise<CreatedRequest>
+  approversWaiting: (issueKey: string) => Promise<string[]>
 }

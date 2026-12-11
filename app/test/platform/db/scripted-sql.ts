@@ -4,6 +4,7 @@ export type ScriptedSql = SqlPort & {
   changes: SqlValue[][]
   selects: SqlValue[][]
   answer: (...rows: SqlRow[][]) => void
+  changed: (...counts: number[]) => void
 }
 
 // Forge SQL prepares every statement on the server, where LIMIT and OFFSET take only literals.
@@ -17,11 +18,15 @@ export const scriptedSql = (): ScriptedSql => {
   const answers: SqlRow[][] = []
   const changes: SqlValue[][] = []
   const selects: SqlValue[][] = []
+  const counts: number[] = []
   return {
     changes,
     selects,
     answer: (...rows) => {
       answers.push(...rows)
+    },
+    changed: (...changedCounts) => {
+      counts.push(...changedCounts)
     },
     select: async (query, params) => {
       await Promise.resolve()
@@ -33,6 +38,7 @@ export const scriptedSql = (): ScriptedSql => {
       await Promise.resolve()
       preparedOnForge(query)
       changes.push([...params])
+      return counts.shift() ?? 1
     },
   }
 }

@@ -93,5 +93,78 @@
       "serviceDeskId": "1",
       "summary": "Offboarding: Ines Garcia"
     }
+  },
+  "GET /rest/servicedeskapi/request/ITH-6/approval?limit=50": {
+    "status": 200,
+    "body": {
+      "size": 2,
+      "start": 0,
+      "limit": 50,
+      "isLastPage": true,
+      "values": [
+        {
+          "id": "1",
+          "name": "Manager approval",
+          "finalDecision": "pending",
+          "approvers": [
+            {
+              "approver": {
+                "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001"
+              },
+              "approverDecision": "pending"
+            },
+            {
+              "approver": {
+                "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
+              },
+              "approverDecision": "approved"
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "name": "Finance approval",
+          "finalDecision": "approved",
+          "approvers": [
+            {
+              "approver": {
+                "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003"
+              },
+              "approverDecision": "pending"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "GET /rest/servicedeskapi/request/ITH-7/approval?limit=50": {
+    "status": 200,
+    "body": {
+      "size": 1,
+      "start": 0,
+      "limit": 50,
+      "isLastPage": true,
+      "values": [
+        {
+          "id": "3",
+          "name": "Manager approval",
+          "finalDecision": "pending",
+          "approvers": [
+            {
+              "approver": {
+                "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001"
+              },
+              "approverDecision": "approved"
+            },
+            {
+              "approver": {
+                "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000003"
+              },
+              "approverDecision": "pending"
+            }
+          ]
+        }
+      ]
+    }
   }
 }

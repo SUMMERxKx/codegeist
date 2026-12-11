@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest'
+import type { HandoversPort, NewHandover } from '../../../src/platform/db/handovers-port'
+import type { ItemRow, ItemsPort } from '../../../src/platform/db/items-port'
 import type { SampleRecordsPort } from '../../../src/platform/db/sample-records-port'
 import type { SettingsPort } from '../../../src/platform/db/settings-port'
 import type { StepKey, StepStatesPort } from '../../../src/platform/db/step-states-port'
@@ -7,6 +9,8 @@ export type Repositories = {
   settings: SettingsPort
   sampleRecords: SampleRecordsPort
   steps: StepStatesPort
+  handovers: HandoversPort
+  items: ItemsPort
 }
 
 const me = '712020:admin'
@@ -21,7 +25,199 @@ const begin = (seq: number, objectType: 'work_item' | 'page' = 'work_item') => (
   parentRef: 'PAY',
 })
 
+const leaver = (accountId: string): NewHandover => ({
+  leaverAccountId: accountId,
+  leaverName: 'Priya Shah',
+  startedBy: me,
+  source: 'admin_page',
+})
+
+const workItem = (refId: string, title = `PAY-${refId} Item`): ItemRow => ({
+  itemType: 'work_item',
+  product: 'jira',
+  mode: 'auto',
+  refId,
+  title,
+  url: `/browse/PAY-${refId}`,
+  context: { key: `PAY-${refId}` },
+})
+
+const page = (refId: string): ItemRow => ({
+  itemType: 'page',
+  product: 'confluence',
+  mode: 'auto',
+  refId,
+  title: `Page ${refId}`,
+  url: null,
+  context: { spaceKey: 'IT' },
+})
+
 export const repositoryContract = (make: () => Promise<Repositories>): void => {
+  describe('handovers', () => {
+    test('starting a handover opens it as scanning, numbered from one', async () => {
+      const { handovers } = await make()
+
+      const { handover, created } = await handovers.start(leaver('712020:leaver'))
+
+      expect(created).toBe(true)
+      expect(handover).toEqual({
+        id: expect.stringMatching(/^\d+$/) as unknown,
+        number: 1,
+        leaverAccountId: '712020:leaver',
+        leaverName: 'Priya Shah',
+        preparedBy: me,
+        status: 'scanning',
+      })
+      await expect(handovers.get(handover.id)).resolves.toEqual(handover)
+    })
+
+    test('a leaver with an open handover gets that one back, not a second', async () => {
+      const { handovers } = await make()
+      const first = await handovers.start(leaver('712020:leaver'))
+
+      const again = await handovers.start({ ...leaver('712020:leaver'), startedBy: '712020:b' })
+
+      expect(again).toEqual({ handover: first.handover, created: false })
+      await expect(handovers.listRecent()).resolves.toHaveLength(1)
+    })
+
+    test('two starts for one leaver at the same moment open exactly one handover', async () => {
+      const { handovers } = await make()
+
+      const both = await Promise.all([
+        handovers.start(leaver('712020:leaver')),
+        handovers.start(leaver('712020:leaver')),
+      ])
+
+      expect(both.filter(({ created }) => created)).toHaveLength(1)
+      expect(new Set(both.map(({ handover }) => handover.id)).size).toBe(1)
+    })
+
+    test('each new leaver gets the next number, even when started together', async () => {
+      const { handovers } = await make()
+
+      const started = await Promise.all(
+        ['712020:a', '712020:b', '712020:c'].map((id) => handovers.start(leaver(id))),
+      )
+
+      expect(started.map(({ handover }) => handover.number).sort()).toEqual([1, 2, 3])
+    })
+
+    test('an unknown handover reads as missing', async () => {
+      const { handovers } = await make()
+
+      await expect(handovers.get('12345')).resolves.toBeUndefined()
+    })
+
+    test('a scanned handover moves on to preparing, and stays there', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+
+      await handovers.markScanned(handover.id)
+      await handovers.markScanned(handover.id)
+
+      await expect(handovers.get(handover.id)).resolves.toMatchObject({ status: 'preparing' })
+    })
+
+    test('recent handovers come newest first with how many items each has', async () => {
+      const { handovers, items } = await make()
+      const older = (await handovers.start(leaver('712020:a'))).handover
+      const newer = (await handovers.start(leaver('712020:b'))).handover
+      await items.save(older.id, 'admin', [workItem('1'), workItem('2')])
+
+      const recent = await handovers.listRecent()
+
+      expect(recent.map(({ id, items: count }) => [id, count])).toEqual([
+        [newer.id, 0],
+        [older.id, 2],
+      ])
+    })
+  })
+
+  describe('items', () => {
+    test('a saved item lists back as it was found', async () => {
+      const { handovers, items } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+
+      await items.save(handover.id, 'admin', [workItem('1')])
+
+      await expect(items.list(handover.id, 'jira', null)).resolves.toEqual([
+        { ...workItem('1'), id: expect.stringMatching(/^\d+$/) as unknown },
+      ])
+    })
+
+    test('saving nothing changes nothing', async () => {
+      const { handovers, items } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+
+      await items.save(handover.id, 'admin', [])
+
+      await expect(items.count(handover.id)).resolves.toEqual([])
+    })
+
+    test('finding the same object again updates it rather than adding a second row', async () => {
+      const { handovers, items } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      await items.save(handover.id, 'admin', [workItem('1')])
+
+      await items.save(handover.id, 'admin', [workItem('1', 'PAY-1 Renamed'), workItem('2')])
+
+      const listed = await items.list(handover.id, 'jira', null)
+      expect(listed.map(({ refId, title }) => [refId, title]).sort()).toEqual([
+        ['1', 'PAY-1 Renamed'],
+        ['2', 'PAY-2 Item'],
+      ])
+    })
+
+    test('items are counted by product, kind and how they move', async () => {
+      const { handovers, items } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const other = (await handovers.start(leaver('712020:other'))).handover
+      await items.save(handover.id, 'admin', [workItem('1'), workItem('2'), page('9')])
+      await items.save(other.id, 'admin', [workItem('3')])
+
+      await expect(items.count(handover.id)).resolves.toEqual([
+        { product: 'confluence', itemType: 'page', mode: 'auto', count: 1 },
+        { product: 'jira', itemType: 'work_item', mode: 'auto', count: 2 },
+      ])
+    })
+
+    test('a product’s items come a page at a time, by kind, each page after the last', async () => {
+      const { handovers, items } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const many = Array.from({ length: 105 }, (_, index) => workItem(String(index + 1)))
+      await items.save(handover.id, 'admin', [
+        ...many,
+        { ...workItem('f'), itemType: 'filter', mode: 'auto' },
+        page('9'),
+      ])
+
+      const first = await items.list(handover.id, 'jira', null)
+      const last = first.at(-1)
+      const second = last
+        ? await items.list(handover.id, 'jira', { itemType: last.itemType, id: last.id })
+        : []
+
+      expect(first).toHaveLength(100)
+      expect(first[0]?.itemType).toBe('filter')
+      expect(second).toHaveLength(6)
+      expect(new Set([...first, ...second].map(({ refId }) => refId)).size).toBe(106)
+    })
+
+    test('long titles and links are cut to fit rather than refused', async () => {
+      const { handovers, items } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+
+      await items.save(handover.id, 'admin', [
+        { ...workItem('1'), title: 't'.repeat(600), url: `/${'u'.repeat(1100)}` },
+      ])
+
+      const [saved] = await items.list(handover.id, 'jira', null)
+      expect(saved?.title).toHaveLength(512)
+      expect(saved?.url).toHaveLength(1024)
+    })
+  })
+
   describe('settings', () => {
     test('a setting never written reads as missing', async () => {
       const { settings } = await make()

@@ -6,10 +6,23 @@ type Paged<Value> = {
   isLastPage?: boolean
 }
 
+type ApprovalAnswer = {
+  finalDecision?: string
+  approvers?: { approver?: { accountId?: string }; approverDecision?: string }[]
+}
+
 type FieldsAnswer = { requestTypeFields?: { fieldId: string; required?: boolean }[] }
 
 const serviceDesksPerPage = 50
 const requestTypeLimit = 50
+const approvalLimit = 50
+
+const waitingOn = ({ finalDecision, approvers }: ApprovalAnswer): string[] =>
+  finalDecision === 'pending'
+    ? (approvers ?? []).flatMap(({ approver, approverDecision }) =>
+        approverDecision === 'pending' && approver?.accountId ? [approver.accountId] : [],
+      )
+    : []
 
 export const jsmAdapter = (http: ProductHttp): JsmPort => {
   const get = async (path: string) => readJson(await http({ method: 'GET', path }))
@@ -58,6 +71,13 @@ export const jsmAdapter = (http: ProductHttp): JsmPort => {
       })
       const { issueId, issueKey } = (await readJson(answer)) as CreatedRequest
       return { issueId, issueKey }
+    },
+
+    approversWaiting: async (issueKey) => {
+      const page = (await get(
+        productPath`/rest/servicedeskapi/request/${issueKey}/approval?limit=${approvalLimit}`,
+      )) as Paged<ApprovalAnswer>
+      return [...new Set((page.values ?? []).flatMap(waitingOn))]
     },
   }
 }

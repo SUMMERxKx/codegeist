@@ -53,7 +53,9 @@ describe('making the sample', () => {
     expect(site.jira.state.dashboards).toContainEqual(
       expect.objectContaining({ name: 'Sample: team dashboard', owner: me, projectId: '10000' }),
     )
-    expect(site.confluence.state.pages.filter(({ owner }) => owner === me)).toEqual([
+    expect(
+      site.confluence.state.pages.filter(({ owner, type }) => owner === me && type === 'page'),
+    ).toEqual([
       expect.objectContaining({ title: 'Sample: payments API runbook', spaceId: itOperations.id }),
       expect.objectContaining({ title: 'Sample: team onboarding notes', spaceId: itOperations.id }),
     ])
@@ -190,9 +192,11 @@ describe('making the sample', () => {
       expect(
         site.jira.state.dashboards.filter(({ name }) => name === 'Sample: team dashboard'),
       ).toHaveLength(1)
-      expect(site.confluence.state.pages.filter(({ owner }) => owner === me)).toHaveLength(2)
       expect(
-        site.jira.state.workItems.filter(({ projectKey }) => projectKey === 'ITH'),
+        site.confluence.state.pages.filter(({ owner, type }) => owner === me && type === 'page'),
+      ).toHaveLength(2)
+      expect(
+        site.jira.state.workItems.filter(({ summary }) => summary.startsWith('Offboarding')),
       ).toHaveLength(1)
       expect(recordsOf(site).every(({ status }) => status === 'created')).toBe(true)
     },
@@ -259,7 +263,9 @@ describe('making the sample', () => {
 
     await untilSettled(() => makeSlice(site))
 
-    expect(site.confluence.state.pages.filter(({ owner }) => owner === me)).toHaveLength(2)
+    expect(
+      site.confluence.state.pages.filter(({ owner, type }) => owner === me && type === 'page'),
+    ).toHaveLength(2)
     expect(
       site.jira.state.workItems.filter(({ labels }) => labels.includes(sampleLabel)),
     ).toHaveLength(6)
@@ -278,7 +284,7 @@ describe('making the sample when the site lacks something', () => {
 
   test('no software project: only the pages and the request are made', async () => {
     const site = await readySite()
-    site.jira.state.softwareProjects = []
+    site.jira.state.projects = site.jira.state.projects.filter(({ software }) => !software)
 
     const { step, skipped } = await skippedOf(site)
 
@@ -309,7 +315,9 @@ describe('making the sample when the site lacks something', () => {
 
     expect(step).toEqual({ state: 'done', done: 10, total: 10 })
     expect(skipped).toEqual(['NO_PAGE_SPACE'])
-    expect(site.confluence.state.pages.filter(({ owner }) => owner === me)).toEqual([])
+    expect(
+      site.confluence.state.pages.filter(({ owner, type }) => owner === me && type === 'page'),
+    ).toEqual([])
   })
 
   test('no service project: everything but the request is made', async () => {
@@ -349,7 +357,7 @@ describe('making the sample when the site lacks something', () => {
 
   test('a site lacking all three makes nothing and says why', async () => {
     const site = await readySite()
-    site.jira.state.softwareProjects = []
+    site.jira.state.projects = site.jira.state.projects.filter(({ software }) => !software)
     site.settings.state['setting:page-space'] = undefined
     site.jsm.state.serviceDesks = []
 

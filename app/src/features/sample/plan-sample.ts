@@ -1,6 +1,6 @@
 import type { JiraProject, Myself } from '../../platform/atlassian/jira/jira-port'
 import type { ServiceDesk } from '../../platform/atlassian/jsm/jsm-port'
-import { AppError } from '../../shared/errors'
+import { serviceDesksOnSite } from '../item-types/service-desks-on-site'
 import { readPageSpace, type PageSpace } from '../settings/page-space'
 import type { SamplePorts } from './sample-ports'
 
@@ -42,18 +42,8 @@ const spaceFor = async ({ settings }: SamplePorts): Promise<Found<PageSpace>> =>
   return space ? { value: space } : { value: null, skipped: 'NO_PAGE_SPACE' }
 }
 
-// JSM answers 404 when Service Management is not on the site at all.
-const serviceDeskOn = async ({ jsm }: SamplePorts): Promise<ServiceDesk | undefined> => {
-  try {
-    return (await jsm.listServiceDesks(1))[0]
-  } catch (error) {
-    if (error instanceof AppError && error.code === 'NOT_VISIBLE') return undefined
-    throw error
-  }
-}
-
 const deskFor = async (ports: SamplePorts): Promise<Found<SampleDesk>> => {
-  const desk = await serviceDeskOn(ports)
+  const [desk] = await serviceDesksOnSite(ports.jsm, 1)
   if (!desk) return { value: null, skipped: 'NO_SERVICE_PROJECT' }
   const types = await ports.jsm.listRequestTypes(desk.id)
   const offboardingFirst = [

@@ -23,12 +23,18 @@ const routes: Record<keyof ConfluencePort, string> = {
   listSpaces: 'GET /wiki/api/v2/spaces?limit=250',
   findPages: `GET ${productPath`/wiki/api/v2/pages?space-id=${'98305'}&title=${recordedPageTitle}&limit=${5}`}`,
   createPage: 'POST /wiki/api/v2/pages',
+  findContentOwnedBy: `GET ${productPath`/wiki/rest/api/search?cql=${`owner = "${me}" AND type IN (page, blogpost, whiteboard, database, embed, folder) ORDER BY id`}&limit=${50}`}`,
+  listSpaceOwners: 'GET /wiki/api/v2/spaces?limit=250',
+  listSpacesBlockingApps: 'GET /wiki/api/v2/data-policies/spaces?limit=250',
 }
 
 const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unknown>> = {
   listSpaces: (port) => port.listSpaces(250),
   findPages: (port) => port.findPages('98305', recordedPageTitle),
   createPage: (port) => port.createPage(newPage),
+  findContentOwnedBy: (port) => port.findContentOwnedBy(me, null),
+  listSpaceOwners: (port) => port.listSpaceOwners(null),
+  listSpacesBlockingApps: (port) => port.listSpacesBlockingApps(null),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -54,6 +60,46 @@ const subjects: [string, () => Promise<Subject>][] = [
 ]
 
 describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
+  test('finds what a person owns, of the kinds Handover knows, with its space and link', async () => {
+    const { port } = await make()
+
+    await expect(port.findContentOwnedBy(me, null)).resolves.toEqual({
+      values: [
+        {
+          id: '98400',
+          type: 'whiteboard',
+          title: 'Payments architecture',
+          spaceKey: 'IT',
+          path: '/wiki/spaces/IT/whiteboard/98400',
+        },
+      ],
+      next: null,
+    })
+  })
+
+  test('lists spaces with their owner', async () => {
+    const { port } = await make()
+
+    await expect(port.listSpaceOwners(null)).resolves.toEqual({
+      values: [
+        {
+          id: '98305',
+          key: 'IT',
+          name: 'IT Operations',
+          ownerAccountId: '712020:aaaaaaaa-0000-4000-8000-000000000002',
+        },
+        { id: '98306', key: 'PAY', name: 'Payments team', ownerAccountId: null },
+      ],
+      next: null,
+    })
+  })
+
+  test('lists no space when no data policy blocks apps', async () => {
+    const { port } = await make()
+
+    await expect(port.listSpacesBlockingApps(null)).resolves.toEqual({ values: [], next: null })
+  })
+
   test('lists spaces with id, key and name only', async () => {
     const { port } = await make()
 
@@ -111,7 +157,11 @@ describe('Confluence fake keeps state', () => {
   })
 
   test('a site with no spaces seeds no pages', async () => {
-    const empty = { 'GET /wiki/api/v2/spaces?limit=250': { status: 200, body: { results: [] } } }
+    const empty = {
+      'GET /wiki/api/v2/spaces?limit=250': { status: 200, body: { results: [] } },
+      'GET /wiki/api/v2/data-policies/spaces?limit=250': { status: 200, body: { results: [] } },
+      [routes.findContentOwnedBy]: { status: 200, body: { results: [] } },
+    }
 
     await expect(confluenceStateFrom(empty, 250, me)).resolves.toEqual({
       spaces: [],

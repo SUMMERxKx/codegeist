@@ -1,9 +1,12 @@
 import { productPath, readJson, readNothing, type ProductHttp } from '../product-http'
+import type { Paged } from '../paged'
 import type {
   GlobalPermission,
   JiraPort,
   JiraProject,
   JiraUser,
+  LedObject,
+  LedProject,
   Myself,
   NamedObject,
   WorkItem,
@@ -14,23 +17,44 @@ type MyPermissionsAnswer = {
   permissions?: Record<string, { havePermission?: boolean } | undefined>
 }
 
-type UserAnswer = { accountId: string; accountType?: string; active?: boolean }
+type UserAnswer = {
+  accountId: string
+  displayName?: string
+  accountType?: string
+  active?: boolean
+}
 
-type Page<Value> = { values?: Value[] }
+type Page<Value> = { values?: Value[]; isLast?: boolean }
+
+type TokenPage<Value> = { issues?: Value[]; nextPageToken?: string | null }
+
+type IssueAnswer = { id: string; key: string; fields?: { summary?: string } }
+
+type LeadAnswer = { accountId?: string }
+
+type ProjectAnswer = { id: string; key: string; name: string; lead?: LeadAnswer }
+
+type LedAnswer = NamedAnswer & { lead?: LeadAnswer }
+
+type VersionAnswer = NamedAnswer & { driver?: string }
+
+type ProjectPolicies = {
+  projectDataPolicies?: { id: string | number; dataPolicy?: { anyContentBlocked?: boolean } }[]
+}
 
 type NamedAnswer = { id: string | number; name: string }
-
-type SearchAnswer = { issues?: { id: string; key: string; fields?: { summary?: string } }[] }
 
 const usersPerPage = 100
 const listLimit = 50
 const workItemLimit = 100
+export const scanPageSize = 50
 
 const accountTypeOf = (value: string | undefined): JiraUser['accountType'] =>
   value === 'atlassian' || value === 'app' || value === 'customer' ? value : 'unknown'
 
 const toJiraUser = (user: UserAnswer): JiraUser => ({
   accountId: user.accountId,
+  displayName: user.displayName ?? '',
   accountType: accountTypeOf(user.accountType),
   active: user.active === true,
 })
@@ -38,6 +62,32 @@ const toJiraUser = (user: UserAnswer): JiraUser => ({
 const toNamed = ({ id, name }: NamedAnswer): NamedObject => ({ id: id.toString(), name })
 
 const sharedWithProject = (projectId: string) => [{ type: 'project', project: { id: projectId } }]
+
+const toWorkItem = ({ id, key, fields }: IssueAnswer): WorkItem => ({
+  id,
+  key,
+  summary: fields?.summary ?? '',
+})
+
+const jqlText = (value: string) => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+
+const jqlList = (values: string[]) => values.map(jqlText).join(', ')
+
+const nextStart = <Value>(startAt: number, page: Page<Value>): number | null => {
+  const count = page.values?.length ?? 0
+  return page.isLast === false && count > 0 ? startAt + count : null
+}
+
+const pageFrom = <Answer, Value>(
+  startAt: number,
+  page: Page<Answer>,
+  map: (answer: Answer) => Value,
+): Paged<Value, number> => ({
+  values: (page.values ?? []).map(map),
+  next: nextStart(startAt, page),
+})
+
+const ledBy = (lead: LeadAnswer | undefined) => lead?.accountId ?? null
 
 export const jiraAdapter = (http: ProductHttp): JiraPort => {
   const get = async (path: string) => readJson(await http({ method: 'GET', path }))
@@ -93,12 +143,28 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
     const jql = `project = "${projectKey}" AND reporter = "${accountId}" ORDER BY created DESC`
     const body = (await get(
       productPath`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=${workItemLimit}`,
-    )) as SearchAnswer
-    return (body.issues ?? []).map(({ id, key, fields }) => ({
-      id,
-      key,
-      summary: fields?.summary ?? '',
-    }))
+    )) as TokenPage<IssueAnswer>
+    return (body.issues ?? []).map(toWorkItem)
+  }
+
+  const searchPage = async (jql: string, pageToken: string | null) => {
+    const first = productPath`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=${scanPageSize}`
+    const page = (await get(
+      pageToken === null ? first : `${first}${productPath`&nextPageToken=${pageToken}`}`,
+    )) as TokenPage<IssueAnswer>
+    return { values: (page.issues ?? []).map(toWorkItem), next: page.nextPageToken ?? null }
+  }
+
+  const ownedPage = async (
+    resource: 'filter' | 'dashboard',
+    accountId: string,
+    startAt: number,
+  ) => {
+    const admin = resource === 'filter' ? '&overrideSharePermissions=true' : ''
+    const page = (await get(
+      `${productPath`/rest/api/3/${resource}/search?accountId=${accountId}&startAt=${startAt}&maxResults=${scanPageSize}`}${admin}`,
+    )) as Page<NamedAnswer>
+    return pageFrom(startAt, page, toNamed)
   }
 
   return {
@@ -168,5 +234,60 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
         toNamed,
       ),
     deleteComponent: (id) => remove(productPath`/rest/api/3/component/${id}`),
+    getUser: async (accountId) =>
+      toJiraUser((await get(productPath`/rest/api/3/user?accountId=${accountId}`)) as UserAnswer),
+    findOpenWorkItemsAssignedTo: (accountId, pageToken) =>
+      searchPage(
+        `assignee = ${jqlText(accountId)} AND statusCategory != Done ORDER BY key`,
+        pageToken,
+      ),
+    listProjects: async (startAt): Promise<Paged<LedProject, number>> =>
+      pageFrom(
+        startAt,
+        (await get(
+          productPath`/rest/api/3/project/search?expand=lead&orderBy=key&startAt=${startAt}&maxResults=${scanPageSize}`,
+        )) as Page<ProjectAnswer>,
+        ({ id, key, name, lead }) => ({ id, key, name, leadAccountId: ledBy(lead) }),
+      ),
+    listComponentLeads: async (projectKey, startAt): Promise<Paged<LedObject, number>> =>
+      pageFrom(
+        startAt,
+        (await get(
+          productPath`/rest/api/3/project/${projectKey}/component?componentSource=jira&startAt=${startAt}&maxResults=${scanPageSize}`,
+        )) as Page<LedAnswer>,
+        ({ id, name, lead }) => ({ ...toNamed({ id, name }), leadAccountId: ledBy(lead) }),
+      ),
+    listUnreleasedVersions: async (projectKey, startAt): Promise<Paged<LedObject, number>> =>
+      pageFrom(
+        startAt,
+        (await get(
+          productPath`/rest/api/3/project/${projectKey}/version?status=unreleased&expand=driver&startAt=${startAt}&maxResults=${scanPageSize}`,
+        )) as Page<VersionAnswer>,
+        ({ id, name, driver }) => ({ ...toNamed({ id, name }), leadAccountId: driver ?? null }),
+      ),
+    findFiltersOwnedBy: (accountId, startAt) => ownedPage('filter', accountId, startAt),
+    findDashboardsOwnedBy: (accountId, startAt) => ownedPage('dashboard', accountId, startAt),
+    findOpenRequestsReportedBy: (projectKeys, accountId, pageToken) =>
+      searchPage(
+        `project IN (${jqlList(projectKeys)}) AND reporter = ${jqlText(accountId)} AND statusCategory != Done ORDER BY key`,
+        pageToken,
+      ),
+    findRequestsAwaitingApprovalBy: (projectKeys, accountId, pageToken) =>
+      searchPage(
+        `project IN (${jqlList(projectKeys)}) AND approvals = pendingBy(${jqlText(accountId)}) AND statusCategory != Done ORDER BY key`,
+        pageToken,
+      ),
+    anyContentBlocked: async () =>
+      ((await get('/rest/api/3/data-policy')) as { anyContentBlocked?: boolean })
+        .anyContentBlocked === true,
+    projectsBlockingApps: async (projectIds) => {
+      if (projectIds.length === 0) return []
+      const body = (await get(
+        productPath`/rest/api/3/data-policy/project?ids=${projectIds.join(',')}`,
+      )) as ProjectPolicies
+      return (body.projectDataPolicies ?? [])
+        .filter(({ dataPolicy }) => dataPolicy?.anyContentBlocked === true)
+        .map(({ id }) => id.toString())
+    },
   }
 }

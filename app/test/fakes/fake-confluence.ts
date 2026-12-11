@@ -3,50 +3,91 @@ import type {
   ConfluencePage,
   ConfluencePort,
   ConfluenceSpace,
+  ContentType,
 } from '../../src/platform/atlassian/confluence/confluence-port'
 import { AppError } from '../../src/shared/errors'
 import { failureQueue, type FailureQueue } from './failures'
+import { tokenPageFrom } from './fake-paging'
 import { recordedHttp, type Recordings } from './recorded-http'
 
-export type FakePage = ConfluencePage & { spaceId: string; owner: string }
+export type FakePage = ConfluencePage & {
+  spaceId: string
+  owner: string
+  type: ContentType
+  path: string | null
+}
 
-export type ConfluenceState = { spaces: ConfluenceSpace[]; pages: FakePage[]; me: string }
+export type FakeSpace = ConfluenceSpace & { owner: string | null; blocksApps: boolean }
+
+export type ConfluenceState = { spaces: FakeSpace[]; pages: FakePage[]; me: string }
 
 export type FakeConfluence = ConfluencePort &
   FailureQueue<keyof ConfluencePort> & { state: ConfluenceState }
 
 export const recordedPageTitle = 'Runbook: payments'
 
+const asSpace = ({ id, key, name }: ConfluenceSpace): ConfluenceSpace => ({ id, key, name })
+
 export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
   const state = structuredClone(initial)
   const failures = failureQueue<keyof ConfluencePort>()
   let nextId = 300000
+  const spaceKeyOf = (spaceId: string) => state.spaces.find(({ id }) => id === spaceId)?.key ?? null
   return {
     failNext: failures.failNext,
     state,
     listSpaces: (limit) =>
-      failures.answer('listSpaces', () =>
-        state.spaces.slice(0, limit).map((space) => ({ ...space })),
-      ),
+      failures.answer('listSpaces', () => state.spaces.slice(0, limit).map(asSpace)),
     findPages: (spaceId, title) =>
       failures.answer('findPages', () =>
         state.pages
-          .filter((page) => page.spaceId === spaceId && page.title === title)
+          .filter(
+            (page) => page.type === 'page' && page.spaceId === spaceId && page.title === title,
+          )
           .map(({ id, title: pageTitle }) => ({ id, title: pageTitle })),
       ),
     createPage: (page) =>
       failures.answer('createPage', () => {
-        if (!state.spaces.some(({ id }) => id === page.spaceId)) throw new AppError('NOT_VISIBLE')
+        const space = state.spaces.find(({ id }) => id === page.spaceId)
+        if (!space) throw new AppError('NOT_VISIBLE')
         nextId += 1
         const created = {
           id: String(nextId),
           title: page.title,
           spaceId: page.spaceId,
           owner: state.me,
+          type: 'page' as const,
+          path: `/wiki/spaces/${space.key}/pages/${String(nextId)}`,
         }
         state.pages.push(created)
         return { id: created.id, title: created.title }
       }),
+    findContentOwnedBy: (accountId, cursor) =>
+      failures.answer('findContentOwnedBy', () =>
+        tokenPageFrom(
+          state.pages
+            .filter(({ owner }) => owner === accountId)
+            .map(({ id, type, title, spaceId, path }) => ({
+              id,
+              type,
+              title,
+              spaceKey: spaceKeyOf(spaceId),
+              path,
+            })),
+          cursor,
+        ),
+      ),
+    listSpaceOwners: (cursor) =>
+      failures.answer('listSpaceOwners', () =>
+        tokenPageFrom(
+          state.spaces.map((space) => ({ ...asSpace(space), ownerAccountId: space.owner })),
+          cursor,
+        ),
+      ),
+    listSpacesBlockingApps: (cursor) =>
+      failures.answer('listSpacesBlockingApps', () =>
+        tokenPageFrom(state.spaces.filter(({ blocksApps }) => blocksApps).map(asSpace), cursor),
+      ),
   }
 }
 
@@ -56,14 +97,35 @@ export const confluenceStateFrom = async (
   me: string,
 ): Promise<ConfluenceState> => {
   const confluence = confluenceAdapter(recordedHttp(recordings))
-  const spaces = await confluence.listSpaces(limit)
+  const owners = (await confluence.listSpaceOwners(null)).values.slice(0, limit)
+  const blocking = new Set(
+    (await confluence.listSpacesBlockingApps(null)).values.map(({ id }) => id),
+  )
+  const spaces = owners.map(({ ownerAccountId, ...space }) => ({
+    ...space,
+    owner: ownerAccountId,
+    blocksApps: blocking.has(space.id),
+  }))
+  const spaceIdOf = (key: string | null) => spaces.find((space) => space.key === key)?.id ?? ''
   const [first] = spaces
-  const pages = first
+  const recordedPages = first
     ? (await confluence.findPages(first.id, recordedPageTitle)).map((page) => ({
         ...page,
         spaceId: first.id,
         owner: 'someone-else',
+        type: 'page' as const,
+        path: null,
       }))
     : []
-  return { spaces, pages, me }
+  const ownedByMe = (await confluence.findContentOwnedBy(me, null)).values.map(
+    ({ id, type, title, spaceKey, path }) => ({
+      id,
+      type,
+      title,
+      spaceId: spaceIdOf(spaceKey),
+      owner: me,
+      path,
+    }),
+  )
+  return { spaces, pages: [...recordedPages, ...ownedByMe], me }
 }

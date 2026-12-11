@@ -1,5 +1,7 @@
 import type { Connection } from 'mysql2/promise'
 import { afterEach, describe } from 'vitest'
+import { handoversIn } from '../../../src/platform/db/handovers'
+import { itemsIn } from '../../../src/platform/db/items'
 import { migrations } from '../../../src/platform/db/migrations'
 import { sampleRecordsIn } from '../../../src/platform/db/sample-records'
 import { settingsIn } from '../../../src/platform/db/settings'
@@ -18,6 +20,8 @@ const migratedDatabase = async () => {
     settings: settingsIn(sql),
     sampleRecords: sampleRecordsIn(sql),
     steps: stepStatesIn(sql),
+    handovers: handoversIn(sql),
+    items: itemsIn(sql),
   }
 }
 

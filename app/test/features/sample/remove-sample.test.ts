@@ -53,7 +53,9 @@ describe('removing the sample', () => {
       ...[7, 6, 5, 4, 3, 2].map((seq) => `deleteWorkItem ${String(refOf(seq))}`),
       `deleteComponent ${String(refOf(1))}`,
     ])
-    expect(site.confluence.state.pages.filter(({ owner }) => owner === me)).toHaveLength(2)
+    expect(
+      site.confluence.state.pages.filter(({ owner, type }) => owner === me && type === 'page'),
+    ).toHaveLength(2)
   })
 
   test('marks the records removed, and the pages kept', async () => {
@@ -84,6 +86,8 @@ describe('removing the sample', () => {
       title: 'Sample: team notes',
       spaceId: '98305',
       owner: me,
+      type: 'page',
+      path: null,
     })
     const before = productObjects(site)
 
@@ -137,7 +141,9 @@ describe('removing the sample', () => {
 
     expect(lastOf(steps)).toEqual({ state: 'done', done: 12, total: 12 })
     expect(recordsOf(site).find(({ seq }) => seq === 12)?.status).toBe('not_visible')
-    expect(site.jira.state.workItems.filter(({ projectKey }) => projectKey === 'ITH')).toEqual([])
+    expect(
+      site.jira.state.workItems.filter(({ summary }) => summary.startsWith('Offboarding')),
+    ).toEqual([])
   })
 
   test('an object someone already deleted is recorded as not visible, and the rest is removed', async () => {

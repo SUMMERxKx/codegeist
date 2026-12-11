@@ -1,15 +1,25 @@
 import Resolver from '@forge/resolver'
 import { jiraAccessCheck } from '../features/access/jira-access-check'
+import { findPeople, readPeopleQuery } from '../features/handover/find-people'
+import { getPlan } from '../features/handover/get-plan'
+import { readHandoverRef } from '../features/handover/handover-ref'
+import { listHandovers } from '../features/handover/list-handovers'
+import { listItems, readItemsPage } from '../features/handover/list-items'
+import { readLeaverChoice, startHandover } from '../features/handover/start-handover'
 import { makeSample } from '../features/sample/make-sample'
 import { removeSample } from '../features/sample/remove-sample'
 import { getSampleSummary } from '../features/sample/sample-summary'
 import type { SamplePorts } from '../features/sample/sample-ports'
 import { choosePageSpace, readSpaceChoice } from '../features/settings/choose-page-space'
 import { listPageSpaces } from '../features/settings/list-page-spaces'
+import { scanHandover } from '../features/scan/scan-handover'
+import type { ScanPorts } from '../features/scan/scan-ports'
 import { checkReadiness } from '../features/setup/check-readiness'
 import { summarizeReadiness } from '../features/setup/summarize-readiness'
 import { productPortsAsUser } from '../platform/atlassian/product-ports-as-user'
 import { forgeSql } from '../platform/db/forge-sql'
+import { handoversIn } from '../platform/db/handovers'
+import { itemsIn } from '../platform/db/items'
 import { sampleRecordsIn } from '../platform/db/sample-records'
 import { schema } from '../platform/db/schema'
 import { settingsIn } from '../platform/db/settings'
@@ -20,10 +30,12 @@ import { defineRoute, runRoute, type Caller, type Route } from '../shared/pipeli
 import { routeLog } from '../shared/route-log'
 import type { Step } from '../shared/step'
 
-const ports = (): SamplePorts => ({
+const ports = (): SamplePorts & ScanPorts => ({
   ...productPortsAsUser(),
   settings: settingsIn(forgeSql),
   sampleRecords: sampleRecordsIn(forgeSql),
+  handovers: handoversIn(forgeSql),
+  items: itemsIn(forgeSql),
   steps: stepStatesIn(forgeSql),
   clock: systemClock,
 })
@@ -90,6 +102,69 @@ serve(
       const all = ports()
       return runSlice(all, removeSample(all))
     },
+    summarize: summarizeStep,
+  }),
+)
+
+serve(
+  'findPeople',
+  defineRoute({
+    access: 'admin',
+    readInput: readPeopleQuery,
+    run: (_caller, query) => findPeople(ports(), query),
+    summarize: (people) => ({ found: people.length }),
+  }),
+)
+
+serve(
+  'startHandover',
+  defineRoute({
+    access: 'admin',
+    readInput: readLeaverChoice,
+    run: (caller, choice) => startHandover(ports(), caller, choice),
+    summarize: ({ handoverId, created }) => ({ handoverId, created }),
+  }),
+)
+
+serve(
+  'listHandovers',
+  defineRoute({
+    access: 'admin',
+    run: () => listHandovers(ports()),
+    summarize: (handovers) => ({ listed: handovers.length }),
+  }),
+)
+
+serve(
+  'getPlan',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (_caller, ref) => getPlan(ports(), ref),
+    summarize: ({ handover, scan }) => ({
+      handoverId: handover.id,
+      searched: scan.searched,
+      notSearched: scan.notSearched.map(({ collector, reason }) => `${collector} ${reason}`),
+    }),
+  }),
+)
+
+serve(
+  'listItems',
+  defineRoute({
+    access: 'admin',
+    readInput: readItemsPage,
+    run: (_caller, page) => listItems(ports(), page),
+    summarize: ({ items }) => ({ listed: items.length }),
+  }),
+)
+
+serve(
+  'scanHandover',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (_caller, ref) => scanHandover(ports(), ref),
     summarize: summarizeStep,
   }),
 )

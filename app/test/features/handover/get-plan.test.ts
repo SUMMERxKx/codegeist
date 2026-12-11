@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'vitest'
+import { getPlan } from '../../../src/features/handover/get-plan'
+import { scanHandover } from '../../../src/features/scan/scan-handover'
+import { collectorNames } from '../../../src/features/scan/collectors'
+import { devSite, siteAdmin, type DevSite } from '../../fakes/dev-site'
+import { makeSlice, readySite, untilSettled } from '../sample/sample-site'
+
+const started = async (site: DevSite) =>
+  (
+    await site.handovers.start({
+      leaverAccountId: siteAdmin.accountId,
+      leaverName: 'Ines Garcia',
+      startedBy: siteAdmin.accountId,
+      source: 'admin_page',
+    })
+  ).handover
+
+describe('the handover plan', () => {
+  test('before the scan runs, the plan shows nothing searched and nothing found', async () => {
+    const site = await devSite()
+    const handover = await started(site)
+
+    await expect(getPlan(site, { handoverId: handover.id })).resolves.toEqual({
+      handover,
+      scan: { finished: false, searched: 0, total: collectorNames.length, notSearched: [] },
+      products: [
+        { product: 'jira', total: 0, kinds: [] },
+        { product: 'confluence', total: 0, kinds: [] },
+        { product: 'jsm', total: 0, kinds: [] },
+      ],
+    })
+  })
+
+  test('after Create sample and a scan, the counts match the sample, grouped by product', async () => {
+    const site = await readySite()
+    site.jira.state.workItems = []
+    site.jira.state.filters = []
+    site.jira.state.dashboards = []
+    site.confluence.state.pages = []
+    await untilSettled(() => makeSlice(site))
+    const handover = await started(site)
+    await untilSettled(() => scanHandover(site, { handoverId: handover.id }))
+
+    const plan = await getPlan(site, { handoverId: handover.id })
+
+    expect(plan.scan).toEqual({
+      finished: true,
+      searched: collectorNames.length,
+      total: collectorNames.length,
+      notSearched: [],
+    })
+    expect(plan.products).toEqual([
+      {
+        product: 'jira',
+        total: 9,
+        kinds: [
+          { product: 'jira', itemType: 'component_lead', mode: 'auto', count: 1 },
+          { product: 'jira', itemType: 'dashboard', mode: 'auto', count: 1 },
+          { product: 'jira', itemType: 'filter', mode: 'auto', count: 1 },
+          { product: 'jira', itemType: 'work_item', mode: 'auto', count: 6 },
+        ],
+      },
+      {
+        product: 'confluence',
+        total: 2,
+        kinds: [{ product: 'confluence', itemType: 'page', mode: 'auto', count: 2 }],
+      },
+      {
+        product: 'jsm',
+        total: 1,
+        kinds: [{ product: 'jsm', itemType: 'request', mode: 'manual', count: 1 }],
+      },
+    ])
+  })
+
+  test('searches that could not run are listed with why', async () => {
+    const site = await devSite()
+    site.jsm.state.serviceDesks = []
+    const handover = await started(site)
+    await scanHandover(site, { handoverId: handover.id })
+
+    const { scan } = await getPlan(site, { handoverId: handover.id })
+
+    expect(scan.notSearched).toEqual([
+      { collector: 'approvals', reason: 'NO_SERVICE_PROJECT' },
+      { collector: 'requests', reason: 'NO_SERVICE_PROJECT' },
+    ])
+  })
+
+  test('an unknown handover is not visible', async () => {
+    const site = await devSite()
+
+    await expect(getPlan(site, { handoverId: '9' })).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+  })
+})

@@ -57,3 +57,34 @@ describe('jsm adapter, requests', () => {
     await expect(jsmAdapter(http).listRequiredFields('1', '2')).resolves.toEqual([])
   })
 })
+
+describe('jsm adapter, approvals', () => {
+  test('approvals or approvers missing parts wait on nobody, and each person is named once', async () => {
+    const http = recordedHttp({
+      'GET /rest/servicedeskapi/request/R-1/approval?limit=50': {
+        status: 200,
+        body: {
+          values: [
+            { finalDecision: 'pending' },
+            {
+              finalDecision: 'pending',
+              approvers: [
+                { approverDecision: 'pending' },
+                { approver: { accountId: 'a' }, approverDecision: 'pending' },
+              ],
+            },
+            {
+              finalDecision: 'pending',
+              approvers: [{ approver: { accountId: 'a' }, approverDecision: 'pending' }],
+            },
+          ],
+        },
+      },
+      'GET /rest/servicedeskapi/request/R-2/approval?limit=50': { status: 200, body: {} },
+    })
+    const jsm = jsmAdapter(http)
+
+    await expect(jsm.approversWaiting('R-1')).resolves.toEqual(['a'])
+    await expect(jsm.approversWaiting('R-2')).resolves.toEqual([])
+  })
+})

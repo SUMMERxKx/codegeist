@@ -7,7 +7,9 @@ const forge = vi.hoisted(() => {
       bindParams: (...params: unknown[]) => ({
         execute: () => {
           executed.push({ query, params })
-          return Promise.resolve({ rows: [{ value: 1 }] })
+          return Promise.resolve({
+            rows: query.startsWith('SELECT') ? [{ value: 1 }] : { affectedRows: 2 },
+          })
         },
       }),
     }),
@@ -26,7 +28,7 @@ describe('Forge SQL', () => {
   })
 
   test('a change binds its values in order', async () => {
-    await forgeSql.change('UPDATE t SET a = ? WHERE b = ?', ['x', null])
+    await expect(forgeSql.change('UPDATE t SET a = ? WHERE b = ?', ['x', null])).resolves.toBe(2)
 
     expect(forge.executed.at(-1)).toEqual({
       query: 'UPDATE t SET a = ? WHERE b = ?',

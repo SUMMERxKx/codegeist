@@ -5,6 +5,8 @@ import jsmSite from '../recordings/jsm/site.json'
 import { fakeClock } from './fake-clock'
 import { confluenceStateFrom, fakeConfluence } from './fake-confluence'
 import { fakeGraph, graphStateFrom } from './fake-graph'
+import { fakeHandovers } from './fake-handovers'
+import { fakeItems } from './fake-items'
 import { fakeJira, jiraStateFrom } from './fake-jira'
 import { fakeJsm, jsmStateFrom } from './fake-jsm'
 import { fakeSampleRecords } from './fake-sample-records'
@@ -18,6 +20,7 @@ export type DevSite = Awaited<ReturnType<typeof devSite>>
 
 export const devSite = async () => {
   const jira = fakeJira(await jiraStateFrom(jiraSite))
+  const items = fakeItems()
   return {
     jira,
     jsm: fakeJsm(await jsmStateFrom(jsmSite), jira),
@@ -27,6 +30,8 @@ export const devSite = async () => {
     settings: fakeSettings(),
     sampleRecords: fakeSampleRecords(),
     steps: fakeStepStates(),
+    handovers: fakeHandovers(items),
+    items,
     clock: fakeClock(),
   }
 }
