@@ -41,15 +41,24 @@ describe('handovers in handover', () => {
 
     await handoversIn(sql).start(leaver)
 
-    expect(sql.changes[0]?.[0]).toBe(1)
+    expect(sql.changes[1]?.[0]).toBe(1)
+  })
+
+  test('before a leaver’s next handover, a closed one still holding them lets go', async () => {
+    const sql = scriptedSql()
+    sql.answer([], [], [row])
+
+    await handoversIn(sql).start(leaver)
+
+    expect(sql.changes[0]).toEqual(['712020:leaver'])
   })
 
   test('a start that keeps losing the race for a number gives up rather than looping', async () => {
     const sql = scriptedSql()
-    sql.changed(0, 0, 0, 0, 0)
+    sql.changed(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
     await expect(handoversIn(sql).start(leaver)).rejects.toMatchObject({ code: 'UNKNOWN' })
-    expect(sql.changes).toHaveLength(5)
+    expect(sql.changes).toHaveLength(10)
   })
 
   test('a row taken but then not found as open is tried again', async () => {
@@ -57,7 +66,7 @@ describe('handovers in handover', () => {
     sql.answer([], [{ highest: 4 }], [], [], [{ highest: 5 }], [row])
 
     await expect(handoversIn(sql).start(leaver)).resolves.toMatchObject({ created: true })
-    expect(sql.changes.map(([number]) => number)).toEqual([5, 6])
+    expect(sql.changes.map(([number]) => number)).toEqual(['712020:leaver', 5, '712020:leaver', 6])
   })
 
   test('recent handovers carry their item count as a number', async () => {
@@ -77,6 +86,19 @@ describe('handovers in handover', () => {
     expect(sql.changes).toEqual([
       ['waiting', '9', 'preparing'],
       ['waiting', '9', 'preparing'],
+    ])
+  })
+
+  test('closing names the closed status, empties the open column, and happens only from the status named', async () => {
+    const sql = scriptedSql()
+    sql.changed(1, 0)
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.close('9', 'applying', 'done')).resolves.toBe(true)
+    await expect(handovers.close('9', 'preparing', 'cancelled')).resolves.toBe(false)
+    expect(sql.changes).toEqual([
+      ['done', '9', 'applying'],
+      ['cancelled', '9', 'preparing'],
     ])
   })
 

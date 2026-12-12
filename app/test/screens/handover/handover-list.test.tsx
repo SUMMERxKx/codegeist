@@ -8,7 +8,7 @@ import { handover, ok, refused } from './answers'
 const listed = [
   { ...handover, id: '1', number: 5, leaverName: 'Tom Reed', status: 'scanning', items: 0 },
   { ...handover, id: '2', number: 4, items: 12 },
-  { ...handover, id: '3', number: 3, leaverName: null, items: 2 },
+  { ...handover, id: '3', number: 3, leaverName: null, status: 'cancelled', items: 2 },
 ]
 
 describe('All handovers', () => {
@@ -32,7 +32,7 @@ describe('All handovers', () => {
     expect(ofType(doc(), 'Lozenge').map((lozenge) => textOf(lozenge))).toEqual([
       'Scanning',
       'Preparing',
-      'Preparing',
+      'Cancelled',
     ])
     expect(text).toContain('12')
   })

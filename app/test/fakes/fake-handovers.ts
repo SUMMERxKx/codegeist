@@ -1,7 +1,7 @@
-import type { Handover, HandoversPort } from '../../src/platform/db/handovers-port'
+import type { Handover, HandoversPort, HandoverStatus } from '../../src/platform/db/handovers-port'
 import type { FakeItems } from './fake-items'
 
-export type StoredHandover = Handover & { touched: number }
+export type StoredHandover = Handover & { touched: number; open: boolean }
 
 export type FakeHandovers = HandoversPort & { state: { rows: StoredHandover[] } }
 
@@ -23,17 +23,24 @@ const asHandover = ({
   defaultSuccessor,
 })
 
+const closed = (status: HandoverStatus) => status === 'done' || status === 'cancelled'
+
 export const fakeHandovers = (items: FakeItems): FakeHandovers => {
   const state = { rows: [] as StoredHandover[] }
   let clock = 0
   let nextId = 7_000_000_000_000_000_000n
   const openFor = (leaverAccountId: string) =>
-    state.rows.find((row) => row.leaverAccountId === leaverAccountId)
+    state.rows.find(
+      (row) => row.open && !closed(row.status) && row.leaverAccountId === leaverAccountId,
+    )
   return {
     state,
     start: (handover) => {
       const open = openFor(handover.leaverAccountId)
       if (open) return Promise.resolve({ handover: asHandover(open), created: false })
+      for (const row of state.rows) {
+        if (row.leaverAccountId === handover.leaverAccountId && closed(row.status)) row.open = false
+      }
       nextId += 1n
       clock += 1
       const created: StoredHandover = {
@@ -45,6 +52,7 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
         status: 'scanning',
         defaultSuccessor: null,
         touched: clock,
+        open: true,
       }
       state.rows.push(created)
       return Promise.resolve({ handover: asHandover(created), created: true })
@@ -68,6 +76,14 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
       if (row) {
         clock += 1
         Object.assign(row, { status: to, touched: clock })
+      }
+      return Promise.resolve(row !== undefined)
+    },
+    close: (id, from, to) => {
+      const row = state.rows.find((stored) => stored.id === id && stored.status === from)
+      if (row) {
+        clock += 1
+        Object.assign(row, { status: to, touched: clock, open: false })
       }
       return Promise.resolve(row !== undefined)
     },

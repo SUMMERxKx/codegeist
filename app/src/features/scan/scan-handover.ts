@@ -49,5 +49,6 @@ export const scanHandover = async (
 ): Promise<Step> => {
   const handover = await ports.handovers.get(handoverId)
   if (!handover) throw new AppError('NOT_VISIBLE')
+  if (handover.status === 'cancelled') throw new AppError('INVALID_INPUT')
   return runSlice(ports, scanJob(ports, handover))
 }

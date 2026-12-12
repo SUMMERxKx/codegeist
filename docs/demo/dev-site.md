@@ -141,7 +141,16 @@ Then:
 
 ### If Test Leaver is refused
 
-- "That person has a handover of their own": Test Leaver is the leaver of an open handover, for example one started to try the scan. Handover cannot close a handover yet, so pick another active account as the successor instead.
+- "That person has a handover of their own": Test Leaver is the leaver of an open handover, for example one started to try the scan. On 4.3.0, pick another active account as the successor instead. Once [the end states](#ending-a-handover) are deployed, cancel that handover, then pick Test Leaver again.
 - "That person cannot be assigned work in this project": give Test Leaver the Assignable user permission in HAND through a project role, then pick them again.
 
-There is no undo. A handover stays open after it is applied, so the site admin cannot be picked as the successor of a handover that moves the sample back. Move it back by hand in Jira and Confluence if needed.
+There is no undo. On 4.3.0 a handover stays open after it is applied, so the site admin cannot be picked as the successor of a handover that moves the sample back: move it back by hand in Jira and Confluence if needed. Once [the end states](#ending-a-handover) are deployed, the site admin's handover closes when the Applied box shows. The sample can then go back through a handover for Test Leaver with the site admin as successor. That plan lists everything Test Leaver owns, so untick the rows that are not part of the sample, as in step 3.
+
+### Ending a handover
+
+Not deployed yet: 4.3.0 has none of this. How it works is in [ADR 0009](../adr/0009-handover-end-states.md).
+
+- A handover closes when it finishes: the Applied box says "This handover is finished and closed." Its leaver can then be picked as a successor, and starting a handover for them opens a new one with the next number. A handover applied on 4.3.0 counts as closed too.
+- While a handover is scanning, being prepared or waiting for approval, its plan has **Cancel handover** next to its title. The dialog asks first. **Keep it** changes nothing. Confirming closes the handover as Cancelled. Nothing in Jira or Confluence changes, and the plan stays as a read-only record. If a scan, suggestion or check is part way through a step, nothing is cancelled and the dialog says to try again in a minute.
+- A handover that is applying or done cannot be cancelled. Finish it with **Continue**, or **Retry items not moved**.
+- To check: the plan and **All handovers** show a grey Cancelled lozenge. The leaver can be picked as a successor again. In `forge logs -e development`, the cancel logs `{"route":"cancelHandover","outcome":"ok","cancelled":true}`.

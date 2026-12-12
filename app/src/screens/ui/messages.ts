@@ -420,10 +420,26 @@ export const statusLozenges: Record<HandoverStatus, { words: string; appearance:
   waiting: { words: 'Waiting', appearance: 'moved' },
   applying: { words: 'Applying', appearance: 'inprogress' },
   done: { words: 'Done', appearance: 'success' },
+  cancelled: { words: 'Cancelled', appearance: 'default' },
 }
 
 export const handoverLabel = ({ number, leaverName }: Pick<Handover, 'number' | 'leaverName'>) =>
   `HO-${number} ${leaverName === null || leaverName === '' ? 'Unnamed account' : leaverName}`
+
+const leaverWords = (leaverName: string | null) =>
+  leaverName === null || leaverName === '' ? 'The leaver' : leaverName
+
+export const cancelConfirmWords = (leaverName: string | null): string =>
+  `Nothing has moved yet, and nothing will. The plan is kept as a record. ${leaverWords(leaverName)} can then be picked as a successor, or get a new handover.`
+
+export const cancelBusyWords =
+  'Handover is scanning, suggesting or checking this plan right now. Try again in a minute.'
+
+export const cancelledWords = (leaverName: string | null): string =>
+  `This handover was cancelled before anything moved. Its plan is kept as a record. ${leaverWords(leaverName)} can be picked as a successor, or get a new handover from All handovers.`
+
+export const closedWords = (leaverName: string | null): string =>
+  `This handover is finished and closed. ${leaverWords(leaverName)} can be picked as a successor, or get a new handover.`
 
 export const itemKindWords = ({
   itemType,
