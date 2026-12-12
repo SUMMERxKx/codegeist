@@ -230,13 +230,35 @@ describe('removing the sample', () => {
     expect(order.filter((call) => call.startsWith('deleteFilter'))).toHaveLength(1)
   })
 
-  test('a refusal that is not about permission stops removing with its code, and Try again finishes', async () => {
+  test('a dashboard Jira refuses to delete, as after a handover moved it, is left and the rest removed', async () => {
     const site = await madeSite()
-    site.jira.failNext('deleteFilter', 'refused')
+    site.jira.failNext('deleteDashboard', 'refused')
+
+    expect(lastOf(await untilSettled(() => removeSlice(site)))).toEqual({
+      state: 'done',
+      done: 12,
+      total: 12,
+    })
+    const sample = productObjects(site)
+    expect(sample.dashboards.map(({ name }) => name)).toContain('Sample: team dashboard')
+    expect(sample.filters.map(({ name }) => name)).not.toContain('Sample: team sprint filter')
+    expect(sample.components.map(({ name }) => name)).not.toContain('Sample Payments API')
+    expect(
+      sample.workItems.filter(({ labels }) => labels.includes('handover-sample')),
+    ).toHaveLength(0)
+    expect(recordsOf(site).find(({ seq }) => seq === 9)?.status).toBe('created')
+    expect((await getSampleSummary(site)).refused).toEqual([
+      { type: 'dashboard', count: 1, name: 'Sample: team dashboard' },
+    ])
+  })
+
+  test('a failure that is not a refusal stops removing with its code, and Try again finishes', async () => {
+    const site = await madeSite()
+    site.jira.failNext('deleteFilter', 'unavailable')
 
     expect(lastOf(await untilSettled(() => removeSlice(site)))).toEqual({
       state: 'failed',
-      code: 'REFUSED',
+      code: 'PRODUCT_UNAVAILABLE',
     })
     expect(recordsOf(site).find(({ seq }) => seq === 8)?.status).toBe('created')
     expect(lastOf(await untilSettled(() => removeSlice(site)))).toMatchObject({ state: 'done' })

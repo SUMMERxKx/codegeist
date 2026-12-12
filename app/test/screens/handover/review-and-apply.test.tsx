@@ -215,6 +215,20 @@ describe('reviewing the plan', () => {
     expect(picker()?.props['value']).toEqual({ label: 'Sam Okafor · sam@example.com', value: sam })
   })
 
+  test('a default successor picked from the search shows their name before it is used', async () => {
+    openPlan({ findPeople: ok(found) })
+    const doc = await renderScreen(<HandoverApp />)
+    const picker = () => ofType(doc(), 'Select')[0]
+
+    await searchIn(picker(), 'sam')
+    await choose(picker(), { label: 'Sam Okafor · 712020:sam-2', value: '712020:sam-2' })
+
+    expect(picker()?.props['value']).toEqual({
+      label: 'Sam Okafor · 712020:sam-2',
+      value: '712020:sam-2',
+    })
+  })
+
   test('a default successor who fails a check, or a failed save, is explained', async () => {
     const backend = openPlan({
       getPlan: ok(planIn('preparing', { handover: { ...handover, defaultSuccessor: sam } })),
@@ -313,6 +327,7 @@ describe('approving the plan', () => {
 
     expect(textOf(doc())).toContain('Nothing changed since the scan.')
     expect(textOf(doc())).toContain('Each page that moves gets a new version in its history')
+    expect(textOf(doc()).split('Prepared by ')).toHaveLength(2)
     backend.answer('getPlan', ok(planIn('applying')), ok(planIn('applying')))
     await press(withText(doc(), 'LoadingButton', 'Approve and start applying'))
 

@@ -1,36 +1,38 @@
 # Installation and testing instructions
 
-Text for Devpost's testing field. It installs the production version of Handover and tries it on a small sample that the app makes for you and removes again.
+Text for Devpost's testing field. It installs the production version of Handover and tries it on a small sample that the app makes for you and removes again. It takes about 15 minutes.
 
-**Installation link:** added here once sharing is turned on in the developer console.
+**Installation link:** [install Handover](https://developer.atlassian.com/console/install/2668b3ed-7b2c-48f9-8da0-f56cb001535b?signature=AYABeKX6bm4sUWJ8CLFgC4TpqHsAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBfIqWLjBHwk%2BCPZGulhoIswAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDnikCw65UzudePhAgIBEIA71pOePa5IhLTNJ385ti%2BdGHSaNlwoVjZtXJcus9rw3N1GnSEFqQPMsCa5ZPkx0xNZkCOiQMPa1a0qQwoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEsEv2S%2FjOTwKZvphzmHRSDAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwqSlvCJH4wmM90akAgEQgDudb%2FYJFHov%2B4KpNQsjRM5Gt5Bbsj0nAlFnOkOZnwvEXo%2B8W%2B0FhMoxCkQpsEkUxQRZGR8%2B4t33dvQevQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd%2BIcuGaFko7eTEM76rg51AAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy0M9dOrXB3sgIBqiMCARCAOzfDpwfjgzs9AaKZX7nQ3H1Smji1ICkKM0QUTtPppoXY7ztxu6AVfPih6bj8QfjyyCpRejNfdTmM6NkDAgAAAAAMAAAQAAAAAAAAAAAAAAAAANclLst8RqzAwG6Oioojucb%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLLxb64R9KF%2FVOF96aUM%2Fsc1pj%2FWXwBlEqICuKfPwIn3PFRc%2F2LX3T%2B58EbAWUxPqtQeJ6lbKGUTvTiU9bkz3hMGnE%3D&product=jira&product=confluence)
 
 ## You need
 
-- An Atlassian Cloud site where you are a **site admin**, with **Jira** and **Confluence**. Jira Service Management is optional: it is only needed for step 9. The Codegeist demo sites qualify.
-- At least one **other active person** on the site, to receive the handover. If you are alone, invite a second account first (Atlassian Administration, Directory, Users, Invite).
+- An Atlassian Cloud site where you are a **site admin**, with **Jira** and **Confluence**. Jira Service Management is optional: it is only needed for step 8. The Codegeist demo sites qualify.
+- At least one **other active person** on the site, to receive the handover. If you are alone, invite a second account first (Atlassian Administration, Directory, Users, Invite) and accept the invite from that account.
 - In Jira, a **software project** where you can create work items. In Confluence, a **space** you can write to. A new site may have neither: create a Scrum or Kanban project in Jira and a space in Confluence first. The sample is made there.
 
 ## Install
 
-1. Open the installation link above while signed in as a site admin. Choose your site, choose **Jira**, review the permissions Handover asks for and confirm the install.
-2. Open the installation link again. Choose the same site and **Confluence**, and confirm. Handover reads and writes Confluence pages, and Atlassian only lets it do that once it is installed in Confluence too.
-3. The first time you open a Handover screen, Atlassian may ask you to let the app act as you. Press **Allow access** and accept. Handover makes every change as you, never as the app.
+1. Open the installation link above while signed in as a site admin. The page lists the permissions Handover asks for. Press **Get app**, choose your site, keep both **Jira** and **Confluence** ticked under "This app will be added to", and press **Install**. Each product takes about a minute and then says "Installation successful".
+2. Handover needs both: it reads and writes Confluence pages, and Atlassian only lets it once it is installed in Confluence too. If you installed one product only, open the link again, choose the same site and install the other one.
 
 ## Try it
 
-4. In Jira, open **Settings** (the gear), **Apps**, then **Get started** under Handover in the left menu. Under **1. Is this site ready?** each line says Ready or Check, with the reason. "Teamwork Graph answers" may say Check on a site without Teamwork Graph: suggestions then use Jira and Confluence history only. "A service project exists" is optional.
-5. Under **2. Where handover pages go**, choose a Confluence space and press **Save**.
-6. Under **3. Try it on yourself**, press **Create sample** and wait. It makes, owned by you: a component, 6 work items labelled `handover-sample`, a filter and a dashboard in your software project, 2 pages in the chosen space, and an offboarding request if you have a service project.
-7. In Jira's top menu open **Apps**, then **Handover**. Under **Who is leaving?** pick yourself and press **Start a handover**. Handover scans what you own and suggests a successor for each item, with the reason. Wait until the Jira and Confluence tabs show their counts.
-   - The plan lists everything you own on the site, not only the sample. On a site you already use, untick **Include** on every row that is not part of the sample. Sample items start with "Sample" or carry the `handover-sample` label.
+3. In Jira, open **Settings** (the gear), **Marketplace apps**, then **Handover** under **Apps** in the left menu. This is Get started. Under **1. Is this site ready?** each line says Ready or Check, with the reason. "Teamwork Graph answers" may say Check when it knows no team you are in: suggestions then use Jira and Confluence history only. "A service project exists" is optional.
+4. Under **2. Where handover pages go**, choose a Confluence space and press **Save**.
+5. Under **3. Try it on yourself**, press **Create sample** and wait about half a minute. It makes, owned by you: a component, 6 work items labelled `handover-sample`, a filter and a dashboard in your software project, 2 pages in the chosen space, and the request "Offboarding: (your name)" if you have a service project.
+6. In Jira's left sidebar open **Apps**, then **Handover**. Under **Who is leaving?** pick yourself and press **Start a handover**. Handover scans what you own and suggests a successor for each item, with the reason. Wait until the Jira, Confluence and Service Management tabs show their counts.
+   - The plan lists everything you own on the site, not only the sample. Even a new site gives you about 30 more rows: its project leads, the service project's ready-made components, Confluence's welcome and template pages, and your spaces. Untick **Include** on every row that is not part of the sample. Sample rows are named "Sample …", or are the work items labelled `handover-sample`.
    - Under **Default successor**, pick the other person, untick **Only rows without a choice** and press **Use for these rows**. You can still change any row's **Successor** and add a **Note**.
-8. Press **Submit for approval**. As a Jira admin you are also the approver: Handover checks every item again as you and says what changed since the scan. Press **Approve and start applying** and keep the tab open and in front until the **Applied** box shows. Handover writes the Confluence handover page first, then moves leads, filters, dashboards, work items and pages. Press **Open the handover page** to see the record: one section per successor, and a "Still needs a human" checklist.
-9. Optional, with Jira Service Management: open the request "Offboarding: (your name)" from the service project's queue, press **Handover** in the row of app buttons under its summary, and see the handover's stage and the page link. If you are an agent in that service project, the page link is on the request as an internal comment.
-10. When done, go back to **Get started** and press **Remove sample**. It deletes what the sample made. The two sample pages stay in Confluence for you to delete.
+7. Press **Submit for approval**. As a Jira admin you are also the approver: Handover checks every item again as you and says what changed since the scan. Press **Approve and start applying** and keep the tab open and in front until the **Applied** box shows. Handover writes the Confluence handover page first, then moves leads, filters, dashboards, work items and pages. Press **Open the handover page** to see the record: one section per successor, and a "Still needs a human" checklist.
+8. Optional, with Jira Service Management. Do this between steps 6 and 7, so the handover is linked to the offboarding request before it is applied:
+   - Open the request "Offboarding: (your name)" from the service project's queue and press **Handover** in the row of app buttons under its summary.
+   - Pick yourself under **Who is leaving?** and press **Start a handover**. Your open handover is linked to this request; no second one is made.
+   - After step 7, press **Refresh** in the panel. It shows the handover as Done with **Open the handover page**. If you are an agent in that service project, the page link is on the request as an internal note, seen only by agents.
+9. When done, go back to Get started and press **Remove sample**. It deletes the request, the work items, the filter and the component. The two sample pages stay in Confluence for you to delete. Jira lets only a dashboard's owner delete it: the sample dashboard now belongs to the person you handed it to, so Get started names it and they can delete it from their Dashboards page.
 
 ## What Handover changes
 
-Only the items you include and approve: project and component leads, filter and dashboard owners, work item assignees and page owners. It changes them as you, after you approve, and logs each change. It never deactivates or deletes anyone, and on Jira Service Management it only adds the internal comment with the page link.
+Only the items you include and approve: project and component leads, filter and dashboard owners, work item assignees and page owners. It changes them as you, after you approve, and logs each change. It never deactivates or deletes anyone, and on Jira Service Management it only adds the internal note with the page link.
 
 ## Your data
 
@@ -38,6 +40,6 @@ Handover keeps its records in its own Forge SQL database hosted by Atlassian and
 
 ## If something does not work
 
-- "Handover is not installed in this product on this site": do step 2.
+- "Confluence is connected" says Check, or a screen says "Handover is not installed in this product on this site": install Handover in Confluence too (step 2).
 - "Only Jira admins can use Get started": sign in as a Jira admin.
 - A row's Status says why it cannot move (for example the successor cannot be assigned work in that project). Fix it or untick Include, then carry on.

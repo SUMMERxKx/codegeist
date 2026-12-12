@@ -1,6 +1,6 @@
 import type { ClosedStatus, SampleRecord } from '../../platform/db/sample-records-port'
 import type { StepJob } from '../../platform/steps/run-slice'
-import { AppError } from '../../shared/errors'
+import { AppError, type ErrorCode } from '../../shared/errors'
 import { readSampleCursor, sampleStepKey, type RemoveCursor } from './sample-cursor'
 import { sampleKindFor, sampleKinds, type SampleContext } from './sample-kinds'
 import { sampleObjects } from './sample-objects'
@@ -15,6 +15,10 @@ const findAgain = async (
   const kind = context && sampleKindFor(record.objectType, context)
   return object && kind ? kind.find(object, taken) : undefined
 }
+
+// Jira answers 400, not 403, to deleting a dashboard someone else owns, such as one a
+// handover moved.
+const leftFor: ReadonlySet<ErrorCode> = new Set(['NOT_ALLOWED', 'REFUSED'])
 
 const removeOne = async (
   ports: SamplePorts,
@@ -31,7 +35,7 @@ const removeOne = async (
     return 'removed'
   } catch (error) {
     if (error instanceof AppError && error.code === 'NOT_VISIBLE') return 'not_visible'
-    if (error instanceof AppError && error.code === 'NOT_ALLOWED') return 'refused'
+    if (error instanceof AppError && leftFor.has(error.code)) return 'refused'
     throw error
   }
 }

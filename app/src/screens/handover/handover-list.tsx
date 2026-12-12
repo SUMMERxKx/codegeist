@@ -119,7 +119,7 @@ export const HandoverList = ({ role, onOpen }: Props) => {
             header="No handovers yet"
             description={
               role === 'admin'
-                ? 'Pick who is leaving above to start one. To try Handover on yourself first, open Get started under Jira settings, Apps.'
+                ? 'Pick who is leaving above to start one. To try Handover on yourself first, open Jira settings (the gear), Marketplace apps, then Handover under Apps in the left menu.'
                 : 'Pick who is leaving above to start one.'
             }
           />

@@ -12,6 +12,7 @@ import {
   wordsForError,
 } from '../ui/messages'
 import { PersonPicker } from './person-picker'
+import type { PersonOption } from '../ui/use-people-search'
 
 type Props = { plan: Plan; onChosen: () => void }
 
@@ -19,7 +20,11 @@ const pickerId = 'handover-default-successor'
 
 export const DefaultSuccessor = ({ plan, onChosen }: Props) => {
   const current = plan.handover.defaultSuccessor
-  const [picked, setPicked] = useState<string | null>(current)
+  const [picked, setPicked] = useState<PersonOption | null>(
+    current === null
+      ? null
+      : { label: personWords(current, plan.review.people[current]), value: current },
+  )
   const [onlyUnchosen, setOnlyUnchosen] = useState(true)
   const [saving, setSaving] = useState(false)
   const [said, setSaid] = useState<{ problem: boolean; words: string } | undefined>()
@@ -29,7 +34,7 @@ export const DefaultSuccessor = ({ plan, onChosen }: Props) => {
     setSaving(true)
     const payload = {
       handoverId: plan.handover.id,
-      accountId: picked,
+      accountId: picked.value,
       onlyUnchosen: String(onlyUnchosen),
     }
     void callBackend<DefaultAnswer>('setDefaultSuccessor', payload).then((answer) => {
@@ -44,17 +49,23 @@ export const DefaultSuccessor = ({ plan, onChosen }: Props) => {
     })
   }
 
+  // Someone picked from the search is not among the plan's people until the plan reloads.
+  const known = picked && plan.review.people[picked.value]
   const chosen =
-    picked === null
-      ? null
-      : { label: personWords(picked, plan.review.people[picked]), value: picked }
+    picked && known ? { label: personWords(picked.value, known), value: picked.value } : picked
 
   return (
     <Stack space="space.100">
       <Label labelFor={pickerId}>Default successor</Label>
       <Text>{defaultSuccessorWords}</Text>
       <Inline space="space.100" alignBlock="center">
-        <PersonPicker inputId={pickerId} chosen={chosen} onPick={setPicked} />
+        <PersonPicker
+          inputId={pickerId}
+          chosen={chosen}
+          onPick={(value, label) => {
+            setPicked({ value, label })
+          }}
+        />
         <Checkbox
           name="only-unchosen"
           label={onlyUnchosenWords}
