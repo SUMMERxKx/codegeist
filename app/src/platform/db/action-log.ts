@@ -1,11 +1,12 @@
-import type { ActionLogPort, LogEntry, LogTally } from './action-log-port'
+import type { ActionLogPort, LogEntry, LogSource, LogTally, NewLogEntry } from './action-log-port'
 import type { SqlPort, SqlRow } from './sql-port'
 import { sqlText } from './sql-text'
 
 export const logLimit = 500
+export const throughAiLimit = 20
 const tallyLimit = 200
 
-const columns = `handover_id, item_id, actor_account_id, action, result, from_account_id,
+const columns = `handover_id, item_id, actor_account_id, action, result, via, from_account_id,
   to_account_id, detail`
 
 const textOrNull = (value: unknown) => (value === null ? null : sqlText(value))
@@ -16,27 +17,32 @@ const toEntry = (row: SqlRow): LogEntry => ({
   actor: sqlText(row['actor_account_id']),
   action: row['action'] as LogEntry['action'],
   result: row['result'] as LogEntry['result'],
+  via: row['via'] as LogEntry['via'],
   from: textOrNull(row['from_account_id']),
   to: textOrNull(row['to_account_id']),
   detail: textOrNull(row['detail']),
 })
 
-export const actionLogIn = (sql: SqlPort): ActionLogPort => ({
+const detailOf = (entry: NewLogEntry, source: LogSource) =>
+  entry.detail ?? (source.via === 'ai' ? source.reason : null)
+
+export const actionLogIn = (sql: SqlPort, source: LogSource): ActionLogPort => ({
   add: async (entry) => {
     await sql.change(
       `INSERT INTO action_log
          (handover_id, item_id, actor_account_id, action, result, via, from_account_id,
           to_account_id, detail)
-       VALUES (CAST(? AS SIGNED), CAST(? AS SIGNED), ?, ?, ?, 'screen', ?, ?, ?)`,
+       VALUES (CAST(? AS SIGNED), CAST(? AS SIGNED), ?, ?, ?, ?, ?, ?, ?)`,
       [
         entry.handoverId,
         entry.itemId,
         entry.actor,
         entry.action,
         entry.result,
+        source.via,
         entry.from,
         entry.to,
-        entry.detail,
+        detailOf(entry, source),
       ],
     )
   },
@@ -77,5 +83,22 @@ export const actionLogIn = (sql: SqlPort): ActionLogPort => ({
       [handoverId, action],
     )
     return row && toEntry(row)
+  },
+  throughAi: async (handoverId) =>
+    (
+      await sql.select(
+        `SELECT ${columns} FROM action_log
+         WHERE handover_id = CAST(? AS SIGNED) AND via = 'ai'
+         ORDER BY created_at DESC, id DESC LIMIT ${throughAiLimit}`,
+        [handoverId],
+      )
+    ).map(toEntry),
+  countThroughAi: async (handoverId) => {
+    const [row] = await sql.select(
+      `SELECT COUNT(*) AS logged FROM action_log
+       WHERE handover_id = CAST(? AS SIGNED) AND via = 'ai'`,
+      [handoverId],
+    )
+    return Number(row?.['logged'] ?? 0)
   },
 })

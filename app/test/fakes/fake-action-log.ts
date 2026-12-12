@@ -1,20 +1,39 @@
-import type { ActionLogPort, LogEntry, LogTally } from '../../src/platform/db/action-log-port'
+import type {
+  ActionLogPort,
+  LogEntry,
+  LogSource,
+  LogTally,
+} from '../../src/platform/db/action-log-port'
+import { throughAiLimit } from '../../src/platform/db/action-log'
 import { failureQueue, type FailureQueue } from './failures'
 
 export type FakeActionLog = ActionLogPort &
-  FailureQueue<keyof ActionLogPort> & { state: { entries: LogEntry[] } }
+  FailureQueue<keyof ActionLogPort> & {
+    state: { entries: LogEntry[] }
+    from: (source: LogSource) => FakeActionLog
+  }
 
-export const fakeActionLog = (): FakeActionLog => {
-  const state = { entries: [] as LogEntry[] }
+const latestFirst = <Entry>(entries: Entry[]) => [...entries].reverse()
+
+export const fakeActionLog = (
+  source: LogSource = { via: 'screen' },
+  state: { entries: LogEntry[] } = { entries: [] },
+): FakeActionLog => {
   const failures = failureQueue<keyof ActionLogPort>()
   const of = (handoverId: string) =>
     state.entries.filter((entry) => entry.handoverId === handoverId)
+  const throughAi = (handoverId: string) => of(handoverId).filter(({ via }) => via === 'ai')
   return {
     state,
+    from: (other) => fakeActionLog(other, state),
     failNext: failures.failNext,
     add: (entry) =>
       failures.answer('add', () => {
-        state.entries.push(structuredClone(entry))
+        state.entries.push({
+          ...structuredClone(entry),
+          via: source.via,
+          detail: entry.detail ?? (source.via === 'ai' ? source.reason : null),
+        })
       }),
     list: (handoverId) => failures.answer('list', () => structuredClone(of(handoverId))),
     count: (handoverId) => failures.answer('count', () => of(handoverId).length),
@@ -33,5 +52,11 @@ export const fakeActionLog = (): FakeActionLog => {
       failures.answer('latest', () =>
         structuredClone(of(handoverId).findLast((entry) => entry.action === action)),
       ),
+    throughAi: (handoverId) =>
+      failures.answer('throughAi', () =>
+        structuredClone(latestFirst(throughAi(handoverId)).slice(0, throughAiLimit)),
+      ),
+    countThroughAi: (handoverId) =>
+      failures.answer('countThroughAi', () => throughAi(handoverId).length),
   }
 }

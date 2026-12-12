@@ -1,6 +1,7 @@
 import type { Connection } from 'mysql2/promise'
 import { afterEach, describe } from 'vitest'
 import { actionLogIn } from '../../../src/platform/db/action-log'
+import type { LogSource } from '../../../src/platform/db/action-log-port'
 import { handoversIn } from '../../../src/platform/db/handovers'
 import { itemsIn } from '../../../src/platform/db/items'
 import { migrations } from '../../../src/platform/db/migrations'
@@ -25,7 +26,8 @@ const migratedDatabase = async () => {
     handovers: handoversIn(sql),
     items: itemsIn(sql),
     suggestions: suggestionsIn(sql),
-    actionLog: actionLogIn(sql),
+    actionLog: actionLogIn(sql, { via: 'screen' }),
+    actionLogFrom: (source: LogSource) => actionLogIn(sql, source),
   }
 }
 

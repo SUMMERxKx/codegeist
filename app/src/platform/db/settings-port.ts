@@ -1,4 +1,4 @@
-export type SettingKey = 'setting:page-space'
+export type SettingKey = 'setting:page-space' | 'setting:ai-writes'
 
 export type SettingsPort = {
   read: (key: SettingKey) => Promise<unknown>

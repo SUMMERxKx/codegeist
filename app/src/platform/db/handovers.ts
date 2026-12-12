@@ -96,6 +96,14 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
       )
       return row && toHandover(row)
     },
+    latestForLeaver: async (leaverAccountId) => {
+      const [row] = await sql.select(
+        `SELECT ${columns} FROM handover WHERE leaver_account_id = ?
+         ORDER BY number DESC LIMIT 1`,
+        [leaverAccountId],
+      )
+      return row && toHandover(row)
+    },
     linkRequest: async (id, requestKey) =>
       (await sql.change(
         `UPDATE handover SET request_key = ?, updated_at = CURRENT_TIMESTAMP(3),

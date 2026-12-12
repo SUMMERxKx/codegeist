@@ -112,6 +112,7 @@ describe('applying a handover', () => {
       from: leaver,
       to: ana,
       detail: null,
+      via: 'screen',
     })
     expect(movesLogged(ready.site)).toHaveLength(7)
   })

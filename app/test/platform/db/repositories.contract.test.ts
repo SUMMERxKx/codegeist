@@ -11,6 +11,7 @@ import { repositoryContract } from './repositories.contract'
 describe('repository contract, in-memory fakes', () => {
   repositoryContract(() => {
     const items = fakeItems()
+    const actionLog = fakeActionLog()
     return Promise.resolve({
       settings: fakeSettings(),
       sampleRecords: fakeSampleRecords(),
@@ -18,7 +19,8 @@ describe('repository contract, in-memory fakes', () => {
       handovers: fakeHandovers(items),
       items,
       suggestions: fakeSuggestions(),
-      actionLog: fakeActionLog(),
+      actionLog,
+      actionLogFrom: actionLog.from,
     })
   })
 })

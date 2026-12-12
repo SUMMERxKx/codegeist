@@ -19,6 +19,7 @@ import { makeSample } from '../features/sample/make-sample'
 import { removeSample } from '../features/sample/remove-sample'
 import { getSampleSummary } from '../features/sample/sample-summary'
 import type { SamplePorts } from '../features/sample/sample-ports'
+import { chooseAiWrites, readAiWrites, readAiWritesChoice } from '../features/settings/ai-writes'
 import { choosePageSpace, readSpaceChoice } from '../features/settings/choose-page-space'
 import { listPageSpaces } from '../features/settings/list-page-spaces'
 import { editItem } from '../features/review/edit-item'
@@ -87,6 +88,18 @@ export const handlers = (ports: () => RoutePorts): [string, Handler][] => {
       access: 'admin',
       readInput: readSpaceChoice,
       run: (_caller, choice) => choosePageSpace(ports(), choice),
+    }),
+  )
+
+  serve('getAiWrites', defineRoute({ access: 'admin', run: () => readAiWrites(ports().settings) }))
+
+  serve(
+    'chooseAiWrites',
+    defineRoute({
+      access: 'admin',
+      readInput: readAiWritesChoice,
+      run: (_caller, choice) => chooseAiWrites(ports().settings, choice),
+      summarize: ({ allowed }) => ({ allowed }),
     }),
   )
 

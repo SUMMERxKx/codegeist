@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../../src/shared/errors'
-import { defineRoute, runRoute, type Route } from '../../src/shared/pipeline'
+import { defineRoute, runRoute, type RoleRoute, type Route } from '../../src/shared/pipeline'
 
 const caller = '712020:admin'
 const holds = (isJiraAdmin: boolean, mayPrepare: boolean) => ({
@@ -10,9 +10,13 @@ const holds = (isJiraAdmin: boolean, mayPrepare: boolean) => ({
 const admin = holds(true, false)
 const notAdmin = holds(false, false)
 
-const adminRoute = (run: Route<string>['run']): Route<string> => ({ access: 'admin', run })
+type RoleRun = RoleRoute<string>['run']
 
-const preparerRoute = (run: Route<string>['run']): Route<string> => ({ access: 'preparer', run })
+const adminRoute = (run: RoleRun): Route<string> => ({ access: 'admin', run })
+
+const preparerRoute = (run: RoleRun): Route<string> => ({ access: 'preparer', run })
+
+const closed = () => Promise.reject(new AppError('AI_WRITES_OFF'))
 
 describe('pipeline', () => {
   test('runs an admin route for a Jira admin and wraps its value', async () => {
@@ -136,6 +140,65 @@ describe('pipeline', () => {
       ok: false,
       code: 'NOT_ALLOWED',
     })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  test('a route open to anyone runs for any signed in person, with no role and no Jira question', async () => {
+    const run = vi.fn(() => Promise.resolve('done'))
+    const check = holds(false, false)
+
+    await expect(runRoute({ access: 'anyone', run }, caller, check)).resolves.toEqual({
+      ok: true,
+      value: 'done',
+    })
+    expect(run).toHaveBeenCalledWith({ accountId: caller }, undefined)
+    expect(check.isJiraAdmin).not.toHaveBeenCalled()
+  })
+
+  test('a route open to anyone still refuses a call that carries no account', async () => {
+    const run = vi.fn(() => Promise.resolve('done'))
+
+    await expect(runRoute({ access: 'anyone', run }, undefined, notAdmin)).resolves.toEqual({
+      ok: false,
+      code: 'NOT_ALLOWED',
+    })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  test('a closed gate answers with its code before the input is read, and nothing runs', async () => {
+    const readInput = vi.fn(() => 'x')
+    const run = vi.fn(() => Promise.resolve('done'))
+    const route = defineRoute({ access: 'admin', readInput, run })
+
+    await expect(runRoute(route, caller, admin, {}, closed)).resolves.toEqual({
+      ok: false,
+      code: 'AI_WRITES_OFF',
+    })
+    expect(readInput).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  test('the gate is asked only once the caller is allowed', async () => {
+    const gate = vi.fn(closed)
+
+    await expect(
+      runRoute(
+        adminRoute(() => Promise.resolve('done')),
+        caller,
+        notAdmin,
+        {},
+        gate,
+      ),
+    ).resolves.toMatchObject({ code: 'NOT_ALLOWED' })
+    expect(gate).not.toHaveBeenCalled()
+  })
+
+  test('a route open to anyone passes the gate too', async () => {
+    const run = vi.fn(() => Promise.resolve('done'))
+
+    await expect(
+      runRoute({ access: 'anyone', run }, caller, notAdmin, {}, closed),
+    ).resolves.toMatchObject({ code: 'AI_WRITES_OFF' })
     expect(run).not.toHaveBeenCalled()
   })
 })

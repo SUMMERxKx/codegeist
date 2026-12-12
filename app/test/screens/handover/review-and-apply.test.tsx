@@ -325,6 +325,59 @@ describe('approving the plan', () => {
     expect(titlesOf(doc(), 'SectionMessage')).toContain('Keep this tab open and in front')
   })
 
+  test('changes made through AI are counted and listed for the approver, each with its reason', async () => {
+    const throughAi = {
+      count: 3,
+      latest: [
+        {
+          action: 'submit' as const,
+          title: null,
+          to: null,
+          by: sam,
+          reason: 'Everything has a successor now',
+        },
+        {
+          action: 'choose' as const,
+          title: 'PAY-1 Rotate keys',
+          to: ana,
+          by: sam,
+          reason: 'Ana runs payments now',
+        },
+      ],
+    }
+    openPlan({
+      getPlan: ok(
+        waitingPlan({
+          review: { ...scannedPlan.review, states: states({ ready: 10 }), throughAi },
+        }),
+      ),
+      checkPlan: step({ state: 'done', done: 10, total: 10 }),
+    })
+
+    const doc = await renderScreen(<HandoverApp />)
+
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('3 changes made through AI')
+    const text = textOf(doc())
+    expect(text).toContain('Sam Okafor submitted the plan.')
+    expect(text).toContain('Reason given: Everything has a successor now')
+    expect(text).toContain(
+      `Sam Okafor chose a successor for “PAY-1 Rotate keys”: Ana Silva · ${ana}.`,
+    )
+    expect(text).toContain('Reason given: Ana runs payments now')
+    expect(text).toContain('Showing the latest 2 of 3.')
+  })
+
+  test('a plan with no change made through AI shows no such list', async () => {
+    openPlan({
+      getPlan: ok(waitingPlan()),
+      checkPlan: step({ state: 'done', done: 10, total: 10 }),
+    })
+
+    const doc = await renderScreen(<HandoverApp />)
+
+    expect(textOf(doc())).not.toContain('through AI')
+  })
+
   test('the sweep names what changed, appeared, or this admin cannot apply', async () => {
     openPlan({
       getPlan: ok(

@@ -154,6 +154,7 @@ const moveWords: Record<LogTally['result'], string> = {
 }
 
 const actionWords: Record<Exclude<LogTally['action'], 'move'>, string> = {
+  start: 'Handover started',
   choose: 'Successor chosen by a person',
   include: 'Put back in the plan',
   exclude: 'Left out of the plan',

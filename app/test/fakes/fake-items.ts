@@ -270,5 +270,13 @@ export const fakeItems = (): FakeItems => {
       failures.answer('checklist', () =>
         rowsOf(handoverId).filter(onChecklist).sort(byPlace).slice(0, limit).map(asItem),
       ),
+    inheritedBy: (accountId, limit) =>
+      failures.answer('inheritedBy', () =>
+        state.rows
+          .filter((row) => row.successor === accountId && row.status === 'applied')
+          .sort((a, b) => (b.appliedAt ?? 0) - (a.appliedAt ?? 0) || byId(b, a))
+          .slice(0, limit)
+          .map((row) => ({ ...asItem(row), handoverId: row.handoverId })),
+      ),
   }
 }

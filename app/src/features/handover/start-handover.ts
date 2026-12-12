@@ -1,5 +1,6 @@
 import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
+import { logAction } from '../apply/log-action'
 import { isRequestKey } from '../request/request-ref'
 import { isAccountId } from './account-id'
 import type { HandoverPorts } from './handover-ports'
@@ -23,7 +24,7 @@ export const readLeaverChoice = (payload: unknown): LeaverChoice => {
 }
 
 export const startHandover = async (
-  ports: Pick<HandoverPorts, 'jira' | 'jsm' | 'handovers'>,
+  ports: Pick<HandoverPorts, 'jira' | 'jsm' | 'handovers' | 'actionLog'>,
   caller: Caller,
   { leaverAccountId, requestKey }: LeaverChoice,
 ): Promise<StartAnswer> => {
@@ -41,6 +42,7 @@ export const startHandover = async (
     requestKey,
   })
   if (!mayWorkOn(caller, handover)) throw new AppError('OTHER_PREPARER')
+  if (created) await logAction(ports, handover.id, caller.accountId, 'start', leaverAccountId)
   const linked =
     requestKey !== null &&
     handover.requestKey === null &&

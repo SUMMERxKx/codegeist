@@ -1,6 +1,7 @@
 import type { ItemStatus } from './items-port'
 
 export type LogAction =
+  | 'start'
   | 'choose'
   | 'include'
   | 'exclude'
@@ -18,7 +19,13 @@ export type LogAction =
 
 export type LogResult = 'ok' | ItemStatus
 
-export type LogEntry = {
+export type Via = 'screen' | 'ai'
+
+// Where the changes of one call come from. A change made through AI carries the reason the AI
+// gave, which the approving admin reads.
+export type LogSource = { via: 'screen' } | { via: 'ai'; reason: string | null }
+
+export type NewLogEntry = {
   handoverId: string
   itemId: string | null
   actor: string
@@ -29,12 +36,16 @@ export type LogEntry = {
   detail: string | null
 }
 
+export type LogEntry = NewLogEntry & { via: Via }
+
 export type LogTally = { action: LogAction; result: LogResult; count: number }
 
 export type ActionLogPort = {
-  add: (entry: LogEntry) => Promise<void>
+  add: (entry: NewLogEntry) => Promise<void>
   list: (handoverId: string) => Promise<LogEntry[]>
   count: (handoverId: string) => Promise<number>
   tally: (handoverId: string) => Promise<LogTally[]>
   latest: (handoverId: string, action: LogAction) => Promise<LogEntry | undefined>
+  throughAi: (handoverId: string) => Promise<LogEntry[]>
+  countThroughAi: (handoverId: string) => Promise<number>
 }

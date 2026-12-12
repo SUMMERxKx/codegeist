@@ -187,6 +187,18 @@ describe('handovers in handover', () => {
     expect(sql.selects).toEqual([['ITH-5'], ['ITH-6']])
   })
 
+  test('a leaver’s latest handover is asked for by their account id', async () => {
+    const sql = scriptedSql()
+    sql.answer([{ ...row, leaver_account_id: '712020:priya' }], [])
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.latestForLeaver('712020:priya')).resolves.toMatchObject({
+      leaverAccountId: '712020:priya',
+    })
+    await expect(handovers.latestForLeaver('712020:nobody')).resolves.toBeUndefined()
+    expect(sql.selects).toEqual([['712020:priya'], ['712020:nobody']])
+  })
+
   test('linking a request names the request and the handover, and says whether it took', async () => {
     const sql = scriptedSql()
     sql.changed(1, 0)
