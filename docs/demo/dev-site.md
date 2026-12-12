@@ -7,7 +7,7 @@ Handover's development install, and what was observed on it. Facts here come fro
 | | |
 |---|---|
 | App | Handover, `ari:cloud:ecosystem::app/2668b3ed-7b2c-48f9-8da0-f56cb001535b` |
-| Environment | development, app version 4 (4.1.0 since C3) |
+| Environment | development, app version 4 (4.5.0 since C5) |
 | Site | `one-atlas-fjho.atlassian.net` |
 | Installed in | Jira (installation `89c89ee1-d03d-4156-808a-01bf4c996547`) and Confluence (installation `40f79fd1-c994-490f-a496-b9e52d4b609c`) |
 | Installed on | 2026-12-11 |
@@ -148,7 +148,7 @@ There is no undo. On 4.3.0 a handover stays open after it is applied, so the sit
 
 ### Ending a handover
 
-Not deployed yet: 4.3.0 has none of this. How it works is in [ADR 0009](../adr/0009-handover-end-states.md).
+Deployed in 4.5.0 with C5; 4.3.0 had none of this. How it works is in [ADR 0009](../adr/0009-handover-end-states.md).
 
 - A handover closes when it finishes: the Applied box says "This handover is finished and closed." Its leaver can then be picked as a successor, and starting a handover for them opens a new one with the next number. A handover applied on 4.3.0 counts as closed too.
 - While a handover is scanning, being prepared or waiting for approval, its plan has **Cancel handover** next to its title. The dialog asks first. **Keep it** changes nothing. Confirming closes the handover as Cancelled. Nothing in Jira or Confluence changes, and the plan stays as a read-only record. If a scan, suggestion or check is part way through a step, nothing is cancelled and the dialog says to try again in a minute.
@@ -159,7 +159,7 @@ Each row then says Moved, Skipped (someone else owned it by then) or why it was 
 
 ## C5: the handover page
 
-C5 had not been deployed to development when this was written. Once it is ([ADR 0010](../adr/0010-handover-page.md)):
+On 2026-12-12, main at `84232cc` (C5, with the C4 follow-up that ends handovers) was deployed to development as version 4.5.0. C5 adds no scope, so it is a minor version and applies to the existing installs without an upgrade. `forge install list` shows the Jira and Confluence installations on version 4, up to date. No handover page had been written on 4.5.0 when this was written, so nothing is recorded here yet as observed. To see it ([ADR 0010](../adr/0010-handover-page.md)):
 
 1. In Get started, under **Where handover pages go**, choose a space, for example Mobile Development (MD).
 2. Open **Apps → Handover** and the sample handover from C4, at any stage after its scan. Press **Write handover page**. When it finishes, the button reads **Update handover page** and **Open the handover page** links to it.
