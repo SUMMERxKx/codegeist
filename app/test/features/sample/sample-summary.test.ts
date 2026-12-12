@@ -103,7 +103,7 @@ describe('sample summary for Get started', () => {
   test('kept pages are counted when a remove stops part way', async () => {
     const site = await readySite()
     await untilSettled(() => makeSlice(site))
-    site.jira.failNext('deleteDashboard', 'refused')
+    site.jira.failNext('deleteDashboard', 'unavailable')
     await untilSettled(() => removeSlice(site))
 
     await expect(getSampleSummary(site)).resolves.toMatchObject({

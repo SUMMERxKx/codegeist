@@ -1,6 +1,6 @@
 # 0005 The sample footprint is recorded before it is made
 
-Status: accepted, 2026-12-11
+Status: accepted, 2026-12-11. Its last Remove sentence, that a refusal for any other reason stops Remove, is replaced by [ADR 0015](0015-remove-sample-after-a-handover.md).
 
 ## Context
 
@@ -14,7 +14,7 @@ Get started makes a small sample owned by the admin (plan section 20.1, as amend
 - The first slice plans: the first software project the admin can create in (and its Task type, or its first standard type), the page space setting, and a request type from the first 10 service projects. That type is one the admin can raise, shown on the portal, not restricted, and needing only a summary, preferring one named for offboarding. What is missing is skipped with its reason, and the rest is made.
 - The request is the one optional part. A service project can turn it down for reasons the API does not show beforehand, such as a form on the request type. A refusal (400, 409, 422 or 403) closes its row as `not_made` and skips it with the reason `REQUEST_REFUSED`. Any other object that is refused stops the sample, so Try again can carry on.
 - Remove goes newest first. Pages are marked `kept` and stay. An object the product answers 404 for is marked `not_visible`, because 404 also means "cannot see".
-- An object Remove may not delete (403) keeps its `created` row, and Remove carries on with the rest. Get started names what is left, and the permission or the search that removes it by hand. Each press of Remove sample tries refused objects once again, so it finishes once the admin has the permission. A refusal for any other reason stops Remove, as before.
+- An object Remove may not delete (403) keeps its `created` row, and Remove carries on with the rest. Get started names what is left, and the permission or the search that removes it by hand. Each press of Remove sample tries refused objects once again, so it finishes once the admin has the permission. A refusal for any other reason stops Remove, as before (replaced: see [ADR 0015](0015-remove-sample-after-a-handover.md)).
 - What Remove kept and found gone is counted from `sample_record`, by the rows it closed since it began. It is not counted in the saved place, which a failed slice does not save.
 - A kept sample page is reused by the next sample, because Confluence refuses a second page with the same title in one space.
 

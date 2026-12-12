@@ -282,6 +282,31 @@ describe('Try it on yourself', () => {
     expect(enabled(doc(), 'Remove sample')).toBe(true)
   })
 
+  test('a filter or dashboard a handover moved away is named, with who can delete it', async () => {
+    backendWith({
+      ...removedSample,
+      made: [
+        { type: 'filter', count: 1 },
+        { type: 'dashboard', count: 1 },
+      ],
+      places: { project: 'My Kanban Space (KAN)', space: null, serviceProject: null },
+      notVisible: 0,
+      refused: [
+        { type: 'filter', count: 1, name: 'Sample: team sprint filter' },
+        { type: 'dashboard', count: 1, name: 'Sample: team dashboard' },
+      ],
+    })
+
+    const doc = await renderScreen(<SampleSection />)
+
+    expect(textOf(doc())).toContain(
+      'The filter "Sample: team sprint filter": Jira did not let you delete it. If a handover moved it, its new owner can delete it from the Filters page, or a Jira admin can.',
+    )
+    expect(textOf(doc())).toContain(
+      'The dashboard "Sample: team dashboard": Jira lets only its owner delete a dashboard. If a handover moved it, its new owner can delete it from the Dashboards page.',
+    )
+  })
+
   test('the kept pages are said even when removing stopped part way', async () => {
     backendWith({ ...removedSample, finished: false, made: [{ type: 'work_item', count: 6 }] })
 

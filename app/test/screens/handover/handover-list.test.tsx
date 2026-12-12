@@ -22,7 +22,12 @@ describe('the handovers list for a Jira admin', () => {
 
     const doc = await renderScreen(<HandoverList role="admin" onOpen={vi.fn()} />)
 
-    expect(ofType(doc(), 'EmptyState')[0]?.props).toMatchObject({ header: 'No handovers yet' })
+    expect(ofType(doc(), 'EmptyState')[0]?.props).toMatchObject({
+      header: 'No handovers yet',
+      description: expect.stringContaining(
+        'open Jira settings (the gear), Marketplace apps, then Handover under Apps in the left menu.',
+      ) as unknown,
+    })
   })
 
   test('lists each handover by number and leaver, with its status and item count', async () => {

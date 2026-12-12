@@ -18,7 +18,6 @@ import {
   notSearchedWords,
   pageVersionNoteWords,
   planChangedWords,
-  preparedByWords,
   searchWords,
   throughAiMoreWords,
   throughAiTitle,
@@ -119,7 +118,6 @@ export const ApproveSection = ({ plan, onChecked, onApproved, onSentBack }: Prop
       />
       {checked && (
         <Stack space="space.200">
-          <Text>{preparedByWords(plan.handover.preparedBy, plan.review.people)}</Text>
           <Text>Checked again just now, as you.</Text>
           <ChangesSinceScan plan={plan} />
           <ThroughAi plan={plan} />

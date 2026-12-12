@@ -151,8 +151,9 @@ export const refusedWords = (
     case 'component':
       return `The component "${name}" in ${project}: removing it needs you to administer that project. A project admin can add you to its Administrators role, then press Remove sample again. Or they can delete it under Components in ${project}.`
     case 'filter':
+      return `The filter "${name}": Jira did not let you delete it. If a handover moved it, its new owner can delete it from the Filters page, or a Jira admin can.`
     case 'dashboard':
-      return `The ${type} "${name}": Jira did not let you delete it. Delete it yourself from the ${type === 'filter' ? 'Filters' : 'Dashboards'} page, or ask a Jira admin.`
+      return `The dashboard "${name}": Jira lets only its owner delete a dashboard. If a handover moved it, its new owner can delete it from the Dashboards page.`
     case 'request':
       return `The offboarding request in ${places.serviceProject ?? 'the service project'}: removing it needs the Delete work items permission in that service project. A project admin can add you to a role that has it, then press Remove sample again. Or they can delete it from its queue.`
     case 'page':
