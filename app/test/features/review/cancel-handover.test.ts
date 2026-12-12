@@ -47,6 +47,7 @@ describe('cancelling a handover', () => {
         leaverName: 'Ines Garcia',
         startedBy: approver.accountId,
         source: 'admin_page',
+        requestKey: null,
       }),
     ).resolves.toMatchObject({ created: true, handover: { number: 2 } })
   })
@@ -75,6 +76,7 @@ describe('cancelling a handover', () => {
       leaverName: 'Sam Okafor',
       startedBy: approver.accountId,
       source: 'admin_page',
+      requestKey: null,
     })
     const samHandover = (await site.handovers.listRecent()).find(
       ({ leaverAccountId }) => leaverAccountId === sam,

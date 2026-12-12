@@ -95,7 +95,7 @@ describe('Start a handover', () => {
   test('Start opens a handover for the person picked, and goes to it', async () => {
     const backend = fakeBackend({
       findPeople: ok(people),
-      startHandover: ok({ handoverId: '77', number: 1, created: true }),
+      startHandover: ok({ handoverId: '77', number: 1, created: true, requestKey: null }),
     })
     const onStarted = vi.fn()
     const doc = await renderScreen(<StartSection onStarted={onStarted} />)
@@ -107,7 +107,12 @@ describe('Start a handover', () => {
     expect(backend.calls('startHandover')).toEqual([
       ['startHandover', { leaverAccountId: '712020:tom' }],
     ])
-    expect(onStarted).toHaveBeenCalledWith('77')
+    expect(onStarted).toHaveBeenCalledWith({
+      handoverId: '77',
+      number: 1,
+      created: true,
+      requestKey: null,
+    })
   })
 
   test('a refused start says why and stays on the picker', async () => {

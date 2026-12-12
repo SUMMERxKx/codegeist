@@ -13,6 +13,7 @@ import type {
   Myself,
   NamedObject,
   WorkItem,
+  WorkItemPermission,
   WorkItemType,
 } from './jira-port'
 
@@ -134,6 +135,13 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
     return body.permissions?.[permission]?.havePermission === true
   }
 
+  const hasPermissionOn = async (issueKey: string, permission: WorkItemPermission) => {
+    const body = (await get(
+      productPath`/rest/api/3/mypermissions?issueKey=${issueKey}&permissions=${permission}`,
+    )) as MyPermissionsAnswer
+    return body.permissions?.[permission]?.havePermission === true
+  }
+
   const listUsers = async (max: number) => {
     const users: JiraUser[] = []
     for (let startAt = 0; startAt < max; startAt += usersPerPage) {
@@ -199,6 +207,7 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
 
   return {
     hasGlobalPermission,
+    hasPermissionOn,
     listUsers,
     getMyself,
     findSoftwareProject,

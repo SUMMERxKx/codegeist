@@ -7,6 +7,7 @@ const leaver = {
   leaverName: null,
   startedBy: '712020:admin',
   source: 'admin_page' as const,
+  requestKey: null,
 }
 
 const row = {
@@ -17,6 +18,7 @@ const row = {
   prepared_by: '712020:admin',
   status: 'scanning',
   default_successor: null,
+  request_key: null,
 }
 
 describe('handovers in handover', () => {
@@ -32,6 +34,7 @@ describe('handovers in handover', () => {
       preparedBy: '712020:admin',
       status: 'scanning',
       defaultSuccessor: null,
+      requestKey: null,
     })
   })
 
@@ -146,5 +149,48 @@ describe('handovers in handover', () => {
     await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(true)
     await expect(handovers.isLeaving('712020:staying')).resolves.toBe(false)
     expect(sql.selects).toEqual([['712020:leaver'], ['712020:staying']])
+  })
+
+  test('the newest handover for a request is asked for by its key, and its key read as text', async () => {
+    const sql = scriptedSql()
+    sql.answer([{ ...row, request_key: 'ITH-5' }], [])
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.latestForRequest('ITH-5')).resolves.toMatchObject({
+      requestKey: 'ITH-5',
+    })
+    await expect(handovers.latestForRequest('ITH-6')).resolves.toBeUndefined()
+    expect(sql.selects).toEqual([['ITH-5'], ['ITH-6']])
+  })
+
+  test('linking a request names the request and the handover, and says whether it took', async () => {
+    const sql = scriptedSql()
+    sql.changed(1, 0)
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.linkRequest('9', 'ITH-5')).resolves.toBe(true)
+    await expect(handovers.linkRequest('9', 'ITH-6')).resolves.toBe(false)
+    expect(sql.changes).toEqual([
+      ['ITH-5', '9'],
+      ['ITH-6', '9'],
+    ])
+  })
+
+  test('a handover started from a request is stored with its key and where it started', async () => {
+    const sql = scriptedSql()
+    sql.answer([], [], [row])
+
+    await handoversIn(sql).start({ ...leaver, source: 'request_panel', requestKey: 'ITH-5' })
+
+    expect(sql.changes[1]).toEqual([
+      1,
+      '712020:leaver',
+      null,
+      '712020:admin',
+      '712020:admin',
+      'request_panel',
+      'ITH-5',
+      '712020:leaver',
+    ])
   })
 })

@@ -18,6 +18,7 @@ const asHandover = ({
   preparedBy,
   status,
   defaultSuccessor,
+  requestKey,
 }: StoredHandover): Handover => ({
   id,
   number,
@@ -26,6 +27,7 @@ const asHandover = ({
   preparedBy,
   status,
   defaultSuccessor,
+  requestKey,
 })
 
 const closed = (status: HandoverStatus) => status === 'done' || status === 'cancelled'
@@ -56,6 +58,7 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
         preparedBy: handover.startedBy,
         status: 'scanning',
         defaultSuccessor: null,
+        requestKey: handover.requestKey,
         touched: clock,
         open: true,
       }
@@ -65,6 +68,20 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
     get: (id) => {
       const row = state.rows.find((stored) => stored.id === id)
       return Promise.resolve(row && asHandover(row))
+    },
+    latestForRequest: (requestKey) => {
+      const [latest] = state.rows
+        .filter((row) => row.requestKey === requestKey)
+        .sort((a, b) => b.number - a.number)
+      return Promise.resolve(latest && asHandover(latest))
+    },
+    linkRequest: (id, requestKey) => {
+      const row = state.rows.find((stored) => stored.id === id && stored.requestKey === null)
+      if (row) {
+        clock += 1
+        Object.assign(row, { requestKey, touched: clock })
+      }
+      return Promise.resolve(row !== undefined)
     },
     listRecent: () =>
       Promise.resolve(

@@ -1,23 +1,29 @@
 import { jsmAdapter } from '../../src/platform/atlassian/jsm/jsm-adapter'
 import type { JsmPort, RequestType, ServiceDesk } from '../../src/platform/atlassian/jsm/jsm-port'
 import { AppError } from '../../src/shared/errors'
-import type { FakeJira } from './fake-jira'
+import { recordedRequestKey, type FakeJira } from './fake-jira'
 import { failureQueue, type FailureQueue } from './failures'
 import { recordedHttp, type Recordings } from './recorded-http'
 
 export type FakeRequestType = RequestType & { requiredFields: string[] }
 
+export type FakeComment = { body: string; public: boolean }
+
 export type JsmState = {
   serviceDesks: ServiceDesk[]
   requestTypes: Record<string, FakeRequestType[]>
   waitingApprovers: Record<string, string[]>
+  comments: Record<string, FakeComment[]>
 }
 
 export const recordedApprovalRequests = ['ITH-6', 'ITH-7']
 
 export type FakeJsm = JsmPort & FailureQueue<keyof JsmPort> & { state: JsmState }
 
-export const fakeJsm = (initial: JsmState, jira: Pick<FakeJira, 'addRequest'>): FakeJsm => {
+export const fakeJsm = (
+  initial: JsmState,
+  jira: Pick<FakeJira, 'addRequest' | 'state'>,
+): FakeJsm => {
   const state = structuredClone(initial)
   const failures = failureQueue<keyof JsmPort>()
   const desk = (id: string) => {
@@ -27,6 +33,14 @@ export const fakeJsm = (initial: JsmState, jira: Pick<FakeJira, 'addRequest'>): 
   }
   const requestType = (deskId: string, typeId: string) => {
     const found = (state.requestTypes[deskId] ?? []).find(({ id }) => id === typeId)
+    if (!found) throw new AppError('NOT_VISIBLE')
+    return found
+  }
+  const request = (issueKey: string) => {
+    const deskProjects = state.serviceDesks.map(({ projectKey }) => projectKey)
+    const found = jira.state.workItems.find(
+      ({ key, projectKey }) => key === issueKey && deskProjects.includes(projectKey),
+    )
     if (!found) throw new AppError('NOT_VISIBLE')
     return found
   }
@@ -59,6 +73,23 @@ export const fakeJsm = (initial: JsmState, jira: Pick<FakeJira, 'addRequest'>): 
         if (!waiting) throw new AppError('NOT_VISIBLE')
         return [...waiting]
       }),
+    readRequest: (issueKey) =>
+      failures.answer('readRequest', () => {
+        const { id, key } = request(issueKey)
+        return { issueId: id, issueKey: key }
+      }),
+    listInternalComments: (issueKey) =>
+      failures.answer('listInternalComments', () => {
+        request(issueKey)
+        return (state.comments[issueKey] ?? []).flatMap((comment) =>
+          comment.public ? [] : [comment.body],
+        )
+      }),
+    addInternalComment: (issueKey, body) =>
+      failures.answer('addInternalComment', () => {
+        request(issueKey)
+        state.comments[issueKey] = [...(state.comments[issueKey] ?? []), { body, public: false }]
+      }),
   }
 }
 
@@ -80,9 +111,11 @@ export const jsmStateFrom = async (recordings: Recordings): Promise<JsmState> =>
   const waitingApprovers = await Promise.all(
     recordedApprovalRequests.map(async (key) => [key, await jsm.approversWaiting(key)] as const),
   )
+  const internal = await jsm.listInternalComments(recordedRequestKey)
   return {
     serviceDesks,
     requestTypes: Object.fromEntries(requestTypes),
     waitingApprovers: Object.fromEntries(waitingApprovers),
+    comments: { [recordedRequestKey]: internal.map((body) => ({ body, public: false })) },
   }
 }

@@ -14,6 +14,8 @@ import { listHandovers } from '../features/handover/list-handovers'
 import { listItems, readItemsPage } from '../features/handover/list-items'
 import { readLeaverChoice, startHandover } from '../features/handover/start-handover'
 import { writeHandoverPage } from '../features/page/write-handover-page'
+import { getRequestPanel } from '../features/request/get-request-panel'
+import { readRequestRef } from '../features/request/request-ref'
 import { makeSample } from '../features/sample/make-sample'
 import { removeSample } from '../features/sample/remove-sample'
 import { getSampleSummary } from '../features/sample/sample-summary'
@@ -141,7 +143,25 @@ serve(
     access: 'admin',
     readInput: readLeaverChoice,
     run: (caller, choice) => startHandover(ports(), caller, choice),
-    summarize: ({ handoverId, created }) => ({ handoverId, created }),
+    summarize: ({ handoverId, created, requestKey }) => ({
+      handoverId,
+      created,
+      fromRequest: requestKey !== null,
+    }),
+  }),
+)
+
+serve(
+  'getRequestPanel',
+  defineRoute({
+    access: 'admin',
+    readInput: readRequestRef,
+    run: (_caller, ref) => getRequestPanel(ports(), ref),
+    summarize: ({ handover }) => ({
+      handoverId: handover?.id ?? null,
+      status: handover?.status ?? null,
+      note: handover?.note ?? null,
+    }),
   }),
 )
 

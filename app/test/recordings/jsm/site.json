@@ -192,5 +192,97 @@
         }
       ]
     }
+  },
+  "GET /rest/servicedeskapi/request/ITH-5": {
+    "status": 200,
+    "body": {
+      "_expands": [
+        "participant",
+        "status",
+        "sla",
+        "requestType",
+        "serviceDesk",
+        "attachment",
+        "action",
+        "comment"
+      ],
+      "issueId": "10500",
+      "issueKey": "ITH-5",
+      "requestTypeId": "12",
+      "serviceDeskId": "1",
+      "createdDate": {
+        "iso8601": "2026-12-11T21:40:12+0000",
+        "epochMillis": 1797025212000
+      },
+      "reporter": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+        "displayName": "Ines Garcia"
+      },
+      "requestFieldValues": [
+        {
+          "fieldId": "summary",
+          "label": "Summary",
+          "value": "Laptop for a new starter"
+        }
+      ],
+      "currentStatus": {
+        "status": "Waiting for support",
+        "statusCategory": "NEW",
+        "statusDate": {
+          "iso8601": "2026-12-11T21:40:12+0000"
+        }
+      },
+      "_links": {
+        "web": "https://example.atlassian.net/servicedesk/customer/portal/1/ITH-5",
+        "self": "https://example.atlassian.net/rest/servicedeskapi/request/10500"
+      }
+    }
+  },
+  "GET /rest/servicedeskapi/request/ITH-5/comment?public=false&internal=true&start=0&limit=50": {
+    "status": 200,
+    "body": {
+      "size": 1,
+      "start": 0,
+      "limit": 50,
+      "isLastPage": true,
+      "_expands": [],
+      "values": [
+        {
+          "id": "10010",
+          "body": "Laptop to be collected on the last day.",
+          "public": false,
+          "author": {
+            "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+            "displayName": "Sam Okafor"
+          },
+          "created": {
+            "iso8601": "2026-12-11T21:45:00+0000",
+            "epochMillis": 1797025500000
+          },
+          "_links": {
+            "self": "https://example.atlassian.net/rest/servicedeskapi/request/10500/comment/10010"
+          }
+        }
+      ]
+    }
+  },
+  "POST /rest/servicedeskapi/request/ITH-5/comment": {
+    "status": 201,
+    "body": {
+      "id": "10011",
+      "body": "Handover page",
+      "public": false,
+      "author": {
+        "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
+        "displayName": "Ines Garcia"
+      },
+      "created": {
+        "iso8601": "2026-12-12T09:00:00+0000",
+        "epochMillis": 1797066000000
+      },
+      "_links": {
+        "self": "https://example.atlassian.net/rest/servicedeskapi/request/10500/comment/10011"
+      }
+    }
   }
 }

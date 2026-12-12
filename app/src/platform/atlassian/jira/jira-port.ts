@@ -2,6 +2,8 @@ import type { Paged } from '../paged'
 
 export type GlobalPermission = 'ADMINISTER'
 
+export type WorkItemPermission = 'SERVICEDESK_AGENT'
+
 export type JiraUser = {
   accountId: string
   displayName: string
@@ -53,6 +55,7 @@ export type BulkTask = { state: 'running' | 'finished'; refused: string[] }
 
 export type JiraPort = {
   hasGlobalPermission: (permission: GlobalPermission) => Promise<boolean>
+  hasPermissionOn: (issueKey: string, permission: WorkItemPermission) => Promise<boolean>
   listUsers: (max: number) => Promise<JiraUser[]>
   getMyself: () => Promise<Myself>
   findSoftwareProject: () => Promise<JiraProject | undefined>

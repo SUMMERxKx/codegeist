@@ -6,7 +6,8 @@ import { sqlText } from './sql-text'
 export const recentLimit = 50
 const numberAttempts = 5
 
-const columns = 'id, number, leaver_account_id, leaver_name, prepared_by, status, default_successor'
+const columns =
+  'id, number, leaver_account_id, leaver_name, prepared_by, status, default_successor, request_key'
 
 const toPage = (row: SqlRow): HandoverPage => ({
   pageId: sqlText(row['page_id']),
@@ -22,6 +23,7 @@ const toHandover = (row: SqlRow): Handover => ({
   preparedBy: sqlText(row['prepared_by']),
   status: row['status'] as Handover['status'],
   defaultSuccessor: row['default_successor'] === null ? null : sqlText(row['default_successor']),
+  requestKey: row['request_key'] === null ? null : sqlText(row['request_key']),
 })
 
 const closedStatuses = "'done', 'cancelled'"
@@ -47,9 +49,9 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
   const insert = (handover: NewHandover, number: number) =>
     sql.change(
       `INSERT IGNORE INTO handover
-         (number, leaver_account_id, leaver_name, started_by, prepared_by, source, status,
-          open_leaver_account_id)
-       VALUES (?, ?, ?, ?, ?, ?, 'scanning', ?)`,
+         (number, leaver_account_id, leaver_name, started_by, prepared_by, source, request_key,
+          status, open_leaver_account_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'scanning', ?)`,
       [
         number,
         handover.leaverAccountId,
@@ -57,6 +59,7 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
         handover.startedBy,
         handover.startedBy,
         handover.source,
+        handover.requestKey,
         handover.leaverAccountId,
       ],
     )
@@ -86,6 +89,20 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
       const [row] = await sql.select(`SELECT ${columns} FROM handover WHERE id = ? LIMIT 1`, [id])
       return row && toHandover(row)
     },
+    latestForRequest: async (requestKey) => {
+      const [row] = await sql.select(
+        `SELECT ${columns} FROM handover WHERE request_key = ? ORDER BY number DESC LIMIT 1`,
+        [requestKey],
+      )
+      return row && toHandover(row)
+    },
+    linkRequest: async (id, requestKey) =>
+      (await sql.change(
+        `UPDATE handover SET request_key = ?, updated_at = CURRENT_TIMESTAMP(3),
+           last_activity_at = CURRENT_TIMESTAMP(3)
+         WHERE id = CAST(? AS SIGNED) AND request_key IS NULL LIMIT 1`,
+        [requestKey, id],
+      )) > 0,
     listRecent: async () =>
       (
         await sql.select(

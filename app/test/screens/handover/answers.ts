@@ -19,6 +19,7 @@ export const handover: Handover = {
   preparedBy: '712020:admin',
   status: 'preparing',
   defaultSuccessor: null,
+  requestKey: null,
 }
 
 export const states = (counts: Partial<StateCounts>): StateCounts => ({

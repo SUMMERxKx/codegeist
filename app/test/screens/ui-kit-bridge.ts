@@ -41,10 +41,20 @@ export const memoryHistory = (path: string): MemoryHistory => {
   return history
 }
 
-export const bridge: { invoke: Invoke; rendered: ForgeDoc | undefined; history: MemoryHistory } = {
+type Bridge = {
+  invoke: Invoke
+  rendered: ForgeDoc | undefined
+  history: MemoryHistory
+  context: unknown
+  navigations: Record<string, unknown>[]
+}
+
+export const bridge: Bridge = {
   invoke: () => Promise.reject(new Error('The test gave the backend no answer')),
   rendered: undefined,
   history: memoryHistory('/'),
+  context: undefined,
+  navigations: [],
 }
 
 export const installUiKitBridge = (): void => {
@@ -57,6 +67,11 @@ export const installUiKitBridge = (): void => {
         if (command === 'reconcile') bridge.rendered = data['forgeDoc'] as ForgeDoc
         if (command === 'onError') throw data['error']
         if (command === 'createHistory') return Promise.resolve(bridge.history)
+        if (command === 'getContext') return Promise.resolve(bridge.context)
+        if (command === 'navigate') {
+          bridge.navigations.push(data)
+          return Promise.resolve()
+        }
         return undefined
       },
     },
@@ -70,4 +85,9 @@ export const openAt = (path: string): MemoryHistory => {
 
 export const answerInvokes = (invoke: Invoke): void => {
   bridge.invoke = invoke
+}
+
+export const openIn = (extension: Record<string, unknown>): void => {
+  bridge.context = { extension, moduleKey: 'handover-request-panel' }
+  bridge.navigations = []
 }

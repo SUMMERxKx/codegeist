@@ -26,6 +26,14 @@ modules:
       render: native
       displayConditions:
         canAdministerJira: true
+  jira:issuePanel:
+    - key: handover-request-panel
+      title: Handover
+      icon: resource:icons;handover.svg
+      resource: request-panel
+      resolver:
+        function: resolver
+      render: native
   sql:
     - key: main
       engine: mysql
@@ -52,6 +60,10 @@ resources:
     path: src/screens/get-started/index.tsx
   - key: handover
     path: src/screens/handover/index.tsx
+  - key: request-panel
+    path: src/screens/request-panel/index.tsx
+  - key: icons
+    path: static/icons
 permissions:
   scopes:
     - read:jira-work

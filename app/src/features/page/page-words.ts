@@ -164,7 +164,13 @@ const actionWords: Record<Exclude<LogTally['action'], 'move'>, string> = {
   retry: 'Items not moved tried again',
   check: 'Checked again by an admin',
   cancel: 'Cancelled',
+  request_note: 'Page link added to the request as an internal comment',
 }
 
-export const logWords = ({ action, result }: LogTally): string =>
-  action === 'move' ? moveWords[result] : actionWords[action]
+const noteNotAddedWords = 'Page link not added to the request'
+
+export const logWords = ({ action, result }: LogTally): string => {
+  if (action === 'move') return moveWords[result]
+  if (action === 'request_note' && result !== 'ok') return noteNotAddedWords
+  return actionWords[action]
+}

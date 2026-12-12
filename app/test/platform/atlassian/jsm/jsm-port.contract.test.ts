@@ -19,11 +19,17 @@ const routes: Record<keyof JsmPort, string> = {
   listRequiredFields: 'GET /rest/servicedeskapi/servicedesk/1/requesttype/12/field',
   createRequest: 'POST /rest/servicedeskapi/request',
   approversWaiting: 'GET /rest/servicedeskapi/request/ITH-6/approval?limit=50',
+  readRequest: 'GET /rest/servicedeskapi/request/ITH-5',
+  listInternalComments:
+    'GET /rest/servicedeskapi/request/ITH-5/comment?public=false&internal=true&start=0&limit=50',
+  addInternalComment: 'POST /rest/servicedeskapi/request/ITH-5/comment',
 }
 
 const me = '712020:aaaaaaaa-0000-4000-8000-000000000001'
 
 const newRequest = { serviceDeskId: '1', requestTypeId: '12', summary: 'Offboarding: Ines Garcia' }
+
+const pageNote = 'Handover page for HO-3: https://example.atlassian.net/wiki/x/AbCd'
 
 const call: Record<keyof JsmPort, (port: JsmPort) => Promise<unknown>> = {
   listServiceDesks: (port) => port.listServiceDesks(100),
@@ -31,6 +37,9 @@ const call: Record<keyof JsmPort, (port: JsmPort) => Promise<unknown>> = {
   listRequiredFields: (port) => port.listRequiredFields('1', '12'),
   createRequest: (port) => port.createRequest(newRequest),
   approversWaiting: (port) => port.approversWaiting('ITH-6'),
+  readRequest: (port) => port.readRequest('ITH-5'),
+  listInternalComments: (port) => port.listInternalComments('ITH-5'),
+  addInternalComment: (port) => port.addInternalComment('ITH-5', pageNote),
 }
 
 const fakeSite = async () => {
@@ -113,6 +122,29 @@ describe.each(subjects)('JsmPort contract, %s', (_, make) => {
     })
   })
 
+  test('reads a request by its key, answering its work item id and key', async () => {
+    const { port } = await make()
+
+    await expect(port.readRequest('ITH-5')).resolves.toEqual({
+      issueId: '10500',
+      issueKey: 'ITH-5',
+    })
+  })
+
+  test('lists the bodies of a request’s internal comments', async () => {
+    const { port } = await make()
+
+    await expect(port.listInternalComments('ITH-5')).resolves.toEqual([
+      'Laptop to be collected on the last day.',
+    ])
+  })
+
+  test('adds an internal comment to a request', async () => {
+    const { port } = await make()
+
+    await expect(port.addInternalComment('ITH-5', pageNote)).resolves.toBeUndefined()
+  })
+
   const cases = (Object.keys(call) as (keyof JsmPort)[]).flatMap((operation) =>
     portFailures.map((failure): [keyof JsmPort, HttpFailure] => [operation, failure]),
   )
@@ -126,6 +158,39 @@ describe.each(subjects)('JsmPort contract, %s', (_, make) => {
 })
 
 describe('JSM fake keeps state', () => {
+  test('an internal comment added to a request is listed with its others, a public one is not', async () => {
+    const { jsm } = await fakeSite()
+    jsm.state.comments['ITH-5']?.push({ body: 'Seen by the customer', public: true })
+
+    await jsm.addInternalComment('ITH-5', pageNote)
+
+    await expect(jsm.listInternalComments('ITH-5')).resolves.toEqual([
+      'Laptop to be collected on the last day.',
+      pageNote,
+    ])
+  })
+
+  test('a work item outside every service project, or gone, is not a request', async () => {
+    const { jira, jsm } = await fakeSite()
+    const [softwareItem] = jira.state.workItems.filter(({ projectKey }) => projectKey !== 'ITH')
+
+    await expect(jsm.readRequest(String(softwareItem?.key))).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+    await expect(jsm.listInternalComments('ITH-999')).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+    await expect(jsm.addInternalComment('ITH-999', pageNote)).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+  })
+
+  test('a request with no comments lists none', async () => {
+    const { jsm } = await fakeSite()
+
+    await expect(jsm.listInternalComments('ITH-6')).resolves.toEqual([])
+  })
+
   test('a raised request is a work item its reporter can find and delete in Jira', async () => {
     const { jira, jsm } = await fakeSite()
 

@@ -12,7 +12,7 @@ import React, { useState } from 'react'
 import type { Person } from '../../features/handover/find-people'
 import type { StartAnswer } from '../../features/handover/start-handover'
 import { callBackend } from '../ui/call-backend'
-import { personWords, wordsForError } from '../ui/messages'
+import { personWords, startHelperWords, wordsForError } from '../ui/messages'
 import { usePeopleSearch, type PersonOption as Option } from '../ui/use-people-search'
 import type { ErrorCode } from '../../shared/errors'
 
@@ -25,7 +25,9 @@ const optionsFor = (people: Person[]) => people.map(optionFor)
 
 const pickerId = 'handover-leaver'
 
-export const StartSection = ({ onStarted }: { onStarted: (handoverId: string) => void }) => {
+type Props = { requestKey?: string; onStarted: (answer: StartAnswer) => void }
+
+export const StartSection = ({ requestKey, onStarted }: Props) => {
   const people = usePeopleSearch(optionsFor)
   const [picked, setPicked] = useState<Option | undefined>()
   const [starting, setStarting] = useState(false)
@@ -35,13 +37,14 @@ export const StartSection = ({ onStarted }: { onStarted: (handoverId: string) =>
     if (!picked) return
     setStarting(true)
     setStartFailed(undefined)
-    void callBackend<StartAnswer>('startHandover', { leaverAccountId: picked.value }).then(
-      (answer) => {
-        setStarting(false)
-        if (answer.ok) onStarted(answer.value.handoverId)
-        else setStartFailed(answer.code)
-      },
-    )
+    const leaverAccountId = picked.value
+    const choice: Record<string, string> =
+      requestKey === undefined ? { leaverAccountId } : { leaverAccountId, requestKey }
+    void callBackend<StartAnswer>('startHandover', choice).then((answer) => {
+      setStarting(false)
+      if (answer.ok) onStarted(answer.value)
+      else setStartFailed(answer.code)
+    })
   }
 
   return (
@@ -62,9 +65,7 @@ export const StartSection = ({ onStarted }: { onStarted: (handoverId: string) =>
               setStartFailed(undefined)
             }}
           />
-          <HelperMessage>
-            Finds deactivated people too. If they already have an open handover, it opens instead.
-          </HelperMessage>
+          <HelperMessage>{startHelperWords(requestKey !== undefined)}</HelperMessage>
         </Stack>
         <LoadingButton
           appearance="primary"

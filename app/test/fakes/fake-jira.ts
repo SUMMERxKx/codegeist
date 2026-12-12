@@ -50,6 +50,7 @@ export type FakeVersion = NamedObject & {
 
 export type JiraState = {
   globalPermissions: GlobalPermission[]
+  agentIn: string[]
   users: JiraUser[]
   myself: Myself
   projects: FakeProject[]
@@ -170,6 +171,11 @@ export const fakeJira = (initial: JiraState): FakeJira => {
       }),
     hasGlobalPermission: (permission) =>
       answer('hasGlobalPermission', () => state.globalPermissions.includes(permission)),
+    hasPermissionOn: (issueKey) =>
+      answer('hasPermissionOn', () => {
+        const item = state.workItems.find(({ key }) => key === issueKey) ?? notVisible()
+        return state.agentIn.includes(item.projectKey)
+      }),
     listUsers: (max) =>
       answer('listUsers', () => state.users.slice(0, max).map((user) => ({ ...user }))),
     getMyself: () => answer('getMyself', () => ({ ...state.myself })),
@@ -480,7 +486,11 @@ const recordedItems = (
     ...fields,
   }))
 
-const keyPrefix = ({ key }: WorkItem) => key.split('-')[0] ?? ''
+const projectOfKey = (key: string) => key.split('-')[0] ?? ''
+
+const keyPrefix = ({ key }: WorkItem) => projectOfKey(key)
+
+export const recordedRequestKey = 'ITH-5'
 
 export const jiraStateFrom = async (recordings: Recordings): Promise<JiraState> => {
   const jira = jiraAdapter(recordedHttp(recordings))
@@ -517,6 +527,9 @@ export const jiraStateFrom = async (recordings: Recordings): Promise<JiraState> 
   })
   return {
     globalPermissions: (await jira.hasGlobalPermission('ADMINISTER')) ? ['ADMINISTER'] : [],
+    agentIn: (await jira.hasPermissionOn(recordedRequestKey, 'SERVICEDESK_AGENT'))
+      ? [projectOfKey(recordedRequestKey)]
+      : [],
     users: await jira.listUsers(1000),
     myself,
     projects,

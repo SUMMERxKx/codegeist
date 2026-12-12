@@ -48,6 +48,7 @@ export const preparedSite = async (): Promise<ApplySite> => {
     leaverName: 'Ines Garcia',
     startedBy: approver.accountId,
     source: 'admin_page',
+    requestKey: null,
   })
   const ref = { handoverId: started.handover.id }
   await untilSettled(() => scanHandover(site, ref))

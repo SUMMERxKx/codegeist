@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { parse } from 'yaml'
+import { handoverPageKey } from '../src/screens/request-panel/open-plan'
 
-type Page = { resource: string; resolver: { function: string } }
+type Page = { key: string; resource: string; resolver: { function: string } }
 
 type Manifest = {
   modules: {
@@ -12,6 +13,7 @@ type Manifest = {
     trigger: { function: string }[]
     'jira:adminPage': Page[]
     'jira:globalPage': (Page & { displayConditions?: Record<string, unknown> })[]
+    'jira:issuePanel': (Page & { icon: string })[]
   }
   resources: { key: string; path: string }[]
   permissions: { scopes: string[] }
@@ -20,7 +22,11 @@ type Manifest = {
 const app = join(import.meta.dirname, '..')
 const manifest = parse(readFileSync(join(app, 'manifest.yml'), 'utf8')) as Manifest
 
-const pages = [...manifest.modules['jira:adminPage'], ...manifest.modules['jira:globalPage']]
+const pages = [
+  ...manifest.modules['jira:adminPage'],
+  ...manifest.modules['jira:globalPage'],
+  ...manifest.modules['jira:issuePanel'],
+]
 
 const documentedScopes = readFileSync(join(app, '..', 'docs', 'scopes.md'), 'utf8')
   .split('\n')
@@ -59,6 +65,19 @@ describe('manifest', () => {
     expect(manifest.modules['jira:globalPage']).toEqual([
       expect.objectContaining({ displayConditions: { canAdministerJira: true } }),
     ])
+  })
+
+  test('the request panel’s icon is a file in a declared resource', () => {
+    for (const { icon } of manifest.modules['jira:issuePanel']) {
+      const [, key, file] = /^resource:([^;]+);(.+)$/.exec(icon) ?? []
+      const resource = manifest.resources.find((declared) => declared.key === key)
+      expect(resource, icon).toBeDefined()
+      expect(existsSync(join(app, String(resource?.path), String(file))), icon).toBe(true)
+    }
+  })
+
+  test('the request panel opens the plan in the Handover page it names', () => {
+    expect(manifest.modules['jira:globalPage'].map(({ key }) => key)).toEqual([handoverPageKey])
   })
 
   test('migrations are consumed from the queue that schema.ts pushes to', () => {

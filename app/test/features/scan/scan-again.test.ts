@@ -94,6 +94,7 @@ describe('scanning a handover again', () => {
         leaverName: null,
         startedBy: me,
         source: 'admin_page',
+        requestKey: null,
       }),
     ).resolves.toMatchObject({ created: false, handover: { id: handover.id } })
   })
