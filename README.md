@@ -8,10 +8,13 @@ An Atlassian Codegeist 2026 entry. When someone leaves a company, Handover finds
 - `docs/devpost/` text for each Devpost submission field
 - `docs/demo/` video script and demo data story
 - `docs/decisions.md` decisions made along the way
+- `docs/release-notes.md` what is deployed to production
 - `docs/engineering.md` how code is written here: read this first
 - `docs/adr/` the reason behind each decision
 - `experiments/` throwaway tests, never shipped
 
 ## Install
 
-The installation link goes here once the app is deployed.
+Installation link (production, for site admins): INSTALLATION_LINK
+
+Install it in Jira and in Confluence, then follow [docs/devpost/testing-instructions.md](docs/devpost/testing-instructions.md). Production deployments are listed in [docs/release-notes.md](docs/release-notes.md).
