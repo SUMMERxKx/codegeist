@@ -13,7 +13,7 @@ type Manifest = {
     trigger: { function: string }[]
     'jira:adminPage': Page[]
     'jira:globalPage': (Page & { displayConditions?: Record<string, unknown> })[]
-    'jira:issuePanel': (Page & { icon: string })[]
+    'jira:issuePanel': (Page & { icon: string; displayConditions?: Record<string, unknown> })[]
   }
   resources: { key: string; path: string }[]
   permissions: { scopes: string[] }
@@ -64,6 +64,12 @@ describe('manifest', () => {
   test('the Handover page in the Apps menu is shown only to Jira admins', () => {
     expect(manifest.modules['jira:globalPage']).toEqual([
       expect.objectContaining({ displayConditions: { canAdministerJira: true } }),
+    ])
+  })
+
+  test('the request panel is shown only on work items in service projects', () => {
+    expect(manifest.modules['jira:issuePanel']).toEqual([
+      expect.objectContaining({ displayConditions: { projectType: 'service_desk' } }),
     ])
   })
 
