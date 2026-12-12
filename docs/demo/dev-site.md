@@ -7,7 +7,7 @@ Handover's development install, and what was observed on it. Facts here come fro
 | | |
 |---|---|
 | App | Handover, `ari:cloud:ecosystem::app/2668b3ed-7b2c-48f9-8da0-f56cb001535b` |
-| Environment | development, app version 4 (4.5.0 since C5) |
+| Environment | development, app version 4 (4.9.0 since the Rovo agent) |
 | Site | `one-atlas-fjho.atlassian.net` |
 | Installed in | Jira (installation `89c89ee1-d03d-4156-808a-01bf4c996547`) and Confluence (installation `40f79fd1-c994-490f-a496-b9e52d4b609c`) |
 | Installed on | 2026-12-11 |
@@ -195,3 +195,25 @@ C6 had not been deployed to development when this was written. It adds a `jira:i
 ### What to check in the logs
 
 In `forge logs -e development`, opening the panel logs `{"route":"getRequestPanel","outcome":"ok","handoverId":…,"status":"done","note":"added"}`. Starting from it logs `"fromRequest":true`. A person who is not a Jira admin gets `"outcome":"NOT_ALLOWED"` and the panel explains that only Jira admins can use Handover there.
+
+## The Rovo agent
+
+On 2026-12-12, main at `7ffda17` (the Rovo agent, with C6, C7 and Gate B before it) was deployed to development as version 4.9.0. The agent adds a `rovo:agent` module, eight `action` modules and no scope, so it is a minor version and applies to the existing installs without an upgrade. `forge install list` shows the Jira and Confluence installations on version 4, up to date. No Rovo chat had run on 4.9.0 when this was written, so nothing is recorded here yet as observed ([ADR 0014](../adr/0014-rovo-agent.md)).
+
+### Trying it
+
+Rovo must be on for the site. In Rovo chat, choose **Handover assistant**:
+
+1. With the switch off, as it is after install, ask **What did I inherit?**, **Which handovers are open?** and **What does Test Leaver own?** All three answer. Ask it to start a handover for Test Leaver: it says AI may not change handovers.
+2. As a Jira admin, turn on **Get started → 5. AI in Rovo chat → Let AI help prepare handovers**.
+3. Ask it to start a handover for Test Leaver with a reason, to continue until the plan is ready, to give one item to another person with a reason, and to submit the plan.
+4. As a Jira admin, open the plan. The approval view lists the changes made through AI, each with its reason. Approve and apply only there.
+
+### What to check in the logs
+
+Each action writes one line to `forge logs -e development`, with no name or title in it: `{"route":"ai:handover-my-inheritance","outcome":"ok",...}`. Three things were not known before the first chat:
+
+- **Who is asking.** The code reads the person chatting from `context.principal.accountId`. What did I inherit? is open to anyone signed in, so `"outcome":"ok"` on `ai:handover-my-inheritance` shows the account id arrived. `NOT_ALLOWED` there means it did not.
+- **Acting as the person chatting.** Every product call is `asUser`. If Rovo chat asks the person to allow access before the first answer, or the logs show an authentication error, Forge wants consent first. Note which, and whether the answer came after allowing.
+- **Time.** `ai:handover-continue` stops starting slices after 10 seconds and says to call it again. A Forge timeout in the logs, or a continue that never answers, means the action's time limit is shorter than that.
+
