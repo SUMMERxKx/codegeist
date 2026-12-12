@@ -25,7 +25,7 @@ export type PageContent = {
 // Forge SQL answers stop at 4 MiB, so items are read one successor at a time, each up to a limit.
 const successorParts = async (ports: PagePorts, handoverId: string) => {
   const parts: SuccessorPart[] = []
-  for (const { accountId, count } of await ports.items.successors(handoverId)) {
+  for (const { accountId, count } of await ports.items.successors(handoverId, 'admin')) {
     parts.push({
       accountId,
       count,
@@ -40,7 +40,7 @@ export const pageContent = async (
   handover: Handover,
   siteUrl: string | null,
 ): Promise<PageContent> => {
-  const tally = await ports.items.tally(handover.id)
+  const tally = await ports.items.tally(handover.id, 'admin')
   const approval = await ports.actionLog.latest(handover.id, 'approve')
   return {
     handover,

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { parse } from 'yaml'
+import { prepareHandoversModule } from '../src/platform/atlassian/app-permission'
 import { handoverPageKey } from '../src/screens/request-panel/open-plan'
 
 type Page = { key: string; resource: string; resolver: { function: string } }
@@ -13,6 +14,7 @@ type Manifest = {
     trigger: { function: string }[]
     'jira:adminPage': Page[]
     'jira:globalPage': (Page & { displayConditions?: Record<string, unknown> })[]
+    'jira:globalPermission': Record<string, unknown>[]
     'jira:issuePanel': (Page & { icon: string; displayConditions?: Record<string, unknown> })[]
   }
   resources: { key: string; path: string }[]
@@ -61,9 +63,25 @@ describe('manifest', () => {
     for (const { path } of manifest.resources) expect(existsSync(join(app, path)), path).toBe(true)
   })
 
-  test('the Handover page in the Apps menu is shown only to Jira admins', () => {
+  test('the Handover page in the Apps menu is shown only to Jira admins and preparers', () => {
     expect(manifest.modules['jira:globalPage']).toEqual([
-      expect.objectContaining({ displayConditions: { canAdministerJira: true } }),
+      expect.objectContaining({
+        displayConditions: {
+          or: [{ canAdministerJira: true }, { hasGlobalPermission: prepareHandoversModule }],
+        },
+      }),
+    ])
+  })
+
+  test('Prepare handovers is declared under the key the access check asks Jira about, granted to nobody at install', () => {
+    expect(manifest.modules['jira:globalPermission']).toEqual([
+      {
+        key: prepareHandoversModule,
+        name: 'Prepare handovers',
+        description: expect.any(String) as unknown,
+        anonymousAllowed: false,
+        defaultGrants: ['none'],
+      },
     ])
   })
 

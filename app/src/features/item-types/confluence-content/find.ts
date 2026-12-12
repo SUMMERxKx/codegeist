@@ -13,7 +13,7 @@ const itemTypeOf: Record<ContentType, ItemType> = {
 
 export const findConfluenceContent = defineCollector<string | null>({
   first: null,
-  collect: async ({ confluence }, leaver, cursor) => {
+  collect: async ({ confluence }, { leaver }, cursor) => {
     const page = await confluence.findContentOwnedBy(leaver, cursor)
     return {
       found: page.values.map(({ id, type, title, spaceKey, path }) => ({

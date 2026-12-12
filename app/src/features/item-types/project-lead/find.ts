@@ -2,7 +2,7 @@ import { defineCollector } from '../collector'
 
 export const findProjectLeads = defineCollector<number>({
   first: 0,
-  collect: async ({ jira }, leaver, startAt) => {
+  collect: async ({ jira }, { leaver }, startAt) => {
     const page = await jira.listProjects(startAt)
     return {
       found: page.values

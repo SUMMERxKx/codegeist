@@ -18,7 +18,7 @@ const toEntry = (row: SqlRow): LogEntry => ({
   result: row['result'] as LogEntry['result'],
   from: textOrNull(row['from_account_id']),
   to: textOrNull(row['to_account_id']),
-  detail: textOrNull(row['detail']) as LogEntry['detail'],
+  detail: textOrNull(row['detail']),
 })
 
 export const actionLogIn = (sql: SqlPort): ActionLogPort => ({

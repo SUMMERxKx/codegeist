@@ -6,7 +6,7 @@ import { suggestStepKey } from '../../../src/features/suggest/suggest-cursor'
 import { checkedPerItem } from '../../../src/features/suggest/pick-successors'
 import { teammateLimit } from '../../../src/features/suggest/team-evidence'
 import { leaseMs, sliceBudgetMs } from '../../../src/platform/steps/run-slice'
-import { devSite } from '../../fakes/dev-site'
+import { devSite, siteAdmin } from '../../fakes/dev-site'
 import { rateLimitSeconds } from '../../fakes/failures'
 import { makeSlice, readySite, untilSettled } from '../sample/sample-site'
 import {
@@ -290,7 +290,7 @@ describe('when Teamwork Graph cannot help', () => {
       { accountId: sam, score: 9, reasons: [commented(2), leadsPay] },
       { accountId: ana, score: 3, reasons: [commented(1)] },
     ])
-    await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+    await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toMatchObject({
       suggest: { finished: true, team: 'unavailable' },
     })
   })
@@ -305,7 +305,7 @@ describe('when Teamwork Graph cannot help', () => {
       await suggestAll(site, handover.id)
 
       expect(everySuggestion(site, handover.id).join('\n')).not.toContain('same_team')
-      await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+      await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toMatchObject({
         suggest: { team: 'unavailable' },
       })
     },
@@ -318,7 +318,7 @@ describe('when Teamwork Graph cannot help', () => {
 
     await suggestAll(site, handover.id)
 
-    await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+    await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toMatchObject({
       suggest: { finished: true, team: 'none' },
     })
   })
@@ -330,7 +330,7 @@ describe('when Teamwork Graph cannot help', () => {
 
     await suggestAll(site, handover.id)
 
-    await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+    await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toMatchObject({
       suggest: { team: 'none' },
     })
   })
@@ -577,8 +577,10 @@ describe('the plan on the developer site, end to end', () => {
     sampleItem.commentAuthors.push(ana)
     samplePage.editors.push(ana)
 
-    await expect(scanAgain(site, { handoverId: handover.id })).resolves.toEqual({ restarted: true })
-    await untilSettled(() => scanHandover(site, { handoverId: handover.id }))
+    await expect(scanAgain(site, siteAdmin, { handoverId: handover.id })).resolves.toEqual({
+      restarted: true,
+    })
+    await untilSettled(() => scanHandover(site, siteAdmin, { handoverId: handover.id }))
     withoutGraph(site)
     await suggestAll(site, handover.id)
 

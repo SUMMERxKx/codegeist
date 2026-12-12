@@ -54,6 +54,20 @@ export const choose = async (select: ForgeDoc | undefined, option: unknown): Pro
   await settle()
 }
 
+export const fire = async (
+  node: ForgeDoc | undefined,
+  handler: string,
+  event: unknown,
+): Promise<void> => {
+  const run = node?.props[handler]
+  if (typeof run !== 'function') throw new Error(`No ${handler}`)
+  await act(() => {
+    ;(run as (event: unknown) => void)(event)
+    return Promise.resolve()
+  })
+  await settle()
+}
+
 export const withText = (doc: ForgeDoc, type: string, text: string): ForgeDoc | undefined =>
   ofType(doc, type).find((node) => textOf(node).includes(text))
 

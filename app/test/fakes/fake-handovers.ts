@@ -83,9 +83,10 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
       }
       return Promise.resolve(row !== undefined)
     },
-    listRecent: () =>
+    listRecent: (preparedBy) =>
       Promise.resolve(
-        [...state.rows]
+        state.rows
+          .filter((row) => preparedBy === null || row.preparedBy === preparedBy)
           .sort((a, b) => b.touched - a.touched)
           .slice(0, 50)
           .map((row) => ({
@@ -116,6 +117,14 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
         Object.assign(row, { defaultSuccessor: accountId, touched: clock })
       }
       return Promise.resolve()
+    },
+    setPreparer: (id, status, preparedBy) => {
+      const row = state.rows.find((stored) => stored.id === id && stored.status === status)
+      if (row) {
+        clock += 1
+        Object.assign(row, { preparedBy, touched: clock })
+      }
+      return Promise.resolve(row !== undefined)
     },
     isLeaving: (accountId) => Promise.resolve(openFor(accountId) !== undefined),
     pageOf: (id) =>

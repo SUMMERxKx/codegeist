@@ -51,7 +51,7 @@ describe('approving a plan', () => {
 
   test('a plan that changed after the admin opened it is a conflict', async () => {
     const ready = await checkedSite()
-    const { review } = await getPlan(ready.site, ready.ref)
+    const { review } = await getPlan(ready.site, approver, ready.ref)
     await ready.site.actionLog.add({
       handoverId: ready.ref.handoverId,
       itemId: null,

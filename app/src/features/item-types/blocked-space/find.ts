@@ -2,7 +2,7 @@ import { defineCollector } from '../collector'
 
 export const findBlockedSpaces = defineCollector<string | null>({
   first: null,
-  collect: async ({ confluence }, _leaver, cursor) => {
+  collect: async ({ confluence }, _search, cursor) => {
     const page = await confluence.listSpacesBlockingApps(cursor)
     return {
       found: page.values.map(({ id, key, name }) => ({

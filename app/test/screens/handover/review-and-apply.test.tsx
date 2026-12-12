@@ -1,6 +1,7 @@
 import React, { act } from 'react'
 import { describe, expect, test } from 'vitest'
 import type { Plan } from '../../../src/features/handover/get-plan'
+import { longestSendBackNote } from '../../../src/features/review/send-back'
 import { HandoverApp } from '../../../src/screens/handover/handover-app'
 import { searchDelayMs } from '../../../src/screens/ui/use-people-search'
 import { cannotMove } from '../../../src/shared/cannot-move'
@@ -8,6 +9,7 @@ import type { Step } from '../../../src/shared/step'
 import { fakeBackend, never } from '../backend'
 import {
   choose,
+  fire,
   ofType,
   press,
   renderScreen,
@@ -64,16 +66,6 @@ const searchIn = async (select: ForgeDoc | undefined, text: string) => {
   await act(async () => {
     ;(onInputChange as (value: string) => void)(text)
     await new Promise((resolve) => setTimeout(resolve, searchDelayMs + 20))
-  })
-  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
-}
-
-const fire = async (node: ForgeDoc | undefined, handler: string, event: unknown) => {
-  const run = node?.props[handler]
-  if (typeof run !== 'function') throw new Error(`No ${handler}`)
-  await act(() => {
-    ;(run as (event: unknown) => void)(event)
-    return Promise.resolve()
   })
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 }
@@ -402,11 +394,47 @@ describe('approving the plan', () => {
     await press(withText(doc(), 'Button', 'Check again'))
     expect(backend.calls('checkPlan')).toHaveLength(2)
 
-    backend.answer('getPlan', ok(scannedPlan))
+    backend.answer('getPlan', ok(planIn('sent_back')))
     await press(withText(doc(), 'Button', 'Send back'))
+    expect(textOf(withText(doc(), 'Modal', 'Send this plan back?') ?? doc())).toContain(
+      'It goes back to Ines Garcia to change.',
+    )
+    expect(ofType(doc(), 'TextArea')[0]?.props['maxLength']).toBe(longestSendBackNote)
+    await fire(ofType(doc(), 'TextArea')[0], 'onChange', {
+      target: { value: 'Who takes the dashboards?' },
+    })
+    await press(withText(doc(), 'LoadingButton', 'Send back'))
 
-    expect(backend.calls('sendBack')).toEqual([['sendBack', { handoverId: handover.id }]])
+    expect(backend.calls('sendBack')).toEqual([
+      ['sendBack', { handoverId: handover.id, note: 'Who takes the dashboards?' }],
+    ])
+    expect(ofType(doc(), 'Modal')).toEqual([])
     expect(withText(doc(), 'LoadingButton', 'Submit for approval')).toBeDefined()
+  })
+
+  test('Send back can be called off, and a refusal or busy plan keeps the dialog open', async () => {
+    const backend = openPlan({
+      getPlan: ok(waitingPlan()),
+      checkPlan: step({ state: 'done', done: 10, total: 10 }),
+    })
+    backend.answer('sendBack', refused('CONFLICT'), ok({ sentBack: false }))
+    const doc = await renderScreen(<HandoverApp />)
+
+    await press(withText(doc(), 'Button', 'Send back'))
+    await press(withText(doc(), 'Button', 'Keep reviewing'))
+    expect(ofType(doc(), 'Modal')).toEqual([])
+    expect(backend.calls('sendBack')).toEqual([])
+
+    await press(withText(doc(), 'Button', 'Send back'))
+    await press(withText(doc(), 'LoadingButton', 'Send back'))
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('The plan was not sent back')
+    await press(withText(doc(), 'LoadingButton', 'Send back'))
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('Not sent back yet')
+    expect(backend.calls('sendBack')[0]).toEqual([
+      'sendBack',
+      { handoverId: handover.id, note: '' },
+    ])
+    expect(ofType(doc(), 'Modal')).toHaveLength(1)
   })
 
   test('a plan changed by someone else, or a busy step, is explained and nothing starts', async () => {
@@ -542,6 +570,69 @@ describe('applying the plan', () => {
     expect(textOf(statusCell(doc(), runbook))).toContain('Atlassian turned this down.')
     expect(pickerIn(successorCell(doc(), runbook))).toBeUndefined()
     expect(jiraItems.items).toHaveLength(2)
+  })
+})
+
+describe('changing who prepares', () => {
+  const dialog = (doc: ForgeDoc) => ofType(doc, 'Modal')[0]
+
+  test('an admin picks a new preparer, is told what they will see, and the plan reloads', async () => {
+    const backend = openPlan({
+      findPeople: ok(found),
+      changePreparer: ok({ changed: true }),
+    })
+    const doc = await renderScreen(<HandoverApp />)
+    const plansBefore = backend.calls('getPlan').length
+
+    await press(withText(doc(), 'Button', 'Change preparer'))
+    expect(textOf(dialog(doc()) as ForgeDoc)).toContain(
+      'The new preparer sees none of the current preparer’s finds.',
+    )
+    expect(withText(doc(), 'LoadingButton', 'Change preparer')?.props['isDisabled']).toBe(true)
+    await searchIn(ofType(dialog(doc()) as ForgeDoc, 'Select')[0], 'Sam')
+    expect(
+      ofType(dialog(doc()) as ForgeDoc, 'Select')[0]?.props['options'] as { label: string }[],
+    ).toHaveLength(2)
+    await choose(ofType(dialog(doc()) as ForgeDoc, 'Select')[0], {
+      label: 'Sam Okafor · sam@example.com',
+      value: sam,
+    })
+    expect(textOf(dialog(doc()) as ForgeDoc)).not.toContain('Unnamed account')
+    await press(withText(doc(), 'LoadingButton', 'Change preparer'))
+
+    expect(backend.calls('changePreparer')).toEqual([
+      ['changePreparer', { handoverId: handover.id, accountId: sam }],
+    ])
+    expect(dialog(doc())).toBeUndefined()
+    expect(backend.calls('getPlan').length).toBeGreaterThan(plansBefore)
+  })
+
+  test('a busy plan or a refusal keeps the dialog open and says why; Keep the preparer closes it', async () => {
+    const backend = openPlan({ findPeople: ok(found) })
+    backend.answer('changePreparer', ok({ changed: false }), refused('OWN_HANDOVER'))
+    const doc = await renderScreen(<HandoverApp />)
+
+    await press(withText(doc(), 'Button', 'Change preparer'))
+    await searchIn(ofType(dialog(doc()) as ForgeDoc, 'Select')[0], 'Sam')
+    await choose(ofType(dialog(doc()) as ForgeDoc, 'Select')[0], { label: 'Sam', value: sam })
+    await press(withText(doc(), 'LoadingButton', 'Change preparer'))
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('Not changed yet')
+    await press(withText(doc(), 'LoadingButton', 'Change preparer'))
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('The preparer was not changed')
+    await press(withText(doc(), 'Button', 'Keep the preparer'))
+
+    expect(dialog(doc())).toBeUndefined()
+  })
+
+  test('is offered on a waiting plan, and not once applying', async () => {
+    openPlan({ getPlan: ok(planIn('waiting')), checkPlan: never })
+    const waiting = await renderScreen(<HandoverApp />)
+    expect(withText(waiting(), 'Button', 'Change preparer')).toBeDefined()
+
+    openPlan({ getPlan: ok(planIn('applying')), applyHandover: never })
+    const applying = await renderScreen(<HandoverApp />)
+    expect(ofType(applying(), 'Lozenge').map((lozenge) => textOf(lozenge))[0]).toBe('Applying')
+    expect(withText(applying(), 'Button', 'Change preparer')).toBeUndefined()
   })
 })
 

@@ -51,7 +51,7 @@ Example: every product answer goes through `errorForAnswer` in `platform/atlassi
 | Turn a code into words | `screens/ui/messages.ts` |
 | Call the backend from a screen | `callBackend` in `screens/ui/call-backend.ts` |
 | Read a screen call's input | The route's `readInput`, run by `runRoute` after the access check |
-| Add a backend call for a screen | A function in its feature folder, plus one line in `entry/resolvers.ts` |
+| Add a backend call for a screen | A function in its feature folder, plus one route in `entry/routes.ts` with who may call it, and its name in `test/entry/routes.test.ts` |
 
 ## 5. Every product call goes through one port, tested with fakes
 
@@ -83,6 +83,7 @@ app/
       ui/             messages.ts, call-backend.ts and use-steps.ts, shared by every screen
     entry/            what the manifest calls. Thin: maps names to feature functions
       resolvers.ts
+      routes.ts
       jobs.ts
     features/         what Handover does, one folder per job
       access/         the access check through Jira

@@ -5,7 +5,7 @@ import type {
   Refusal,
   StateCounts,
 } from '../../features/handover/item-state'
-import type { PersonLabel } from '../../features/handover/people-labels'
+import type { PeopleLabels, PersonLabel } from '../../features/handover/people-labels'
 import type { Handover, HandoverStatus } from '../../features/handover/list-handovers'
 import type { NoteState } from '../../features/request/get-request-panel'
 import type { SkipReason as ScanSkipReason } from '../../features/item-types/collector'
@@ -29,7 +29,8 @@ export const checkLabels: Record<Check | 'jiraAdmin', string> = {
 }
 
 const errorWords: Record<ErrorCode, string> = {
-  NOT_ALLOWED: 'You do not have permission for this.',
+  NOT_ALLOWED:
+    'You do not have permission for this. Preparing a handover needs the Prepare handovers permission, and approving one needs a Jira admin.',
   INVALID_INPUT: 'Handover could not read that request. Reload the page and try again.',
   NOT_VISIBLE:
     'The product answered "not found". It may not be on this site, or you cannot see it.',
@@ -42,6 +43,12 @@ const errorWords: Record<ErrorCode, string> = {
   SCHEMA_NOT_READY: 'The database is still being set up. Try again in a minute.',
   NO_PAGE_SPACE:
     'No space is chosen for handover pages. A Jira admin chooses one in Get started, under Where handover pages go.',
+  LOCKED:
+    'This plan is waiting for a Jira admin to approve it, so it cannot be changed. The admin approves it or sends it back to you.',
+  OWN_HANDOVER:
+    'You cannot prepare your own handover. Ask a Jira admin or another preparer to start it.',
+  OTHER_PREPARER:
+    'This person already has an open handover that someone else prepares. Ask them, or a Jira admin, to carry it on.',
   UNKNOWN: 'Something went wrong. Try again, and check the app logs if it keeps happening.',
 }
 
@@ -237,10 +244,11 @@ const stateWords: Partial<Record<ItemState, string>> = {
 export const itemStateWords = (state: ItemState, reason: ItemReason | null): string | undefined =>
   reason !== null && state !== 'changed' ? itemReasonWords(reason) : stateWords[state]
 
-export const personWords = (accountId: string, label: PersonLabel | undefined): string => {
-  const name = label?.name === undefined || label.name === '' ? 'Unnamed account' : label.name
-  return `${name} · ${label?.email ?? accountId}`
-}
+const nameWords = (label: PersonLabel | undefined): string =>
+  label?.name === undefined || label.name === '' ? 'Unnamed account' : label.name
+
+export const personWords = (accountId: string, label: PersonLabel | undefined): string =>
+  `${nameWords(label)} · ${label?.email ?? accountId}`
 
 export const noSuccessorChosenWords = 'Nobody yet'
 
@@ -387,6 +395,7 @@ type Appearance = 'default' | 'inprogress' | 'moved' | 'new' | 'removed' | 'succ
 export const statusLozenges: Record<HandoverStatus, { words: string; appearance: Appearance }> = {
   scanning: { words: 'Scanning', appearance: 'inprogress' },
   preparing: { words: 'Preparing', appearance: 'new' },
+  sent_back: { words: 'Sent back', appearance: 'removed' },
   waiting: { words: 'Waiting', appearance: 'moved' },
   applying: { words: 'Applying', appearance: 'inprogress' },
   done: { words: 'Done', appearance: 'success' },
@@ -510,10 +519,10 @@ export const startHelperWords = (fromRequest: boolean): string =>
     ? 'Finds deactivated people too. If they already have an open handover, it is linked to this request instead.'
     : 'Finds deactivated people too. If they already have an open handover, it opens instead.'
 
-export const panelNotAllowedTitle = 'Only Jira admins can use Handover here'
+export const panelNotAllowedTitle = 'You cannot prepare handovers yet'
 
 export const panelNotAllowedWords =
-  'A Jira admin can start a handover from this request, or follow the one started here. Ask a Jira admin to open this panel.'
+  'People with the Prepare handovers permission, and Jira admins, can start a handover from this request or follow the one started here. A Jira admin grants the permission in Global permissions.'
 
 export const panelNotRequestTitle = 'Handover cannot use this work item'
 
@@ -528,6 +537,7 @@ export const panelStartWords =
 export const panelStageWords: Record<HandoverStatus, string> = {
   scanning: 'Finding what they own. Nothing has moved yet.',
   preparing: 'Being prepared. Nothing has moved yet.',
+  sent_back: 'Sent back to the preparer for changes. Nothing has moved yet.',
   waiting: 'Waiting for a Jira admin to approve. Nothing has moved yet.',
   applying: 'Moving items to their successors.',
   done: 'Finished.',
@@ -563,3 +573,60 @@ export const linkedElsewhereWords = (number: number, requestKey: string | null):
     : `HO-${number} is already open for them, linked to request ${requestKey}. Follow it there, or open the plan.`
 
 export const refreshWords = 'Refresh'
+
+export const preparedByWords = (preparedBy: string, people: PeopleLabels): string =>
+  `Prepared by ${personWords(preparedBy, people[preparedBy])}.`
+
+export const cannotPrepareTitle = 'You cannot prepare handovers yet'
+
+export const cannotPrepareWords =
+  'Handover is for the people who prepare handovers, such as engineering managers, Scrum Masters and project managers, and for Jira admins, who approve them. Ask a Jira admin to grant you Prepare handovers in Jira’s Global permissions.'
+
+export const preparerIntroWords =
+  'You prepare: find what a leaver owns and choose who takes each item. A Jira admin checks your plan, approves it and moves the items.'
+
+export const yourHandoversWords = 'Your handovers'
+
+export const waitingForYouWords = 'Waiting for your approval'
+
+export const planNotVisibleWords =
+  'This is not a handover you prepare, or it no longer exists. Preparers open the handovers they started. Jira admins open every handover.'
+
+export const hiddenItemsWords = (count: number): string =>
+  `${itemsWords(count)} more ${count === 1 ? 'was' : 'were'} found by a Jira admin, and only an admin may see ${count === 1 ? 'it' : 'them'}. The approving admin chooses ${count === 1 ? 'its' : 'their'} successor.`
+
+export const sentBackTitle = 'Sent back for changes'
+
+export const sentBackWords = (by: string, people: PeopleLabels): string =>
+  `${nameWords(people[by])} sent this plan back. Make the changes, then submit it again.`
+
+export const sendBackWords = (preparedBy: string, people: PeopleLabels): string =>
+  `It goes back to ${nameWords(people[preparedBy])} to change. Nothing moves until it is submitted and approved again.`
+
+export const sendBackHelperWords = 'Optional. Say what to change. The preparer sees it on the plan.'
+
+export const waitingTitle = 'Waiting for approval'
+
+export const waitingWords =
+  'A Jira admin checks every item again as themselves, then approves the plan or sends it back to you with a note. It cannot be changed while it waits.'
+
+export const applyingByAdminWords = (done: number, total: number): string =>
+  `A Jira admin is moving the items: ${done} of ${total} done. You can follow it here.`
+
+export const pageByAdminWords =
+  'A Jira admin writes the handover page when they approve the plan, and keeps it current while it applies.'
+
+export const preparersTitle = 'Who prepares handovers'
+
+export const preparersWords =
+  'People with the Prepare handovers permission start handovers, choose successors and submit plans. You approve and apply them. Grant the permission to groups in Jira’s Global permissions.'
+
+export const globalPermissionsWords = 'Open Global permissions'
+
+export const globalPermissionsPath = '/secure/admin/GlobalPermissions!default.jspa'
+
+export const panelPreparedElsewhereWords = (preparedBy: string): string =>
+  `Prepared by ${preparedBy}. Only they and Jira admins can open the plan.`
+
+export const changePreparerWords =
+  'The new preparer sees none of the current preparer’s finds. They scan again to see what Jira shows them, and an admin chooses successors for the rest. Pick someone who holds Prepare handovers.'

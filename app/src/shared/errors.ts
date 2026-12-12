@@ -9,6 +9,9 @@ export type ErrorCode =
   | 'PRODUCT_UNAVAILABLE'
   | 'SCHEMA_NOT_READY'
   | 'NO_PAGE_SPACE'
+  | 'LOCKED'
+  | 'OWN_HANDOVER'
+  | 'OTHER_PREPARER'
   | 'UNKNOWN'
 
 export class AppError extends Error {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { getPlan } from '../../../src/features/handover/get-plan'
 import { editItem } from '../../../src/features/review/edit-item'
 import { longestNote, readItemEdit, type Edit } from '../../../src/features/review/item-edit'
-import { sendBack } from '../../../src/features/review/send-back'
+import { longestSendBackNote, readSendBack, sendBack } from '../../../src/features/review/send-back'
 import {
   readDefaultChoice,
   setDefaultSuccessor,
@@ -127,14 +127,14 @@ describe('reviewing a plan', () => {
     const page = itemOf(prepared.site, 'page')
 
     await expect(edit(prepared, page.id, { field: 'note', note: 'late' })).rejects.toMatchObject({
-      code: 'INVALID_INPUT',
+      code: 'LOCKED',
     })
     await expect(
       edit(prepared, page.id, { field: 'successor', accountId: sam }),
-    ).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    ).rejects.toMatchObject({ code: 'LOCKED' })
     await expect(
       edit(prepared, appeared?.id ?? '', { field: 'successor', accountId: null }),
-    ).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    ).rejects.toMatchObject({ code: 'LOCKED' })
     await expect(
       edit(prepared, appeared?.id ?? '', { field: 'successor', accountId: sam }),
     ).resolves.toMatchObject({ saved: true, state: 'ready' })
@@ -196,7 +196,7 @@ describe('reviewing a plan', () => {
 
       expect(itemOf(prepared.site, 'request').successor).toBeNull()
       expect(itemOf(prepared.site, 'whiteboard').successor).toBe(sam)
-      const { review } = await getPlan(prepared.site, prepared.ref)
+      const { review } = await getPlan(prepared.site, approver, prepared.ref)
       expect(review.successors).toEqual([{ accountId: sam, count: 7 }])
     })
 
@@ -218,7 +218,7 @@ describe('reviewing a plan', () => {
       const prepared = await preparedSite()
       await submitted(prepared)
 
-      await expect(choose(prepared, sam, false)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+      await expect(choose(prepared, sam, false)).rejects.toMatchObject({ code: 'LOCKED' })
       await expect(
         setDefaultSuccessor(prepared.site, approver, {
           handoverId: '9',
@@ -289,24 +289,79 @@ describe('reviewing a plan', () => {
       await submitted(prepared)
       await checked(prepared)
 
-      await expect(sendBack(prepared.site, approver, prepared.ref)).resolves.toEqual({
-        sentBack: true,
-      })
+      await expect(
+        sendBack(prepared.site, approver, { ...prepared.ref, note: 'Give the filters to Sam' }),
+      ).resolves.toEqual({ sentBack: true })
 
-      await expect(getPlan(prepared.site, prepared.ref)).resolves.toMatchObject({
-        handover: { status: 'preparing' },
+      await expect(getPlan(prepared.site, approver, prepared.ref)).resolves.toMatchObject({
+        handover: { status: 'sent_back' },
+        sentBack: { by: approver.accountId, note: 'Give the filters to Sam' },
         preview: { by: null, finished: false },
       })
       expect(logged(prepared).map(({ action }) => action)).toEqual(['submit', 'check', 'send_back'])
     })
 
+    test('a plan sent back whose log entry is missing shows no note rather than failing', async () => {
+      const prepared = await preparedSite()
+      await prepared.site.handovers.move(prepared.ref.handoverId, 'preparing', 'sent_back')
+
+      await expect(getPlan(prepared.site, approver, prepared.ref)).resolves.toMatchObject({
+        handover: { status: 'sent_back' },
+        sentBack: null,
+      })
+    })
+
+    test('a plan sent back can be edited and submitted again, and no longer shows the note', async () => {
+      const prepared = await preparedSite()
+      await submitted(prepared)
+      await sendBack(prepared.site, approver, { ...prepared.ref, note: null })
+      const page = itemOf(prepared.site, 'page')
+
+      await expect(
+        edit(prepared, page.id, { field: 'note', note: 'Sam asked' }),
+      ).resolves.toMatchObject({ saved: true })
+      await expect(
+        setDefaultSuccessor(prepared.site, approver, {
+          ...prepared.ref,
+          accountId: sam,
+          onlyUnchosen: true,
+        }),
+      ).resolves.toMatchObject({ saved: true })
+      await expect(submitPlan(prepared.site, approver, prepared.ref)).resolves.toEqual({
+        submitted: true,
+      })
+      await expect(getPlan(prepared.site, approver, prepared.ref)).resolves.toMatchObject({
+        handover: { status: 'waiting' },
+        sentBack: null,
+      })
+    })
+
+    test('the send back note is optional, trimmed, and refused when too long', () => {
+      expect(readSendBack({ handoverId: '5' })).toEqual({ handoverId: '5', note: null })
+      expect(readSendBack({ handoverId: '5', note: '  Ask Sam  ' })).toEqual({
+        handoverId: '5',
+        note: 'Ask Sam',
+      })
+      expect(readSendBack({ handoverId: '5', note: ' ' })).toEqual({ handoverId: '5', note: null })
+      for (const note of ['n'.repeat(longestSendBackNote + 1), 7]) {
+        expect(() => readSendBack({ handoverId: '5', note })).toThrow(
+          expect.objectContaining({ code: 'INVALID_INPUT' }),
+        )
+      }
+      expect(() => readSendBack(null)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    })
+
     test('only a waiting plan is sent back; a busy sweep or a lost race keeps it', async () => {
       const prepared = await preparedSite()
 
-      await expect(sendBack(prepared.site, approver, prepared.ref)).rejects.toMatchObject({
+      await expect(
+        sendBack(prepared.site, approver, { ...prepared.ref, note: null }),
+      ).rejects.toMatchObject({
         code: 'INVALID_INPUT',
       })
-      await expect(sendBack(prepared.site, approver, { handoverId: '9' })).rejects.toMatchObject({
+      await expect(
+        sendBack(prepared.site, approver, { handoverId: '9', note: null }),
+      ).rejects.toMatchObject({
         code: 'NOT_VISIBLE',
       })
       await expect(submitPlan(prepared.site, approver, { handoverId: '9' })).rejects.toMatchObject({
@@ -318,12 +373,16 @@ describe('reviewing a plan', () => {
         now: prepared.site.clock.now(),
         until: prepared.site.clock.now() + 60_000,
       })
-      await expect(sendBack(prepared.site, approver, prepared.ref)).resolves.toEqual({
+      await expect(
+        sendBack(prepared.site, approver, { ...prepared.ref, note: null }),
+      ).resolves.toEqual({
         sentBack: false,
       })
       prepared.site.clock.advance(120_000)
       prepared.site.handovers.move = () => Promise.resolve(false)
-      await expect(sendBack(prepared.site, approver, prepared.ref)).rejects.toMatchObject({
+      await expect(
+        sendBack(prepared.site, approver, { ...prepared.ref, note: null }),
+      ).rejects.toMatchObject({
         code: 'INVALID_INPUT',
       })
     })

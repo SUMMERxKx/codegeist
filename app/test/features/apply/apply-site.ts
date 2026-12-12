@@ -7,6 +7,7 @@ import { scanHandover } from '../../../src/features/scan/scan-handover'
 import { suggestHandover } from '../../../src/features/suggest/suggest-handover'
 import type { Handover } from '../../../src/platform/db/handovers-port'
 import type { ItemType, StoredItem } from '../../../src/platform/db/items-port'
+import type { Caller } from '../../../src/shared/pipeline'
 import { devSite, siteAdmin, type DevSite } from '../../fakes/dev-site'
 import { untilSettled } from '../sample/sample-site'
 
@@ -14,8 +15,8 @@ export const leaver = siteAdmin.accountId
 export const sam = '712020:aaaaaaaa-0000-4000-8000-000000000002'
 export const ana = '712020:aaaaaaaa-0000-4000-8000-000000000003'
 export const tom = '712020:aaaaaaaa-0000-4000-8000-000000000004'
-export const approver = { accountId: '712020:approver' }
-export const otherAdmin = { accountId: '712020:other-admin' }
+export const approver: Caller = { accountId: '712020:approver', role: 'admin' }
+export const otherAdmin: Caller = { accountId: '712020:other-admin', role: 'admin' }
 
 export const movedKinds: ItemType[] = [
   'project_lead',
@@ -51,9 +52,9 @@ export const preparedSite = async (): Promise<ApplySite> => {
     requestKey: null,
   })
   const ref = { handoverId: started.handover.id }
-  await untilSettled(() => scanHandover(site, ref))
-  await untilSettled(() => suggestHandover(site, ref))
-  await site.items.chooseForAll(ref.handoverId, ana, movedKinds, false)
+  await untilSettled(() => scanHandover(site, approver, ref))
+  await untilSettled(() => suggestHandover(site, approver, ref))
+  await site.items.chooseForAll(ref.handoverId, ana, movedKinds, false, 'admin')
   return { site, handover: started.handover, ref }
 }
 
@@ -74,7 +75,7 @@ export const checked = async ({ site, ref }: ApplySite, caller = approver) =>
   untilSettled(() => checkPlan(site, caller, ref))
 
 export const approved = async ({ site, ref }: ApplySite, caller = approver) => {
-  const plan = await getPlan(site, ref)
+  const plan = await getPlan(site, approver, ref)
   return approvePlan(site, caller, { ...ref, mark: plan.review.mark })
 }
 

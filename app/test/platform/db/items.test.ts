@@ -47,7 +47,7 @@ describe('items in item', () => {
       },
     ])
 
-    await expect(itemsIn(sql).list('9', 'jira', null)).resolves.toEqual([
+    await expect(itemsIn(sql).list('9', 'jira', null, 'admin')).resolves.toEqual([
       {
         ...item,
         id: '12',
@@ -60,22 +60,22 @@ describe('items in item', () => {
         reason: null,
       },
     ])
-    expect(sql.selects).toEqual([['9', 'jira', '', '', '0']])
+    expect(sql.selects).toEqual([['9', 'jira', 'admin', '', '', '0']])
   })
 
   test('the next page starts after the last item shown', async () => {
     const sql = scriptedSql()
 
-    await itemsIn(sql).list('9', 'jira', { itemType: 'filter', id: '12' })
+    await itemsIn(sql).list('9', 'jira', { itemType: 'filter', id: '12' }, 'preparer')
 
-    expect(sql.selects).toEqual([['9', 'jira', 'filter', 'filter', '12']])
+    expect(sql.selects).toEqual([['9', 'jira', 'preparer', 'filter', 'filter', '12']])
   })
 
   test('counts are read as numbers', async () => {
     const sql = scriptedSql()
     sql.answer([{ product: 'jira', item_type: 'filter', mode: 'auto', found: '2' }])
 
-    await expect(itemsIn(sql).count('9')).resolves.toEqual([
+    await expect(itemsIn(sql).count('9', 'admin')).resolves.toEqual([
       { product: 'jira', itemType: 'filter', mode: 'auto', count: 2 },
     ])
   })
@@ -121,7 +121,7 @@ describe('items in item', () => {
     sql.answer([row], [])
     const items = itemsIn(sql)
 
-    await expect(items.get('9', '12')).resolves.toEqual({
+    await expect(items.get('9', '12', 'admin')).resolves.toEqual({
       ...item,
       id: '12',
       included: false,
@@ -131,10 +131,10 @@ describe('items in item', () => {
       status: 'failed',
       reason: 'REFUSED',
     })
-    await expect(items.get('9', '13')).resolves.toBeUndefined()
+    await expect(items.get('9', '13', 'preparer')).resolves.toBeUndefined()
     expect(sql.selects).toEqual([
-      ['9', '12'],
-      ['9', '13'],
+      ['9', '12', 'admin'],
+      ['9', '13', 'preparer'],
     ])
   })
 
@@ -176,10 +176,12 @@ describe('items in item', () => {
     )
     const items = itemsIn(sql)
 
-    await expect(items.tally('9')).resolves.toEqual([
+    await expect(items.tally('9', 'admin')).resolves.toEqual([
       { mode: 'auto', included: true, status: 'planned', chosen: true, flagged: false, count: 4 },
     ])
-    await expect(items.successors('9')).resolves.toEqual([{ accountId: '712020:sam', count: 4 }])
+    await expect(items.successors('9', 'admin')).resolves.toEqual([
+      { accountId: '712020:sam', count: 4 },
+    ])
   })
 
   test('each change names the handover and the item, after the values it sets', async () => {
@@ -197,9 +199,11 @@ describe('items in item', () => {
       reason: null,
       previousOwner: '712020:leaver',
     })
-    await expect(items.chooseForAll('9', '712020:sam', ['filter', 'page'], true)).resolves.toBe(3)
+    await expect(
+      items.chooseForAll('9', '712020:sam', ['filter', 'page'], true, 'preparer'),
+    ).resolves.toBe(3)
     await expect(items.retryFailed('9')).resolves.toBe(2)
-    await expect(items.chooseForAll('9', '712020:sam', [], false)).resolves.toBe(0)
+    await expect(items.chooseForAll('9', '712020:sam', [], false, 'admin')).resolves.toBe(0)
 
     expect(sql.changes).toEqual([
       ['712020:sam', '712020:sam', '9', '12'],
@@ -208,9 +212,17 @@ describe('items in item', () => {
       ['n'.repeat(1000), '9', '12'],
       ['changed', null, '9', '12'],
       ['applied', null, '712020:leaver', 'applied', '9', '12'],
-      ['712020:sam', '9', 'filter', 'page'],
+      ['712020:sam', '9', 'preparer', 'filter', 'page'],
       ['9'],
     ])
+  })
+
+  test('forgetting the preparer’s finds names the handover', async () => {
+    const sql = scriptedSql()
+    sql.changed(3)
+
+    await expect(itemsIn(sql).forgetPreparerFinds('9')).resolves.toBe(3)
+    expect(sql.changes).toEqual([['9']])
   })
 
   test('a cleared note is stored as none', async () => {

@@ -5,6 +5,7 @@ import {
   choosePageSpaceTitle,
   choosePageSpaceWords,
   openPageWords,
+  pageByAdminWords,
   pageBusyWords,
   pageFailureWords,
   pageProgressWords,
@@ -15,11 +16,27 @@ import {
 import type { StepsView } from '../ui/use-steps'
 import { StepBanner } from './step-banner'
 
-type Props = { page: PageLink; view: StepsView; onWrite: () => void }
+type Props = { page: PageLink; mayWrite: boolean; view: StepsView; onWrite: () => void }
 
 export const canWritePage = (page: PageLink): boolean => page.written || page.spaceChosen
 
-export const PageSection = ({ page, view, onWrite }: Props) => {
+const PageLinkOnly = ({ page }: { page: PageLink }) => (
+  <Stack space="space.100">
+    <Text>{pageWords}</Text>
+    {page.url === null ? (
+      <Text>{pageByAdminWords}</Text>
+    ) : (
+      <Text>
+        <Link href={page.url} openNewTab>
+          {openPageWords}
+        </Link>
+      </Text>
+    )}
+  </Stack>
+)
+
+export const PageSection = ({ page, mayWrite, view, onWrite }: Props) => {
+  if (!mayWrite) return <PageLinkOnly page={page} />
   if (!canWritePage(page)) {
     return (
       <SectionMessage appearance="information" title={choosePageSpaceTitle}>

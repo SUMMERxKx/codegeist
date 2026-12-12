@@ -64,6 +64,18 @@ describe('jira adapter', () => {
 
     await expect(jiraAdapter(http).hasGlobalPermission('ADMINISTER')).resolves.toBe(false)
   })
+
+  test('an app’s own permission is asked for by its whole key, sent encoded, and read back by it', async () => {
+    const key = 'ari:cloud:ecosystem::extension/app-1/env-1/static/prepare-handovers'
+    const http = recordedHttp({
+      [`GET /rest/api/3/mypermissions?permissions=${encodeURIComponent(key)}`]: {
+        status: 200,
+        body: { permissions: { [key]: { havePermission: true } } },
+      },
+    })
+
+    await expect(jiraAdapter(http).hasGlobalPermission(key)).resolves.toBe(true)
+  })
 })
 
 describe('jira adapter scan reads', () => {

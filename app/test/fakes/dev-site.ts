@@ -1,3 +1,4 @@
+import type { Caller } from '../../src/shared/pipeline'
 import confluenceSite from '../recordings/confluence/site.json'
 import teamMembers from '../recordings/graph/team-members.json'
 import teamsOfUser from '../recordings/graph/teams-of-user.json'
@@ -18,7 +19,10 @@ import { fakeStepStates } from './fake-step-states'
 import { fakeSuggestions } from './fake-suggestions'
 import type { GraphRecordings } from './recorded-graph'
 
-export const siteAdmin = { accountId: '712020:aaaaaaaa-0000-4000-8000-000000000001' }
+export const siteAdmin: Caller = {
+  accountId: '712020:aaaaaaaa-0000-4000-8000-000000000001',
+  role: 'admin',
+}
 
 export const graphSite: GraphRecordings = {
   handover_teamsOfUser: teamsOfUser,

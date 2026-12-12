@@ -19,22 +19,32 @@ import type { HandoverStatus } from '../../features/handover/list-handovers'
 import type { ScanAgainAnswer } from '../../features/scan/scan-again'
 import type { ErrorCode } from '../../shared/errors'
 import type { Envelope } from '../../shared/pipeline'
+import type { Role } from '../../shared/role'
 import { callBackend } from '../ui/call-backend'
 import {
+  applyingByAdminWords,
   cancelledWords,
   handoverLabel,
+  hiddenItemsWords,
+  planNotVisibleWords,
   planSummaryWords,
+  preparedByWords,
   productWords,
   scanAgainBusyWords,
+  sentBackTitle,
+  sentBackWords,
   statusLozenges,
   suggestionRuleWords,
   teamSignalWords,
+  waitingTitle,
+  waitingWords,
   wordsForError,
 } from '../ui/messages'
 import { useSteps } from '../ui/use-steps'
 import { ApplySection } from './apply-section'
 import { ApproveSection } from './approve-section'
 import { CancelHandover } from './cancel-handover'
+import { ChangePreparerDialog } from './change-preparer-dialog'
 import { ChecklistTab } from './checklist-tab'
 import { DoneSection } from './done-section'
 import { canWritePage, PageSection } from './page-section'
@@ -59,13 +69,35 @@ const SuggestionNotes = ({ suggest }: { suggest: SuggestProgress }) => (
   </Stack>
 )
 
+const beingPrepared = (status: HandoverStatus) => status === 'preparing' || status === 'sent_back'
+
 const editingIn =
-  (status: HandoverStatus, settled: boolean) =>
+  (status: HandoverStatus, role: Role, settled: boolean) =>
   (item: Item): Editing => {
-    if (status === 'preparing' && settled) return 'all'
+    if (beingPrepared(status) && settled) return 'all'
     const needsSuccessor = item.state === 'choose' || item.state === 'refused'
-    return status === 'waiting' && needsSuccessor ? 'successor' : 'none'
+    return status === 'waiting' && role === 'admin' && needsSuccessor ? 'successor' : 'none'
   }
+
+const SentBack = ({ plan }: { plan: Plan }) =>
+  plan.sentBack && (
+    <SectionMessage appearance="warning" title={sentBackTitle}>
+      <Text>{sentBackWords(plan.sentBack.by, plan.review.people)}</Text>
+      {plan.sentBack.note !== null && <Text>{`“${plan.sentBack.note}”`}</Text>}
+    </SectionMessage>
+  )
+
+const Failure = ({ code, onRetry }: { code: ErrorCode; onRetry: () => void }) =>
+  code === 'NOT_VISIBLE' ? (
+    <SectionMessage appearance="warning" title="Handover could not open this handover">
+      <Text>{planNotVisibleWords}</Text>
+    </SectionMessage>
+  ) : (
+    <SectionMessage appearance="error" title="Handover could not open this handover">
+      <Text>{wordsForError(code)}</Text>
+      <Button onClick={onRetry}>Try again</Button>
+    </SectionMessage>
+  )
 
 type BodyProps = { plan: Plan; loaded: number; settled: boolean; onEdited: () => void }
 
@@ -75,6 +107,11 @@ const PlanBody = ({ plan, loaded, settled, onEdited }: BodyProps) => (
       <Text>{planSummaryWords(countOf(plan, 'auto'), countOf(plan, 'manual'))}</Text>
     )}
     {plan.suggest.finished && <SuggestionNotes suggest={plan.suggest} />}
+    {plan.hidden > 0 && (
+      <SectionMessage appearance="information">
+        <Text>{hiddenItemsWords(plan.hidden)}</Text>
+      </SectionMessage>
+    )}
     <Tabs id="handover-products">
       <TabList>
         {plan.products.map(({ product, total }) => (
@@ -90,7 +127,7 @@ const PlanBody = ({ plan, loaded, settled, onEdited }: BodyProps) => (
             total={total}
             loaded={loaded}
             suggesting={!plan.suggest.finished}
-            editing={editingIn(plan.handover.status, settled)}
+            editing={editingIn(plan.handover.status, plan.role, settled)}
             onEdited={onEdited}
           />
         </TabPanel>
@@ -167,9 +204,11 @@ export const PlanView = () => {
 
   const lozenge = status && statusLozenges[status]
   const settled = plan?.scan.finished === true && plan.suggest.finished
-  const preparing = status === 'scanning' || status === 'preparing'
-  const open = preparing || status === 'waiting'
-  const pageWritable = plan !== undefined && canWritePage(plan.page)
+  const editable = status !== undefined && beingPrepared(status)
+  const preparing = status === 'scanning' || editable
+  const admin = plan?.role === 'admin'
+  const cancellable = admin && (preparing || status === 'waiting')
+  const pageWritable = plan?.role === 'admin' && canWritePage(plan.page)
 
   useEffect(() => {
     if (applyAfterPage && pageSettled) {
@@ -206,12 +245,7 @@ export const PlanView = () => {
         </Button>
       </Inline>
       {answer === undefined && <Spinner label="Loading the handover" />}
-      {answer?.ok === false && (
-        <SectionMessage appearance="error" title="Handover could not open this handover">
-          <Text>{wordsForError(answer.code)}</Text>
-          <Button onClick={load}>Try again</Button>
-        </SectionMessage>
-      )}
+      {answer?.ok === false && <Failure code={answer.code} onRetry={load} />}
       {plan && lozenge && (
         <Stack space="space.200">
           <Inline spread="space-between" alignBlock="center">
@@ -220,10 +254,13 @@ export const PlanView = () => {
               <Lozenge appearance={lozenge.appearance}>{lozenge.words}</Lozenge>
             </Inline>
             <Inline space="space.100">
-              {settled && status === 'preparing' && <Button onClick={scanAgain}>Scan again</Button>}
-              {open && <CancelHandover plan={plan} onCancelled={load} />}
+              {settled && editable && <Button onClick={scanAgain}>Scan again</Button>}
+              {cancellable && <ChangePreparerDialog plan={plan} onChanged={load} />}
+              {cancellable && <CancelHandover plan={plan} onCancelled={load} />}
             </Inline>
           </Inline>
+          <Text>{preparedByWords(plan.handover.preparedBy, plan.review.people)}</Text>
+          <SentBack plan={plan} />
           {again === 'busy' && (
             <SectionMessage appearance="information" title="Already working on this handover">
               <Text>{scanAgainBusyWords}</Text>
@@ -238,10 +275,13 @@ export const PlanView = () => {
           {preparing && plan.scan.finished && (
             <SuggestBanner view={suggesting.view} onRetry={startSuggest} />
           )}
-          {status === 'preparing' && settled && (
-            <ReviewSection plan={plan} onChosen={load} onSubmitted={load} />
+          {editable && settled && <ReviewSection plan={plan} onChosen={load} onSubmitted={load} />}
+          {status === 'waiting' && !admin && (
+            <SectionMessage appearance="information" title={waitingTitle}>
+              <Text>{waitingWords}</Text>
+            </SectionMessage>
           )}
-          {status === 'waiting' && (
+          {status === 'waiting' && admin && (
             <ApproveSection
               plan={plan}
               onChecked={load}
@@ -249,7 +289,12 @@ export const PlanView = () => {
               onSentBack={load}
             />
           )}
-          {status === 'applying' && (
+          {status === 'applying' && !admin && (
+            <SectionMessage appearance="information" title="Applying">
+              <Text>{applyingByAdminWords(plan.apply.done, plan.apply.total)}</Text>
+            </SectionMessage>
+          )}
+          {status === 'applying' && admin && (
             <ApplySection
               plan={plan}
               autoStart={autoApply}
@@ -257,14 +302,21 @@ export const PlanView = () => {
               onSettled={applySettled}
             />
           )}
-          {status === 'done' && <DoneSection plan={plan} onRetried={startApplying} />}
+          {status === 'done' && (
+            <DoneSection plan={plan} mayRetry={admin} onRetried={startApplying} />
+          )}
           {status === 'cancelled' && (
             <SectionMessage appearance="information" title="Cancelled">
               <Text>{cancelledWords(plan.handover.leaverName)}</Text>
             </SectionMessage>
           )}
           {status !== 'scanning' && status !== 'cancelled' && (
-            <PageSection page={plan.page} view={writing.view} onWrite={writePage} />
+            <PageSection
+              page={plan.page}
+              mayWrite={admin}
+              view={writing.view}
+              onWrite={writePage}
+            />
           )}
           <PlanBody plan={plan} loaded={itemsLoaded} settled={settled} onEdited={loadPlan} />
         </Stack>

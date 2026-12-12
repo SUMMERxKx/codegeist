@@ -3,7 +3,7 @@ import { scanAgain } from '../../../src/features/scan/scan-again'
 import { scanStepKey } from '../../../src/features/scan/scan-cursor'
 import { suggestStepKey } from '../../../src/features/suggest/suggest-cursor'
 import { leaseMs } from '../../../src/platform/steps/run-slice'
-import { devSite, type DevSite } from '../../fakes/dev-site'
+import { devSite, type DevSite, siteAdmin } from '../../fakes/dev-site'
 import { me, scannedFor, suggestAll } from '../suggest/suggest-site'
 
 const holdLease = (site: DevSite, handoverId: string) =>
@@ -19,7 +19,7 @@ describe('scanning a handover again', () => {
     const handover = await scannedFor(site)
     await suggestAll(site, handover.id)
 
-    await expect(scanAgain(site, { handoverId: handover.id })).resolves.toEqual({
+    await expect(scanAgain(site, siteAdmin, { handoverId: handover.id })).resolves.toEqual({
       restarted: true,
     })
 
@@ -42,7 +42,7 @@ describe('scanning a handover again', () => {
     const items = site.items.state.rows.length
     const suggestions = site.suggestions.state.rows.length
 
-    await scanAgain(site, { handoverId: handover.id })
+    await scanAgain(site, siteAdmin, { handoverId: handover.id })
 
     expect(site.items.state.rows).toHaveLength(items)
     expect(site.suggestions.state.rows).toHaveLength(suggestions)
@@ -54,7 +54,7 @@ describe('scanning a handover again', () => {
     await suggestAll(site, handover.id)
     await holdLease(site, handover.id)
 
-    await expect(scanAgain(site, { handoverId: handover.id })).resolves.toEqual({
+    await expect(scanAgain(site, siteAdmin, { handoverId: handover.id })).resolves.toEqual({
       restarted: false,
     })
     await expect(site.steps.read(suggestStepKey(handover.id))).resolves.toMatchObject({
@@ -68,7 +68,7 @@ describe('scanning a handover again', () => {
     const handover = await scannedFor(site)
     await site.handovers.close(handover.id, 'preparing', 'cancelled')
 
-    await expect(scanAgain(site, { handoverId: handover.id })).rejects.toMatchObject({
+    await expect(scanAgain(site, siteAdmin, { handoverId: handover.id })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     })
     await expect(site.steps.read(scanStepKey(handover.id))).resolves.toMatchObject({ done: true })
@@ -77,7 +77,7 @@ describe('scanning a handover again', () => {
   test('an unknown handover is not visible', async () => {
     const site = await devSite()
 
-    await expect(scanAgain(site, { handoverId: '424242' })).rejects.toMatchObject({
+    await expect(scanAgain(site, siteAdmin, { handoverId: '424242' })).rejects.toMatchObject({
       code: 'NOT_VISIBLE',
     })
   })
@@ -86,7 +86,7 @@ describe('scanning a handover again', () => {
     const site = await devSite()
     const handover = await scannedFor(site)
 
-    await scanAgain(site, { handoverId: handover.id })
+    await scanAgain(site, siteAdmin, { handoverId: handover.id })
 
     await expect(
       site.handovers.start({

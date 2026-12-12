@@ -66,7 +66,7 @@ export const applyJob = (
     }
     const finished = at.kind >= applyOrder.length
     if (finished) await ports.handovers.close(handover.id, 'applying', 'done')
-    return { cursor: at, ...applyProgress(await ports.items.tally(handover.id)), finished }
+    return { cursor: at, ...applyProgress(await ports.items.tally(handover.id, 'admin')), finished }
   },
 })
 

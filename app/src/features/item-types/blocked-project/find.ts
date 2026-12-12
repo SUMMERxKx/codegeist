@@ -4,7 +4,7 @@ type Page = { checked: boolean; startAt: number }
 
 export const findBlockedProjects = defineCollector<Page>({
   first: { checked: false, startAt: 0 },
-  collect: async ({ jira }, _leaver, page) => {
+  collect: async ({ jira }, _search, page) => {
     if (!page.checked) {
       const blocked = await jira.anyContentBlocked()
       return { found: [], next: blocked ? { checked: true, startAt: 0 } : null }

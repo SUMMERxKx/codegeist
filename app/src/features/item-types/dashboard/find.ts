@@ -2,7 +2,7 @@ import { defineCollector } from '../collector'
 
 export const findDashboards = defineCollector<number>({
   first: 0,
-  collect: async ({ jira }, leaver, startAt) => {
+  collect: async ({ jira }, { leaver }, startAt) => {
     const page = await jira.findDashboardsOwnedBy(leaver, startAt)
     return {
       found: page.values.map(({ id, name }) => ({

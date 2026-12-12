@@ -24,7 +24,7 @@ const after = (queue: ProjectRef[], projectsAt: number | null): PerProjectPage |
 export const perProject = ({ list, found }: PerProject) =>
   defineCollector<PerProjectPage>({
     first: { listing: 0 },
-    collect: async (ports, leaver, page) => {
+    collect: async (ports, { leaver }, page) => {
       if ('listing' in page) {
         const projects = await ports.jira.listProjects(page.listing)
         const queue = projects.values.map(({ key, name }) => ({ key, name }))

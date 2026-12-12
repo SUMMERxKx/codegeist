@@ -1,6 +1,12 @@
 import type { Paged } from '../paged'
 
-export type GlobalPermission = 'ADMINISTER'
+// Jira names an app's own global permission by the app, its environment and the module key.
+export type AppPermissionKey = `ari:cloud:ecosystem::extension/${string}/${string}/static/${string}`
+
+export type GlobalPermission = 'ADMINISTER' | AppPermissionKey
+
+// Only a Jira admin may search filters shared with nobody, so a preparer searches what they can see.
+export type FilterReach = 'visible' | 'all'
 
 export type WorkItemPermission = 'SERVICEDESK_AGENT'
 
@@ -80,7 +86,11 @@ export type JiraPort = {
   listProjects: (startAt: number) => Promise<Paged<LedProject, number>>
   listComponentLeads: (projectKey: string, startAt: number) => Promise<Paged<LedObject, number>>
   listUnreleasedVersions: (projectKey: string, startAt: number) => Promise<Paged<LedObject, number>>
-  findFiltersOwnedBy: (accountId: string, startAt: number) => Promise<Paged<NamedObject, number>>
+  findFiltersOwnedBy: (
+    accountId: string,
+    startAt: number,
+    reach: FilterReach,
+  ) => Promise<Paged<NamedObject, number>>
   findDashboardsOwnedBy: (accountId: string, startAt: number) => Promise<Paged<NamedObject, number>>
   findOpenRequestsReportedBy: (
     projectKeys: string[],

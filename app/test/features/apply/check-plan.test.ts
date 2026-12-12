@@ -23,7 +23,8 @@ const waitingSite = async (): Promise<ApplySite> => {
   return prepared
 }
 
-const states = async ({ site, ref }: ApplySite) => (await getPlan(site, ref)).review.states
+const states = async ({ site, ref }: ApplySite) =>
+  (await getPlan(site, approver, ref)).review.states
 
 describe('the fresh sweep before approval', () => {
   test('with nothing changed, every item is ready and the sweep is the approver’s', async () => {
@@ -32,7 +33,7 @@ describe('the fresh sweep before approval', () => {
     const steps = await checked(waiting)
 
     expect(steps.at(-1)).toMatchObject({ state: 'done' })
-    const plan = await getPlan(waiting.site, waiting.ref)
+    const plan = await getPlan(waiting.site, approver, waiting.ref)
     expect(plan.preview).toEqual({
       by: approver.accountId,
       finished: true,
@@ -59,7 +60,7 @@ describe('the fresh sweep before approval', () => {
 
     await checked(waiting)
 
-    const plan = await getPlan(waiting.site, waiting.ref)
+    const plan = await getPlan(waiting.site, approver, waiting.ref)
     expect(plan.preview.appeared).toBe(1)
     expect(plan.review.states.choose).toBe(1)
     expect(itemsOf(waiting.site, 'filter').find(({ refId }) => refId === '777')).toMatchObject({
@@ -159,7 +160,7 @@ describe('the fresh sweep before approval', () => {
 
     await checked(waiting)
 
-    const plan = await getPlan(waiting.site, waiting.ref)
+    const plan = await getPlan(waiting.site, approver, waiting.ref)
     expect(plan.preview.notSearched).toEqual([{ collector: 'filters', reason: 'NOT_ALLOWED' }])
   })
 
@@ -202,7 +203,7 @@ describe('the fresh sweep before approval', () => {
 
     await checked(waiting, otherAdmin)
 
-    const plan = await getPlan(waiting.site, waiting.ref)
+    const plan = await getPlan(waiting.site, approver, waiting.ref)
     expect(plan.preview.by).toBe(otherAdmin.accountId)
   })
 
@@ -211,7 +212,7 @@ describe('the fresh sweep before approval', () => {
     await checked(waiting)
 
     await expect(checkAgain(waiting.site, waiting.ref)).resolves.toEqual({ restarted: true })
-    await expect(getPlan(waiting.site, waiting.ref)).resolves.toMatchObject({
+    await expect(getPlan(waiting.site, approver, waiting.ref)).resolves.toMatchObject({
       preview: { finished: false },
     })
     await waiting.site.steps.takeLease(previewStepKey(waiting.ref.handoverId), {

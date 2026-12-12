@@ -5,6 +5,7 @@ import type {
   ItemTally,
   StoredItem,
 } from '../../src/platform/db/items-port'
+import type { Role } from '../../src/shared/role'
 import { failureQueue, type FailureQueue } from './failures'
 
 export type FakeItemRow = StoredItem & {
@@ -65,6 +66,8 @@ const onChecklist = (row: FakeItemRow) =>
 
 const clearedRefusal = (row: FakeItemRow) => (row.status === 'planned' ? null : row.reason)
 
+const seenBy = (role: Role) => (row: FakeItemRow) => role === 'admin' || row.foundAs === 'preparer'
+
 export const fakeItems = (): FakeItems => {
   const state = { rows: [] as FakeItemRow[] }
   const failures = failureQueue<keyof ItemsPort>()
@@ -95,6 +98,7 @@ export const fakeItems = (): FakeItems => {
               url: item.url,
               context: item.context,
               mode: item.mode,
+              foundAs: foundAs === 'preparer' ? 'preparer' : same.foundAs,
             })
           } else {
             nextId += 1
@@ -102,10 +106,10 @@ export const fakeItems = (): FakeItems => {
           }
         }
       }),
-    count: (handoverId) =>
+    count: (handoverId, role) =>
       failures.answer('count', () => {
         const counts = new Map<string, ItemCount>()
-        for (const { product, itemType, mode } of rowsOf(handoverId)) {
+        for (const { product, itemType, mode } of rowsOf(handoverId).filter(seenBy(role))) {
           const key = [product, itemType, mode].join(' ')
           const known = counts.get(key) ?? { product, itemType, mode, count: 0 }
           known.count += 1
@@ -113,10 +117,10 @@ export const fakeItems = (): FakeItems => {
         }
         return [...counts.keys()].sort().map((key) => counts.get(key) as ItemCount)
       }),
-    list: (handoverId, product, after) =>
+    list: (handoverId, product, after, role) =>
       failures.answer('list', () =>
         rowsOf(handoverId)
-          .filter((row) => row.product === product)
+          .filter((row) => row.product === product && seenBy(role)(row))
           .sort(byPlace)
           .filter(
             (row) =>
@@ -127,10 +131,10 @@ export const fakeItems = (): FakeItems => {
           .slice(0, 100)
           .map(asItem),
       ),
-    get: (handoverId, itemId) =>
+    get: (handoverId, itemId, role) =>
       failures.answer('get', () => {
         const row = one(handoverId, itemId)
-        return row && asItem(row)
+        return row && seenBy(role)(row) ? asItem(row) : undefined
       }),
     known: (handoverId, refs) =>
       failures.answer('known', () =>
@@ -156,10 +160,11 @@ export const fakeItems = (): FakeItems => {
         const row = one(handoverId, itemId)
         if (row) Object.assign(row, { successor, chosenBy: 'person', reason: clearedRefusal(row) })
       }),
-    chooseForAll: (handoverId, successor, itemTypes, onlyUnchosen) =>
+    chooseForAll: (handoverId, successor, itemTypes, onlyUnchosen, role) =>
       failures.answer('chooseForAll', () => {
         const chosen = rowsOf(handoverId).filter(
           (row) =>
+            seenBy(role)(row) &&
             row.included &&
             row.status !== 'applied' &&
             itemTypes.includes(row.itemType) &&
@@ -217,10 +222,16 @@ export const fakeItems = (): FakeItems => {
         for (const row of failed) Object.assign(row, { status: 'planned', reason: null })
         return failed.length
       }),
-    tally: (handoverId) =>
+    forgetPreparerFinds: (handoverId) =>
+      failures.answer('forgetPreparerFinds', () => {
+        const found = rowsOf(handoverId).filter((row) => row.foundAs === 'preparer')
+        for (const row of found) row.foundAs = 'admin'
+        return found.length
+      }),
+    tally: (handoverId, role) =>
       failures.answer('tally', () => {
         const tally = new Map<string, ItemTally>()
-        for (const row of rowsOf(handoverId)) {
+        for (const row of rowsOf(handoverId).filter(seenBy(role))) {
           const facts = {
             mode: row.mode,
             included: row.included,
@@ -235,10 +246,10 @@ export const fakeItems = (): FakeItems => {
         }
         return [...tally.values()]
       }),
-    successors: (handoverId) =>
+    successors: (handoverId, role) =>
       failures.answer('successors', () => {
         const counts = new Map<string, number>()
-        for (const row of rowsOf(handoverId)) {
+        for (const row of rowsOf(handoverId).filter(seenBy(role))) {
           if (row.included && row.mode === 'auto' && row.successor !== null) {
             counts.set(row.successor, (counts.get(row.successor) ?? 0) + 1)
           }

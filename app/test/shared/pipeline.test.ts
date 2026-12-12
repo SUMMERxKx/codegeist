@@ -2,11 +2,17 @@ import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../../src/shared/errors'
 import { defineRoute, runRoute, type Route } from '../../src/shared/pipeline'
 
-const caller = { accountId: '712020:admin' }
-const admin = { isJiraAdmin: () => Promise.resolve(true) }
-const notAdmin = { isJiraAdmin: () => Promise.resolve(false) }
+const caller = '712020:admin'
+const holds = (isJiraAdmin: boolean, mayPrepare: boolean) => ({
+  isJiraAdmin: vi.fn(() => Promise.resolve(isJiraAdmin)),
+  mayPrepare: vi.fn(() => Promise.resolve(mayPrepare)),
+})
+const admin = holds(true, false)
+const notAdmin = holds(false, false)
 
 const adminRoute = (run: Route<string>['run']): Route<string> => ({ access: 'admin', run })
+
+const preparerRoute = (run: Route<string>['run']): Route<string> => ({ access: 'preparer', run })
 
 describe('pipeline', () => {
   test('runs an admin route for a Jira admin and wraps its value', async () => {
@@ -89,5 +95,47 @@ describe('pipeline', () => {
     await runRoute(route, caller, notAdmin, {})
 
     expect(readInput).not.toHaveBeenCalled()
+  })
+
+  test('a Jira admin runs a route as an admin, without asking about Prepare handovers', async () => {
+    const check = holds(true, true)
+    const run = vi.fn(() => Promise.resolve('done'))
+
+    await runRoute(preparerRoute(run), caller, check)
+
+    expect(run).toHaveBeenCalledWith({ accountId: caller, role: 'admin' }, undefined)
+    expect(check.mayPrepare).not.toHaveBeenCalled()
+  })
+
+  test('a holder of Prepare handovers runs a preparer route as a preparer', async () => {
+    const run = vi.fn(() => Promise.resolve('done'))
+
+    await expect(runRoute(preparerRoute(run), caller, holds(false, true))).resolves.toEqual({
+      ok: true,
+      value: 'done',
+    })
+    expect(run).toHaveBeenCalledWith({ accountId: caller, role: 'preparer' }, undefined)
+  })
+
+  test('a holder of Prepare handovers is refused an admin route, and nothing runs', async () => {
+    const check = holds(false, true)
+    const run = vi.fn(() => Promise.resolve('done'))
+
+    await expect(runRoute(adminRoute(run), caller, check)).resolves.toEqual({
+      ok: false,
+      code: 'NOT_ALLOWED',
+    })
+    expect(run).not.toHaveBeenCalled()
+    expect(check.mayPrepare).not.toHaveBeenCalled()
+  })
+
+  test('someone with neither permission is refused a preparer route', async () => {
+    const run = vi.fn(() => Promise.resolve('done'))
+
+    await expect(runRoute(preparerRoute(run), caller, notAdmin)).resolves.toEqual({
+      ok: false,
+      code: 'NOT_ALLOWED',
+    })
+    expect(run).not.toHaveBeenCalled()
   })
 })

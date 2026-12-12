@@ -24,7 +24,7 @@ export const approvePlan = async (
     throw new AppError('INVALID_INPUT')
   }
   if (planMark(await ports.actionLog.count(handoverId)) !== mark) throw new AppError('CONFLICT')
-  if (blockers(countStates(await ports.items.tally(handoverId))) > 0) {
+  if (blockers(countStates(await ports.items.tally(handoverId, 'admin'))) > 0) {
     throw new AppError('INVALID_INPUT')
   }
   const approved = await restartSteps(ports, [applyStepKey(handoverId)], async () => {

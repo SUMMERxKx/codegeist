@@ -50,6 +50,19 @@ describe('Get started screen', () => {
       '1. Is this site ready?',
       '2. Where handover pages go',
       '3. Try it on yourself',
+      '4. Who prepares handovers',
+    ])
+  })
+
+  test('says who prepares handovers and links to where the permission is granted', async () => {
+    site()
+
+    const doc = await renderScreen(<GetStarted />)
+
+    expect(textOf(doc())).toContain('People with the Prepare handovers permission start handovers')
+    expect(ofType(doc(), 'Link').map((link) => [textOf(link), link.props['href']])).toContainEqual([
+      'Open Global permissions',
+      '/secure/admin/GlobalPermissions!default.jspa',
     ])
   })
 

@@ -23,8 +23,11 @@ describe('the handover plan', () => {
     const site = await devSite()
     const handover = await started(site)
 
-    await expect(getPlan(site, { handoverId: handover.id })).resolves.toEqual({
+    await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toEqual({
       handover,
+      role: 'admin',
+      hidden: 0,
+      sentBack: null,
       scan: { finished: false, searched: 0, total: collectorNames.length, notSearched: [] },
       suggest: { finished: false, team: null },
       products: [
@@ -35,7 +38,7 @@ describe('the handover plan', () => {
       review: {
         states: expect.objectContaining({ ready: 0, choose: 0, moved: 0 }) as unknown,
         successors: [],
-        people: {},
+        people: { [siteAdmin.accountId]: expect.objectContaining({}) as unknown },
         mark: '0',
       },
       preview: { by: null, finished: false, appeared: 0, notSearched: [] },
@@ -47,10 +50,10 @@ describe('the handover plan', () => {
   test('after suggestions, the plan counts items by state and says who gets what, by name and email', async () => {
     const site = await devSite()
     const handover = await started(site)
-    await untilSettled(() => scanHandover(site, { handoverId: handover.id }))
-    await untilSettled(() => suggestHandover(site, { handoverId: handover.id }))
+    await untilSettled(() => scanHandover(site, siteAdmin, { handoverId: handover.id }))
+    await untilSettled(() => suggestHandover(site, siteAdmin, { handoverId: handover.id }))
 
-    const { review } = await getPlan(site, { handoverId: handover.id })
+    const { review } = await getPlan(site, siteAdmin, { handoverId: handover.id })
 
     expect(review.states.ready + review.states.choose).toBeGreaterThan(0)
     expect(review.successors.length).toBeGreaterThan(0)
@@ -71,9 +74,9 @@ describe('the handover plan', () => {
     site.confluence.state.pages = []
     await untilSettled(() => makeSlice(site))
     const handover = await started(site)
-    await untilSettled(() => scanHandover(site, { handoverId: handover.id }))
+    await untilSettled(() => scanHandover(site, siteAdmin, { handoverId: handover.id }))
 
-    const plan = await getPlan(site, { handoverId: handover.id })
+    const plan = await getPlan(site, siteAdmin, { handoverId: handover.id })
 
     expect(plan.scan).toEqual({
       finished: true,
@@ -109,9 +112,9 @@ describe('the handover plan', () => {
     const site = await devSite()
     site.jsm.state.serviceDesks = []
     const handover = await started(site)
-    await scanHandover(site, { handoverId: handover.id })
+    await scanHandover(site, siteAdmin, { handoverId: handover.id })
 
-    const { scan } = await getPlan(site, { handoverId: handover.id })
+    const { scan } = await getPlan(site, siteAdmin, { handoverId: handover.id })
 
     expect(scan.notSearched).toEqual([
       { collector: 'approvals', reason: 'NO_SERVICE_PROJECT' },
@@ -122,10 +125,10 @@ describe('the handover plan', () => {
   test('once suggestions are made, the plan says so and whether teams were used', async () => {
     const site = await devSite()
     const handover = await started(site)
-    await scanHandover(site, { handoverId: handover.id })
-    await suggestHandover(site, { handoverId: handover.id })
+    await scanHandover(site, siteAdmin, { handoverId: handover.id })
+    await suggestHandover(site, siteAdmin, { handoverId: handover.id })
 
-    await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+    await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toMatchObject({
       suggest: { finished: true, team: 'found' },
     })
   })
@@ -133,12 +136,12 @@ describe('the handover plan', () => {
   test('scanning again clears the scan and the suggestions, so both run again', async () => {
     const site = await devSite()
     const handover = await started(site)
-    await scanHandover(site, { handoverId: handover.id })
-    await suggestHandover(site, { handoverId: handover.id })
+    await scanHandover(site, siteAdmin, { handoverId: handover.id })
+    await suggestHandover(site, siteAdmin, { handoverId: handover.id })
 
-    await scanAgain(site, { handoverId: handover.id })
+    await scanAgain(site, siteAdmin, { handoverId: handover.id })
 
-    await expect(getPlan(site, { handoverId: handover.id })).resolves.toMatchObject({
+    await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toMatchObject({
       handover: { status: 'scanning' },
       scan: { finished: false, searched: 0 },
       suggest: { finished: false, team: null },
@@ -148,6 +151,8 @@ describe('the handover plan', () => {
   test('an unknown handover is not visible', async () => {
     const site = await devSite()
 
-    await expect(getPlan(site, { handoverId: '9' })).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+    await expect(getPlan(site, siteAdmin, { handoverId: '9' })).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
   })
 })

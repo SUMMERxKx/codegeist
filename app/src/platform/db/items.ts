@@ -65,6 +65,9 @@ const oneItem = `handover_id = ${id} AND id = ${id}`
 
 const clearedRefusal = "error_code = IF(status = 'planned', NULL, error_code)"
 
+// Binds the caller's role: an admin sees every row, a preparer only the rows found as one.
+const seen = "(? = 'admin' OR found_as = 'preparer')"
+
 const literalLimit = (limit: number) => Math.max(1, Math.trunc(limit))
 
 export const itemsIn = (sql: SqlPort): ItemsPort => {
@@ -83,16 +86,19 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
            (handover_id, item_type, product, ref_id, title, url, context_json, mode, found_as)
          VALUES ${placeholders(items.length, '(?, ?, ?, ?, ?, ?, ?, ?, ?)')}
          ON DUPLICATE KEY UPDATE title = VALUES(title), url = VALUES(url),
-           context_json = VALUES(context_json), mode = VALUES(mode), updated_at = CURRENT_TIMESTAMP(3)`,
+           context_json = VALUES(context_json), mode = VALUES(mode),
+           found_as = IF(VALUES(found_as) = 'preparer', 'preparer', found_as),
+           updated_at = CURRENT_TIMESTAMP(3)`,
         items.flatMap((item) => valuesOf(handoverId, foundAs, item)),
       )
     },
-    count: async (handoverId) =>
+    count: async (handoverId, seenBy) =>
       (
         await sql.select(
-          `SELECT product, item_type, mode, COUNT(*) AS found FROM item WHERE handover_id = ?
+          `SELECT product, item_type, mode, COUNT(*) AS found FROM item
+           WHERE handover_id = ? AND ${seen}
            GROUP BY product, item_type, mode ORDER BY product, item_type, mode LIMIT ${kindLimit}`,
-          [handoverId],
+          [handoverId, seenBy],
         )
       ).map((row) => ({
         product: row['product'] as StoredItem['product'],
@@ -100,21 +106,28 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
         mode: row['mode'] as StoredItem['mode'],
         count: Number(row['found']),
       })),
-    list: async (handoverId, product, after) =>
+    list: async (handoverId, product, after, seenBy) =>
       (
         await sql.select(
           `SELECT ${columns} FROM item
-           WHERE handover_id = ? AND product = ?
+           WHERE handover_id = ? AND product = ? AND ${seen}
              AND (item_type > ? OR (item_type = ? AND id > CAST(? AS SIGNED)))
            ORDER BY item_type, id LIMIT ${itemPageSize}`,
-          [handoverId, product, after?.itemType ?? '', after?.itemType ?? '', after?.id ?? '0'],
+          [
+            handoverId,
+            product,
+            seenBy,
+            after?.itemType ?? '',
+            after?.itemType ?? '',
+            after?.id ?? '0',
+          ],
         )
       ).map(toItem),
-    get: async (handoverId, itemId) => {
-      const [row] = await sql.select(`SELECT ${columns} FROM item WHERE ${oneItem} LIMIT 1`, [
-        handoverId,
-        itemId,
-      ])
+    get: async (handoverId, itemId, seenBy) => {
+      const [row] = await sql.select(
+        `SELECT ${columns} FROM item WHERE ${oneItem} AND ${seen} LIMIT 1`,
+        [handoverId, itemId, seenBy],
+      )
       return row && toItem(row)
     },
     known: async (handoverId, refs) => {
@@ -143,16 +156,16 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
       change(`chosen_account_id = ?, chosen_by = 'person', ${clearedRefusal}`, handoverId, itemId, [
         successor,
       ]),
-    chooseForAll: (handoverId, successor, itemTypes, onlyUnchosen) =>
+    chooseForAll: (handoverId, successor, itemTypes, onlyUnchosen, seenBy) =>
       itemTypes.length === 0
         ? Promise.resolve(0)
         : sql.change(
             `UPDATE item SET chosen_account_id = ?, chosen_by = 'default', ${clearedRefusal},
                updated_at = CURRENT_TIMESTAMP(3)
-             WHERE handover_id = ${id} AND included = 1 AND status <> 'applied'
+             WHERE handover_id = ${id} AND included = 1 AND status <> 'applied' AND ${seen}
                AND item_type IN (${placeholders(itemTypes.length, '?')})
                ${onlyUnchosen ? 'AND chosen_account_id IS NULL' : ''}`,
-            [successor, handoverId, ...itemTypes],
+            [successor, handoverId, seenBy, ...itemTypes],
           ),
     include: (handoverId, itemId, included) =>
       change('included = ?', handoverId, itemId, [included]),
@@ -190,15 +203,21 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
          WHERE handover_id = ${id} AND status = 'failed'`,
         [handoverId],
       ),
-    tally: async (handoverId) =>
+    forgetPreparerFinds: (handoverId) =>
+      sql.change(
+        `UPDATE item SET found_as = 'admin', updated_at = CURRENT_TIMESTAMP(3)
+         WHERE handover_id = ${id} AND found_as = 'preparer'`,
+        [handoverId],
+      ),
+    tally: async (handoverId, seenBy) =>
       (
         await sql.select(
           `SELECT mode, included, status, chosen_account_id IS NOT NULL AS chosen,
              error_code IS NOT NULL AS flagged, COUNT(*) AS found
-           FROM item WHERE handover_id = ${id}
+           FROM item WHERE handover_id = ${id} AND ${seen}
            GROUP BY mode, included, status, chosen, flagged
            ORDER BY mode, included, status, chosen, flagged LIMIT ${tallyLimit}`,
-          [handoverId],
+          [handoverId, seenBy],
         )
       ).map((row): ItemTally => ({
         mode: row['mode'] as ItemTally['mode'],
@@ -208,14 +227,14 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
         flagged: Number(row['flagged']) === 1,
         count: Number(row['found']),
       })),
-    successors: async (handoverId) =>
+    successors: async (handoverId, seenBy) =>
       (
         await sql.select(
           `SELECT chosen_account_id, COUNT(*) AS found FROM item
            WHERE handover_id = ${id} AND included = 1 AND mode = 'auto'
-             AND chosen_account_id IS NOT NULL
+             AND chosen_account_id IS NOT NULL AND ${seen}
            GROUP BY chosen_account_id ORDER BY found DESC, chosen_account_id LIMIT ${successorLimit}`,
-          [handoverId],
+          [handoverId, seenBy],
         )
       ).map((row): SuccessorCount => ({
         accountId: sqlText(row['chosen_account_id']),

@@ -23,12 +23,12 @@ export const scannedFor = async (site: DevSite, leaverAccountId = me) => {
     source: 'admin_page',
     requestKey: null,
   })
-  await untilSettled(() => scanHandover(site, { handoverId: handover.id }))
+  await untilSettled(() => scanHandover(site, siteAdmin, { handoverId: handover.id }))
   return handover
 }
 
 export const suggestSlice = (site: DevSite, handoverId: string): Promise<Step> =>
-  suggestHandover(site, { handoverId })
+  suggestHandover(site, siteAdmin, { handoverId })
 
 export const suggestAll = (site: DevSite, handoverId: string): Promise<Step[]> =>
   untilSettled(() => suggestSlice(site, handoverId))

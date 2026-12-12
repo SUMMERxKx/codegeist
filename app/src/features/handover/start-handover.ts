@@ -3,6 +3,7 @@ import type { Caller } from '../../shared/pipeline'
 import { isRequestKey } from '../request/request-ref'
 import { isAccountId } from './account-id'
 import type { HandoverPorts } from './handover-ports'
+import { mayWorkOn } from './may-work-on'
 
 export type LeaverChoice = { leaverAccountId: string; requestKey: string | null }
 
@@ -26,6 +27,9 @@ export const startHandover = async (
   caller: Caller,
   { leaverAccountId, requestKey }: LeaverChoice,
 ): Promise<StartAnswer> => {
+  if (caller.role === 'preparer' && leaverAccountId === caller.accountId) {
+    throw new AppError('OWN_HANDOVER')
+  }
   const leaver = await ports.jira.getUser(leaverAccountId)
   if (leaver.accountType !== 'atlassian') throw new AppError('INVALID_INPUT')
   if (requestKey !== null) await ports.jsm.readRequest(requestKey)
@@ -36,6 +40,7 @@ export const startHandover = async (
     source: requestKey === null ? 'admin_page' : 'request_panel',
     requestKey,
   })
+  if (!mayWorkOn(caller, handover)) throw new AppError('OTHER_PREPARER')
   const linked =
     requestKey !== null &&
     handover.requestKey === null &&
