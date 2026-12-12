@@ -1,4 +1,8 @@
-export type HandoverStatus = 'scanning' | 'preparing' | 'waiting' | 'applying' | 'done'
+export type HandoverStatus =
+  'scanning' | 'preparing' | 'waiting' | 'applying' | 'done' | 'cancelled'
+
+// A closed handover no longer holds its leaver: they may be a successor, or get a new handover.
+export type ClosedStatus = Extract<HandoverStatus, 'done' | 'cancelled'>
 
 export type HandoverSource = 'admin_page'
 
@@ -28,6 +32,7 @@ export type HandoversPort = {
   get: (id: string) => Promise<Handover | undefined>
   listRecent: () => Promise<HandoverListing[]>
   move: (id: string, from: HandoverStatus, to: HandoverStatus) => Promise<boolean>
+  close: (id: string, from: HandoverStatus, to: ClosedStatus) => Promise<boolean>
   setDefaultSuccessor: (id: string, accountId: string) => Promise<void>
   isLeaving: (accountId: string) => Promise<boolean>
 }

@@ -14,6 +14,7 @@ export const scanAgain = async (
 ): Promise<ScanAgainAnswer> => {
   const handover = await ports.handovers.get(handoverId)
   if (!handover) throw new AppError('NOT_VISIBLE')
+  if (handover.status !== 'preparing') throw new AppError('INVALID_INPUT')
   const keys = [scanStepKey(handoverId), suggestStepKey(handoverId)]
   return {
     restarted: await restartSteps(ports, keys, async () => {

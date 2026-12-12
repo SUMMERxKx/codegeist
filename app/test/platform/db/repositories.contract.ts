@@ -188,6 +188,58 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await expect(handovers.get(handover.id)).resolves.toMatchObject({ status: 'done' })
     })
 
+    test('finishing closes a handover: its leaver is free, and a new start opens a second', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      await handovers.move(handover.id, 'scanning', 'applying')
+
+      await expect(handovers.close(handover.id, 'applying', 'done')).resolves.toBe(true)
+
+      await expect(handovers.get(handover.id)).resolves.toMatchObject({ status: 'done' })
+      await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(false)
+      const next = await handovers.start(leaver('712020:leaver'))
+      expect(next).toMatchObject({ created: true, handover: { number: 2, status: 'scanning' } })
+      await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(true)
+    })
+
+    test('a handover is cancelled only from the status named, and that frees its leaver', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+
+      await expect(handovers.close(handover.id, 'preparing', 'cancelled')).resolves.toBe(false)
+      await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(true)
+      await expect(handovers.close(handover.id, 'scanning', 'cancelled')).resolves.toBe(true)
+
+      await expect(handovers.get(handover.id)).resolves.toMatchObject({ status: 'cancelled' })
+      await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(false)
+    })
+
+    test('closed handovers of one leaver never collide, however many there are', async () => {
+      const { handovers } = await make()
+      for (let round = 0; round < 3; round += 1) {
+        const { handover, created } = await handovers.start(leaver('712020:leaver'))
+        expect(created).toBe(true)
+        await expect(handovers.close(handover.id, 'scanning', 'cancelled')).resolves.toBe(true)
+      }
+
+      await expect(handovers.start(leaver('712020:leaver'))).resolves.toMatchObject({
+        created: true,
+        handover: { number: 4 },
+      })
+    })
+
+    test('a handover finished without being closed, as version 4.3.0 did, lets its leaver go', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      await handovers.move(handover.id, 'scanning', 'done')
+
+      await expect(handovers.isLeaving('712020:leaver')).resolves.toBe(false)
+      await expect(handovers.start(leaver('712020:leaver'))).resolves.toMatchObject({
+        created: true,
+        handover: { number: 2 },
+      })
+    })
+
     test('a handover keeps its default successor, and starts without one', async () => {
       const { handovers } = await make()
       const { handover } = await handovers.start(leaver('712020:leaver'))

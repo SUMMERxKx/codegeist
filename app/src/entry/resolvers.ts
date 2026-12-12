@@ -21,6 +21,7 @@ import { choosePageSpace, readSpaceChoice } from '../features/settings/choose-pa
 import { listPageSpaces } from '../features/settings/list-page-spaces'
 import { editItem } from '../features/review/edit-item'
 import { readItemEdit } from '../features/review/item-edit'
+import { cancelHandover } from '../features/review/cancel-handover'
 import { sendBack } from '../features/review/send-back'
 import { readDefaultChoice, setDefaultSuccessor } from '../features/review/set-default-successor'
 import { submitPlan } from '../features/review/submit-plan'
@@ -245,6 +246,16 @@ serve(
     readInput: readHandoverRef,
     run: (caller, ref) => sendBack(ports(), caller, ref),
     summarize: ({ sentBack }) => ({ sentBack }),
+  }),
+)
+
+serve(
+  'cancelHandover',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (caller, ref) => cancelHandover(ports(), caller, ref),
+    summarize: ({ cancelled }) => ({ cancelled }),
   }),
 )
 

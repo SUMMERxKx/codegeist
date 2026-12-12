@@ -21,6 +21,7 @@ import type { ErrorCode } from '../../shared/errors'
 import type { Envelope } from '../../shared/pipeline'
 import { callBackend } from '../ui/call-backend'
 import {
+  cancelledWords,
   handoverLabel,
   planSummaryWords,
   productWords,
@@ -33,6 +34,7 @@ import {
 import { useSteps } from '../ui/use-steps'
 import { ApplySection } from './apply-section'
 import { ApproveSection } from './approve-section'
+import { CancelHandover } from './cancel-handover'
 import { ChecklistTab } from './checklist-tab'
 import { DoneSection } from './done-section'
 import type { Editing, Item } from './item-cells'
@@ -161,6 +163,7 @@ export const PlanView = () => {
   const lozenge = status && statusLozenges[status]
   const settled = plan?.scan.finished === true && plan.suggest.finished
   const preparing = status === 'scanning' || status === 'preparing'
+  const open = preparing || status === 'waiting'
   const startApplying = useCallback(() => {
     setAutoApply(true)
     load()
@@ -192,7 +195,10 @@ export const PlanView = () => {
               <Heading size="large">{handoverLabel(plan.handover)}</Heading>
               <Lozenge appearance={lozenge.appearance}>{lozenge.words}</Lozenge>
             </Inline>
-            {settled && status === 'preparing' && <Button onClick={scanAgain}>Scan again</Button>}
+            <Inline space="space.100">
+              {settled && status === 'preparing' && <Button onClick={scanAgain}>Scan again</Button>}
+              {open && <CancelHandover plan={plan} onCancelled={load} />}
+            </Inline>
           </Inline>
           {again === 'busy' && (
             <SectionMessage appearance="information" title="Already working on this handover">
@@ -223,6 +229,11 @@ export const PlanView = () => {
             <ApplySection plan={plan} autoStart={autoApply} onSettled={load} />
           )}
           {status === 'done' && <DoneSection plan={plan} onRetried={startApplying} />}
+          {status === 'cancelled' && (
+            <SectionMessage appearance="information" title="Cancelled">
+              <Text>{cancelledWords(plan.handover.leaverName)}</Text>
+            </SectionMessage>
+          )}
           <PlanBody plan={plan} loaded={itemsLoaded} settled={settled} onEdited={loadPlan} />
         </Stack>
       )}

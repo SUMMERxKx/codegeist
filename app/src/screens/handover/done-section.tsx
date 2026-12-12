@@ -4,7 +4,13 @@ import type { Plan } from '../../features/handover/get-plan'
 import type { RetryAnswer } from '../../features/apply/retry-failed'
 import type { ErrorCode } from '../../shared/errors'
 import { callBackend } from '../ui/call-backend'
-import { applyBusyWords, outcomeWords, retryWords, wordsForError } from '../ui/messages'
+import {
+  applyBusyWords,
+  closedWords,
+  outcomeWords,
+  retryWords,
+  wordsForError,
+} from '../ui/messages'
 
 type Props = { plan: Plan; onRetried: () => void }
 
@@ -29,6 +35,7 @@ export const DoneSection = ({ plan, onRetried }: Props) => {
     <Stack space="space.200">
       <SectionMessage appearance={failed > 0 ? 'warning' : 'success'} title="Applied">
         <Text>{outcomeWords(plan.review.states)}.</Text>
+        <Text>{closedWords(plan.handover.leaverName)}</Text>
         {failed > 0 && <Text>{retryWords(failed)}</Text>}
         {failed > 0 && (
           <LoadingButton isLoading={retrying} onClick={retry}>

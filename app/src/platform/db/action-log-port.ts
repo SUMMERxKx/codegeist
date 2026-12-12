@@ -12,6 +12,7 @@ export type LogAction =
   | 'move'
   | 'retry'
   | 'check'
+  | 'cancel'
 
 export type LogResult = 'ok' | ItemStatus
 

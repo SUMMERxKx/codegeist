@@ -533,3 +533,89 @@ describe('applying the plan', () => {
     expect(jiraItems.items).toHaveLength(2)
   })
 })
+
+describe('ending a handover', () => {
+  const cancelButton = (doc: ForgeDoc) => withText(doc, 'Button', 'Cancel handover')
+  const confirmButton = (doc: ForgeDoc) => withText(doc, 'LoadingButton', 'Cancel handover')
+
+  test('Cancel asks first, saying nothing moves, and Keep it changes nothing', async () => {
+    const backend = openPlan({})
+    const doc = await renderScreen(<HandoverApp />)
+
+    expect(ofType(doc(), 'Modal')).toHaveLength(0)
+    await press(cancelButton(doc()))
+
+    const dialog = ofType(doc(), 'Modal')[0]
+    if (!dialog) throw new Error('No dialog')
+    expect(textOf(dialog)).toContain('Cancel this handover?')
+    expect(textOf(dialog)).toContain('Nothing has moved yet, and nothing will.')
+    expect(textOf(dialog)).toContain('Priya Shah can then be picked as a successor')
+    await press(withText(doc(), 'Button', 'Keep it'))
+
+    expect(ofType(doc(), 'Modal')).toHaveLength(0)
+    expect(backend.calls('cancelHandover')).toEqual([])
+  })
+
+  test('cancelling reloads the plan as cancelled, read only and with nothing left to do', async () => {
+    const backend = openPlan({})
+    backend.answer('cancelHandover', ok({ cancelled: true }))
+    const doc = await renderScreen(<HandoverApp />)
+    backend.answer('getPlan', ok(planIn('cancelled')))
+
+    await press(cancelButton(doc()))
+    await press(confirmButton(doc()))
+
+    expect(backend.calls('cancelHandover')).toEqual([
+      ['cancelHandover', { handoverId: handover.id }],
+    ])
+    expect(ofType(doc(), 'Modal')).toHaveLength(0)
+    expect(textOf(ofType(doc(), 'Lozenge')[0] as ForgeDoc)).toBe('Cancelled')
+    expect(textOf(doc())).toContain('This handover was cancelled before anything moved.')
+    expect(cancelButton(doc())).toBeUndefined()
+    expect(withText(doc(), 'LoadingButton', 'Submit for approval')).toBeUndefined()
+    expect(withText(doc(), 'Button', 'Scan again')).toBeUndefined()
+    expect(pickerIn(successorCell(doc(), pay1))).toBeUndefined()
+  })
+
+  test('a busy step or a refusal keeps the dialog open and says why', async () => {
+    const backend = openPlan({})
+    backend.answer('cancelHandover', ok({ cancelled: false }), refused('CONFLICT'))
+    const doc = await renderScreen(<HandoverApp />)
+
+    await press(cancelButton(doc()))
+    await press(confirmButton(doc()))
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('Not cancelled yet')
+    expect(textOf(doc())).toContain('Try again in a minute.')
+    await press(confirmButton(doc()))
+
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('The handover was not cancelled')
+    expect(titlesOf(doc(), 'SectionMessage')).not.toContain('Not cancelled yet')
+    expect(ofType(doc(), 'Modal')).toHaveLength(1)
+    expect(textOf(ofType(doc(), 'Lozenge')[0] as ForgeDoc)).toBe('Preparing')
+  })
+
+  test('a plan waiting for approval can be cancelled; one applying or done cannot', async () => {
+    const waiting = openPlan({ getPlan: ok(planIn('waiting')), checkPlan: never })
+    let doc = await renderScreen(<HandoverApp />)
+    expect(cancelButton(doc())).toBeDefined()
+    expect(waiting.calls('checkPlan')).toHaveLength(1)
+
+    openPlan({ getPlan: ok(planIn('applying')), applyHandover: never })
+    doc = await renderScreen(<HandoverApp />)
+    expect(cancelButton(doc())).toBeUndefined()
+
+    openPlan({ getPlan: ok(planIn('done')) })
+    doc = await renderScreen(<HandoverApp />)
+    expect(cancelButton(doc())).toBeUndefined()
+  })
+
+  test('a finished handover says it is closed, so the leaver is free again', async () => {
+    openPlan({ getPlan: ok(planIn('done')) })
+
+    const doc = await renderScreen(<HandoverApp />)
+
+    expect(textOf(doc())).toContain(
+      'This handover is finished and closed. Priya Shah can be picked as a successor, or get a new handover.',
+    )
+  })
+})

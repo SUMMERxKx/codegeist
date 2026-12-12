@@ -18,10 +18,13 @@ const toHandover = (row: SqlRow): Handover => ({
   defaultSuccessor: row['default_successor'] === null ? null : sqlText(row['default_successor']),
 })
 
+const closedStatuses = "'done', 'cancelled'"
+
 export const handoversIn = (sql: SqlPort): HandoversPort => {
   const openFor = async (leaverAccountId: string) => {
     const [row] = await sql.select(
-      `SELECT ${columns} FROM handover WHERE open_leaver_account_id = ? LIMIT 1`,
+      `SELECT ${columns} FROM handover
+       WHERE open_leaver_account_id = ? AND status NOT IN (${closedStatuses}) LIMIT 1`,
       [leaverAccountId],
     )
     return row && toHandover(row)
@@ -52,11 +55,21 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
       ],
     )
 
+  // Version 4.3.0 finished handovers without emptying the column, so a closed one that still
+  // holds its leaver lets go here, before the leaver's next handover is inserted.
+  const letGo = (leaverAccountId: string) =>
+    sql.change(
+      `UPDATE handover SET open_leaver_account_id = NULL
+       WHERE open_leaver_account_id = ? AND status IN (${closedStatuses}) LIMIT 1`,
+      [leaverAccountId],
+    )
+
   return {
     start: async (handover) => {
       for (let attempt = 0; attempt < numberAttempts; attempt += 1) {
         const open = await openFor(handover.leaverAccountId)
         if (open) return { handover: open, created: false }
+        await letGo(handover.leaverAccountId)
         const inserted = await insert(handover, (await lastNumber()) + 1)
         const after = inserted > 0 && (await openFor(handover.leaverAccountId))
         if (after) return { handover: after, created: true }
@@ -80,6 +93,13 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
       (await sql.change(
         `UPDATE handover SET status = ?, updated_at = CURRENT_TIMESTAMP(3),
            last_activity_at = CURRENT_TIMESTAMP(3)
+         WHERE id = CAST(? AS SIGNED) AND status = ? LIMIT 1`,
+        [to, id, from],
+      )) > 0,
+    close: async (id, from, to) =>
+      (await sql.change(
+        `UPDATE handover SET status = ?, open_leaver_account_id = NULL,
+           updated_at = CURRENT_TIMESTAMP(3), last_activity_at = CURRENT_TIMESTAMP(3)
          WHERE id = CAST(? AS SIGNED) AND status = ? LIMIT 1`,
         [to, id, from],
       )) > 0,

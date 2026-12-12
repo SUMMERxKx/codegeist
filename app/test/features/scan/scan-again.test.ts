@@ -63,6 +63,17 @@ describe('scanning a handover again', () => {
     await expect(site.handovers.get(handover.id)).resolves.toMatchObject({ status: 'preparing' })
   })
 
+  test('only a handover being prepared is scanned again, and others keep their places', async () => {
+    const site = await devSite()
+    const handover = await scannedFor(site)
+    await site.handovers.close(handover.id, 'preparing', 'cancelled')
+
+    await expect(scanAgain(site, { handoverId: handover.id })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    })
+    await expect(site.steps.read(scanStepKey(handover.id))).resolves.toMatchObject({ done: true })
+  })
+
   test('an unknown handover is not visible', async () => {
     const site = await devSite()
 
