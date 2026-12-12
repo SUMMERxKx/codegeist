@@ -116,3 +116,48 @@ describe('jsm adapter, approvals', () => {
     await expect(jsm.approversWaiting('R-2')).resolves.toEqual([])
   })
 })
+
+describe('jsm adapter, internal comments', () => {
+  const comments = (start: number) =>
+    `GET /rest/servicedeskapi/request/R-1/comment?public=false&internal=true&start=${start}&limit=50`
+
+  test('reads internal comments page by page until Jira says it is the last page', async () => {
+    const http = recordedHttp({
+      [comments(0)]: {
+        status: 200,
+        body: { isLastPage: false, values: [{ body: 'one' }, {}, { body: 'two' }] },
+      },
+      [comments(50)]: { status: 200, body: { isLastPage: true, values: [{ body: 'three' }] } },
+    })
+
+    await expect(jsmAdapter(http).listInternalComments('R-1')).resolves.toEqual([
+      'one',
+      'two',
+      'three',
+    ])
+  })
+
+  test('reads at most ten pages, and stops at an empty page', async () => {
+    const full = { status: 200, body: { isLastPage: false, values: [{ body: 'x' }] } }
+    const many = Object.fromEntries(
+      Array.from({ length: 10 }, (_, page) => [comments(page * 50), full]),
+    )
+    const http = recordedHttp(many)
+
+    await expect(jsmAdapter(http).listInternalComments('R-1')).resolves.toHaveLength(10)
+    expect(http.calls).toHaveLength(10)
+
+    const empty = recordedHttp({ [comments(0)]: { status: 200, body: { isLastPage: false } } })
+    await expect(jsmAdapter(empty).listInternalComments('R-1')).resolves.toEqual([])
+  })
+
+  test('a comment is always posted as internal, never public', async () => {
+    const http = recordedHttp({
+      'POST /rest/servicedeskapi/request/R-1/comment': { status: 201, body: { id: '1' } },
+    })
+
+    await jsmAdapter(http).addInternalComment('R-1', 'The page: https://x')
+
+    expect(http.sent[0]?.body).toEqual({ body: 'The page: https://x', public: false })
+  })
+})

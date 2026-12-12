@@ -694,5 +694,20 @@
       "invalidOrInaccessibleIssueCount": 0,
       "totalIssueCount": 2
     }
+  },
+  "GET /rest/api/3/mypermissions?issueKey=ITH-5&permissions=SERVICEDESK_AGENT": {
+    "status": 200,
+    "body": {
+      "permissions": {
+        "SERVICEDESK_AGENT": {
+          "id": "10007",
+          "key": "SERVICEDESK_AGENT",
+          "name": "Service Desk Agent",
+          "type": "PROJECT",
+          "description": "Allows users to interact with customers and access Jira Service Management features of a project.",
+          "havePermission": true
+        }
+      }
+    }
   }
 }

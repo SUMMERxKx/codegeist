@@ -1,5 +1,5 @@
-import { productPath, readJson, type ProductHttp } from '../product-http'
-import type { CreatedRequest, JsmPort, ServiceDesk } from './jsm-port'
+import { productPath, readJson, readNothing, type ProductHttp } from '../product-http'
+import type { CreatedRequest, JsmPort, ServiceDesk, ServiceRequest } from './jsm-port'
 
 type Paged<Value> = {
   values?: Value[]
@@ -25,9 +25,13 @@ const raisable = ({ canCreateRequest, groupIds, restrictionStatus }: RequestType
 
 type FieldsAnswer = { requestTypeFields?: { fieldId: string; required?: boolean }[] }
 
+type CommentAnswer = { body?: string }
+
 const serviceDesksPerPage = 50
 const requestTypeLimit = 50
 const approvalLimit = 50
+const commentsPerPage = 50
+const commentsRead = 500
 
 const waitingOn = ({ finalDecision, approvers }: ApprovalAnswer): string[] =>
   finalDecision === 'pending'
@@ -94,6 +98,36 @@ export const jsmAdapter = (http: ProductHttp): JsmPort => {
         productPath`/rest/servicedeskapi/request/${issueKey}/approval?limit=${approvalLimit}`,
       )) as Paged<ApprovalAnswer>
       return [...new Set((page.values ?? []).flatMap(waitingOn))]
+    },
+
+    readRequest: async (issueKey) => {
+      const { issueId, issueKey: key } = (await get(
+        productPath`/rest/servicedeskapi/request/${issueKey}`,
+      )) as ServiceRequest
+      return { issueId, issueKey: key }
+    },
+
+    listInternalComments: async (issueKey) => {
+      const bodies: string[] = []
+      for (let start = 0; start < commentsRead; start += commentsPerPage) {
+        const page = (await get(
+          productPath`/rest/servicedeskapi/request/${issueKey}/comment?public=false&internal=true&start=${start}&limit=${commentsPerPage}`,
+        )) as Paged<CommentAnswer>
+        const values = page.values ?? []
+        bodies.push(...values.flatMap(({ body }) => body ?? []))
+        if (page.isLastPage !== false || values.length === 0) break
+      }
+      return bodies
+    },
+
+    addInternalComment: async (issueKey, body) => {
+      readNothing(
+        await http({
+          method: 'POST',
+          path: productPath`/rest/servicedeskapi/request/${issueKey}/comment`,
+          body: { body, public: false },
+        }),
+      )
     },
   }
 }

@@ -219,6 +219,7 @@ describe('the successor checks', () => {
       leaverName: 'Sam Okafor',
       startedBy: me,
       source: 'admin_page',
+      requestKey: null,
     })
     const handover = await scannedFor(site)
 
@@ -542,6 +543,7 @@ describe('suggesting in resumable slices', () => {
       leaverName: null,
       startedBy: me,
       source: 'admin_page',
+      requestKey: null,
     })
 
     await expect(suggestSlice(site, handover.id)).rejects.toMatchObject({ code: 'INVALID_INPUT' })

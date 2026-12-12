@@ -7,6 +7,7 @@ import type {
 } from '../../features/handover/item-state'
 import type { PersonLabel } from '../../features/handover/people-labels'
 import type { Handover, HandoverStatus } from '../../features/handover/list-handovers'
+import type { NoteState } from '../../features/request/get-request-panel'
 import type { SkipReason as ScanSkipReason } from '../../features/item-types/collector'
 import type { SkipReason } from '../../features/sample/plan-sample'
 import type { RefusedCount, SampleCount, SampleSummary } from '../../features/sample/sample-summary'
@@ -503,3 +504,62 @@ export const pageFailureWords = (code: ErrorCode): string =>
 
 export const pageFirstWords =
   'Writing the handover page first, so a record exists before anything moves. Applying starts as soon as it is written.'
+
+export const startHelperWords = (fromRequest: boolean): string =>
+  fromRequest
+    ? 'Finds deactivated people too. If they already have an open handover, it is linked to this request instead.'
+    : 'Finds deactivated people too. If they already have an open handover, it opens instead.'
+
+export const panelNotAllowedTitle = 'Only Jira admins can use Handover here'
+
+export const panelNotAllowedWords =
+  'A Jira admin can start a handover from this request, or follow the one started here. Ask a Jira admin to open this panel.'
+
+export const panelNotRequestTitle = 'Handover cannot use this work item'
+
+export const panelNotRequestWords =
+  'It is not a request in a service project you can open, or it was deleted.'
+
+export const panelFailedTitle = 'Handover could not read this request'
+
+export const panelStartWords =
+  'Start the handover for the person this request is about. It stays linked to this request, and the handover page link is added here as an internal comment once the page is written.'
+
+export const panelStageWords: Record<HandoverStatus, string> = {
+  scanning: 'Finding what they own. Nothing has moved yet.',
+  preparing: 'Being prepared. Nothing has moved yet.',
+  waiting: 'Waiting for a Jira admin to approve. Nothing has moved yet.',
+  applying: 'Moving items to their successors.',
+  done: 'Finished.',
+  cancelled: 'Cancelled before anything moved.',
+}
+
+export const panelCountsWords = (
+  items: number,
+  withSuccessor: number,
+  preparedBy: string,
+): string => `${itemsWords(items)}, ${withSuccessor} with a successor. Prepared by ${preparedBy}.`
+
+export const openPlanWords = 'Open the plan'
+
+export const pageNotWrittenWords = 'The page link appears here once the handover page is written.'
+
+export const noteWords: Record<NoteState, string> = {
+  added: 'The page link is on this request as an internal comment, seen only by agents.',
+  not_agent:
+    'The page link was not added to this request: whoever wrote the page is not an agent in this service project, and Handover never adds it as a public comment. An agent can add the link by hand.',
+  not_added:
+    'Handover could not add the page link to this request. An agent can add it by hand from the link above.',
+}
+
+export const panelCancelledWords = (number: number): string =>
+  `HO-${number} was cancelled before anything moved. Its plan is kept as a record. Start a new handover below if someone is still leaving.`
+
+export const linkedElsewhereTitle = 'This person already has an open handover'
+
+export const linkedElsewhereWords = (number: number, requestKey: string | null): string =>
+  requestKey === null
+    ? `HO-${number} is already open for them.`
+    : `HO-${number} is already open for them, linked to request ${requestKey}. Follow it there, or open the plan.`
+
+export const refreshWords = 'Refresh'

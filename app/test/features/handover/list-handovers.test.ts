@@ -11,6 +11,7 @@ describe('listing handovers', () => {
         leaverName: null,
         startedBy: siteAdmin.accountId,
         source: 'admin_page',
+        requestKey: null,
       })
     const older = (await start('712020:a')).handover
     const newer = (await start('712020:b')).handover

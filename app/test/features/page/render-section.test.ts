@@ -36,6 +36,7 @@ const content = (changes: Partial<PageContent> = {}): PageContent => ({
     preparedBy: '712020:preparer',
     status: 'preparing',
     defaultSuccessor: null,
+    requestKey: null,
   },
   states: states({}),
   progress: { done: 0, total: 0 },

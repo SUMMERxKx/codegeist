@@ -5,8 +5,15 @@ import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
 import type { Step } from '../../shared/step'
 import type { HandoverRef } from '../handover/handover-ref'
+import { addPageNote } from '../request/add-page-note'
 import { pageContent } from './page-content'
-import { freshPageCursor, pageStepKey, readPageCursor, type PageCursor } from './page-cursor'
+import {
+  freshPageCursor,
+  pageStepKey,
+  readPageCursor,
+  type PageCursor,
+  type PageStage,
+} from './page-cursor'
 import type { PagePorts } from './page-ports'
 import { replaceSection, tickedIn } from './page-section'
 import { placePage } from './place-page'
@@ -49,12 +56,22 @@ export const pageJob = (
     ),
   slice: async (cursor, hasTime) => {
     const page = await placePage(ports, handover, caller)
-    const written: PageCursor = { version: 1, stage: 'write' }
-    if (cursor.stage === 'place' && !hasTime()) {
-      return { cursor: written, done: 1, total: 2, finished: false }
+    const noting = handover.requestKey !== null
+    const at = (stage: PageStage, done: number, finished: boolean) => ({
+      cursor: { version: 1, stage } satisfies PageCursor,
+      done,
+      total: noting ? 3 : 2,
+      finished,
+    })
+    if (cursor.stage === 'place' && !hasTime()) return at('write', 1, false)
+    if (cursor.stage !== 'note') {
+      await writeKeepingTheirs(ports, handover, page)
+      if (!noting) return at('write', 2, true)
+      if (!hasTime()) return at('note', 2, false)
     }
-    await writeKeepingTheirs(ports, handover, page)
-    return { cursor: written, done: 2, total: 2, finished: true }
+    const saved = await ports.handovers.pageOf(handover.id)
+    await addPageNote(ports, handover, caller, saved?.url ?? null)
+    return at('note', 3, true)
   },
 })
 

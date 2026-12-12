@@ -13,6 +13,7 @@ export type LogAction =
   | 'retry'
   | 'check'
   | 'cancel'
+  | 'request_note'
 
 export type LogResult = 'ok' | ItemStatus
 

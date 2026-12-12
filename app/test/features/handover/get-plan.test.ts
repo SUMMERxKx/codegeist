@@ -14,6 +14,7 @@ const started = async (site: DevSite) =>
       leaverName: 'Ines Garcia',
       startedBy: siteAdmin.accountId,
       source: 'admin_page',
+      requestKey: null,
     })
   ).handover
 

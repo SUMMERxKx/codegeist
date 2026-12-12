@@ -39,6 +39,7 @@ const newComponent = {
 
 const routes: Record<keyof JiraPort, string> = {
   hasGlobalPermission: 'GET /rest/api/3/mypermissions?permissions=ADMINISTER',
+  hasPermissionOn: 'GET /rest/api/3/mypermissions?issueKey=ITH-5&permissions=SERVICEDESK_AGENT',
   listUsers: 'GET /rest/api/3/users/search?startAt=0&maxResults=100',
   getMyself: 'GET /rest/api/3/myself',
   findSoftwareProject:
@@ -91,6 +92,7 @@ const routes: Record<keyof JiraPort, string> = {
 
 const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
   hasGlobalPermission: (port) => port.hasGlobalPermission('ADMINISTER'),
+  hasPermissionOn: (port) => port.hasPermissionOn('ITH-5', 'SERVICEDESK_AGENT'),
   listUsers: (port) => port.listUsers(1000),
   getMyself: (port) => port.getMyself(),
   findSoftwareProject: (port) => port.findSoftwareProject(),
@@ -165,6 +167,12 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     const { port } = await make()
 
     await expect(port.hasGlobalPermission('ADMINISTER')).resolves.toBe(true)
+  })
+
+  test('the recorded admin is an agent on the recorded request', async () => {
+    const { port } = await make()
+
+    await expect(port.hasPermissionOn('ITH-5', 'SERVICEDESK_AGENT')).resolves.toBe(true)
   })
 
   test('lists every recorded user with their type and whether they are active', async () => {

@@ -34,6 +34,7 @@ const leaver = (accountId: string): NewHandover => ({
   leaverName: 'Priya Shah',
   startedBy: me,
   source: 'admin_page',
+  requestKey: null,
 })
 
 const workItem = (refId: string, title = `PAY-${refId} Item`): ItemRow => ({
@@ -118,6 +119,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
         preparedBy: me,
         status: 'scanning',
         defaultSuccessor: null,
+        requestKey: null,
       })
       await expect(handovers.get(handover.id)).resolves.toEqual(handover)
     })
@@ -238,6 +240,32 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
         created: true,
         handover: { number: 2 },
       })
+    })
+
+    test('a handover started from a request is found by its key, the newest first', async () => {
+      const { handovers } = await make()
+      await expect(handovers.latestForRequest('ITH-5')).resolves.toBeUndefined()
+      const first = await handovers.start({ ...leaver('712020:a'), requestKey: 'ITH-5' })
+      await handovers.close(first.handover.id, 'scanning', 'cancelled')
+      await handovers.start({ ...leaver('712020:b'), requestKey: 'ITH-6' })
+      const second = await handovers.start({ ...leaver('712020:a'), requestKey: 'ITH-5' })
+
+      expect(second.handover.requestKey).toBe('ITH-5')
+      await expect(handovers.latestForRequest('ITH-5')).resolves.toEqual(second.handover)
+      await expect(handovers.latestForRequest('ITH-6')).resolves.toMatchObject({
+        leaverAccountId: '712020:b',
+      })
+    })
+
+    test('a request is linked only to a handover not linked to one yet', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+
+      await expect(handovers.linkRequest(handover.id, 'ITH-5')).resolves.toBe(true)
+      await expect(handovers.linkRequest(handover.id, 'ITH-6')).resolves.toBe(false)
+
+      await expect(handovers.get(handover.id)).resolves.toMatchObject({ requestKey: 'ITH-5' })
+      await expect(handovers.latestForRequest('ITH-6')).resolves.toBeUndefined()
     })
 
     test('a handover keeps its default successor, and starts without one', async () => {

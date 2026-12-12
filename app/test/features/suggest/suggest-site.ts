@@ -21,6 +21,7 @@ export const scannedFor = async (site: DevSite, leaverAccountId = me) => {
     leaverName: 'Ines Garcia',
     startedBy: me,
     source: 'admin_page',
+    requestKey: null,
   })
   await untilSettled(() => scanHandover(site, { handoverId: handover.id }))
   return handover

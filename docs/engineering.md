@@ -105,7 +105,7 @@ docs/
   engineering.md      this page
 ```
 
-Later chunks add `features/` folders (`handover`, `item-types`, `scan`, `suggest`, `review`, `apply`, `page`, `maintenance`). `review` holds what the admin changes in a plan before it is approved, and `apply` holds the fresh sweep, approval and the moves.
+Later chunks add `features/` folders (`handover`, `item-types`, `scan`, `suggest`, `review`, `apply`, `page`, `request`, `maintenance`) and `screens/` folders (`handover`, `request-panel`). `review` holds what the admin changes in a plan before it is approved, and `apply` holds the fresh sweep, approval and the moves.
 
 Imports only point down: `screens` may import types from `features` and anything from `shared`, `entry` imports `features`, `features` import `platform`, and everything may import `shared`. One exported unit per file, named after the file. `features/item-types/filter/find.ts` is tested by `test/features/item-types/filter/find.test.ts`.
 
@@ -137,7 +137,7 @@ Screen tests follow how `@forge/react` tests itself. The component renders throu
 - `test/fakes/fake-<product>.ts`: a stateful fake per port. It is seeded from the recordings by `<product>StateFrom`. Tests change its `state` directly, and `failNext(operation, failure)` makes the next call fail with `rate-limited`, `unavailable`, `not-allowed`, `not-visible`, `not-connected` or `consent-required`. Every later chunk adds its operations here and reuses `devSite()`.
 - `test/fakes/recorded-http.ts`: the HTTP stand-in that the real adapters run on in contract tests.
 - `test/screens/ui-kit.ts`: renders a screen and finds its text, components and buttons.
-- `test/screens/ui-kit-bridge.ts`: `openAt(path)` opens a screen that uses the UI Kit Router at a path, and its history records where buttons navigate.
+- `test/screens/ui-kit-bridge.ts`: `openAt(path)` opens a screen that uses the UI Kit Router at a path, and its history records where buttons navigate. `openIn(extension)` gives a screen the product context it reads with `useProductContext`, and `bridge.navigations` records where `router.navigate` sends the browser.
 
 ### Naming
 

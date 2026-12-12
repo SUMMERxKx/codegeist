@@ -172,3 +172,26 @@ On 2026-12-12, main at `84232cc` (C5, with the C4 follow-up that ends handovers)
 4. Add a line under "Notes from the team", tick one checklist task, and save. Press **Update handover page**: the same page gets a new version, your line and your tick are still there, and only Handover's section changed.
 5. Approving a plan writes the page before anything moves, and the end of applying updates it again.
 
+
+## C6: the request panel
+
+C6 had not been deployed to development when this was written. It adds a `jira:issuePanel` module and no scope, so it should deploy as a minor version that needs no new consent ([ADR 0011](../adr/0011-request-panel.md)). Once it is deployed:
+
+### Which request to use
+
+- If Create sample made the offboarding request, use it: "Offboarding: (your name)" in the service project the sample summary names.
+- If the sample's request was refused (Get started says "No offboarding request"), use any open request in a service project where you are an agent. Raise one yourself if needed: in the service project, **Create**, any request type, summary "Offboarding: Test Leaver". The panel works on any request in a service project you can open.
+- The internal comment needs you to be an agent in that service project (**Project settings → People**, the Service Desk Team role). Without it the page is still written, and the panel says the link was not added because you are not an agent.
+
+### Steps
+
+1. Open the request in the service project's queue as a Jira admin. In the row of app buttons under the summary, press **Handover**.
+2. The panel asks "Who is leaving?". Type a name and pick the person: each option shows their email, or their account id when Jira hides it. Press **Start a handover**.
+3. The panel now shows the handover: a Scanning or Preparing lozenge, `HO-<number> · <name> · <email>`, what stage it is at and, once scanned, "N items, M with a successor. Prepared by …". Press **Open the plan**: the Handover page opens at that plan.
+4. Finish the handover there as in C4 and C5: review, submit, approve and apply. Approving writes the handover page first, and the end of applying updates it.
+5. Back on the request, press **Refresh** in the panel. It shows Done, the outcome counts and **Open the handover page**, and says "The page link is on this request as an internal comment, seen only by agents."
+6. In the request's activity, the comment is marked **Internal note**, with "The handover page for HO-<number> is in Confluence:" and the link. Press **Update handover page** in the plan again: no second comment appears.
+
+### What to check in the logs
+
+In `forge logs -e development`, opening the panel logs `{"route":"getRequestPanel","outcome":"ok","handoverId":…,"status":"done","note":"added"}`. Starting from it logs `"fromRequest":true`. A person who is not a Jira admin gets `"outcome":"NOT_ALLOWED"` and the panel explains that only Jira admins can use Handover there.
