@@ -14,16 +14,18 @@ Handover keeps only what it needs to plan and record a handover. On each site wh
 - **The leaving person's display name**, as Jira showed it when the handover started.
 - **What was found at scan time**: the title, link and id of each item the leaving person owns (work items, projects, components, filters, dashboards, pages and similar), and the reasons a successor was suggested, such as how many times they commented on an item.
 - **Notes** typed by the person preparing the handover, and an optional note an admin adds when sending a plan back.
-- **A change log**: each change Handover made or tried, who made it, the previous and new owner, and the result.
-- **Settings and progress**: the Confluence space chosen for handover pages, the ids of the sample objects Handover made, and how far each long job has got.
+- **A change log**: each change Handover made or tried, who made it, the previous and new owner, and the result. Each entry also records whether the change came from Handover's screens or from AI through Rovo chat. For a change made through AI, it keeps the reason the person gave in the chat, so the Jira admin who approves the plan can see why each change was made before anything moves.
+- **Settings and progress**: the Confluence space chosen for handover pages, whether a Jira admin allows AI to change plans, the ids of the sample objects Handover made, and how far each long job has got.
 
-Handover does not store email addresses, passwords, or the contents of pages or work items. It reads email addresses and page bodies from Atlassian only while it needs them on the screen or for a change, and does not keep them.
+Handover does not store email addresses, passwords, or the contents of pages or work items. It reads email addresses and page bodies from Atlassian only while it needs them on the screen, in a chat answer or for a change, and does not keep them.
 
 ## Where it is kept
 
 Everything above is stored in the app's Forge SQL database, which Atlassian hosts for each installation separately. Handover has no servers of its own and sends no data outside Atlassian: it declares no egress and no remote services.
 
 Handover also writes to your own Atlassian products when you ask it to: the Confluence handover page, and an internal comment with that page's link on a Jira Service Management request. Those live in your Confluence and Jira like any other page or comment, under your site's own permissions and retention.
+
+When someone uses Handover through Rovo chat, Handover answers Rovo, Atlassian's AI, with what that person may see: names and email addresses of people, item titles and links, and notes. Rovo handles the conversation under Atlassian's own terms. Handover acts as that person and never sends this anywhere else.
 
 Handover's app logs, which Atlassian keeps for the developer, hold route names, outcomes, counts, error codes, and the ids and keys of items in failed calls. They never hold names, email addresses, titles or content.
 
