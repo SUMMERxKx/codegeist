@@ -19,6 +19,14 @@ describe('settings in key_value', () => {
     expect(sql.selects).toEqual([['setting:page-space']])
   })
 
+  test('whether AI may change handovers is stored under its own key', async () => {
+    const sql = scriptedSql()
+
+    await settingsIn(sql).write('setting:ai-writes', true)
+
+    expect(sql.changes).toEqual([['setting:ai-writes', 'true']])
+  })
+
   test('a key with no row reads as missing', async () => {
     await expect(settingsIn(scriptedSql()).read('setting:page-space')).resolves.toBeUndefined()
   })

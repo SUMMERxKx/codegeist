@@ -1,3 +1,4 @@
+import type { LogAction, LogEntry } from '../../platform/db/action-log-port'
 import type { Handover } from '../../platform/db/handovers-port'
 import type { ItemCount, Product, SuccessorCount } from '../../platform/db/items-port'
 import type { SavedStep } from '../../platform/db/step-states-port'
@@ -34,11 +35,22 @@ export type TeamSignal = Exclude<TeamEvidence['state'], 'reading'>
 
 export type SuggestProgress = { finished: boolean; team: TeamSignal | null }
 
+export type AiChange = {
+  action: LogAction
+  title: string | null
+  to: string | null
+  by: string
+  reason: string | null
+}
+
+export type ThroughAi = { count: number; latest: AiChange[] }
+
 export type Review = {
   states: StateCounts
   successors: SuccessorCount[]
   people: PeopleLabels
   mark: string
+  throughAi: ThroughAi
 }
 
 export type PreviewProgress = {
@@ -107,6 +119,41 @@ const sentBackIn = async (
   return logged ? { by: logged.actor, note: logged.detail } : null
 }
 
+const titlesOf = async (
+  ports: Pick<HandoverPorts, 'items'>,
+  caller: Caller,
+  handoverId: string,
+  entries: LogEntry[],
+): Promise<Map<string, string>> => {
+  const itemIds = [...new Set(entries.flatMap(({ itemId }) => (itemId === null ? [] : [itemId])))]
+  const items = await Promise.all(
+    itemIds.map((itemId) => ports.items.get(handoverId, itemId, caller.role)),
+  )
+  return new Map(items.flatMap((item) => (item ? [[item.id, item.title] as const] : [])))
+}
+
+const throughAiIn = async (
+  ports: Pick<HandoverPorts, 'items' | 'actionLog'>,
+  caller: Caller,
+  handoverId: string,
+): Promise<ThroughAi> => {
+  const [count, entries] = await Promise.all([
+    ports.actionLog.countThroughAi(handoverId),
+    ports.actionLog.throughAi(handoverId),
+  ])
+  const titles = await titlesOf(ports, caller, handoverId, entries)
+  return {
+    count,
+    latest: entries.map(({ action, itemId, to, actor, detail }) => ({
+      action,
+      title: itemId === null ? null : (titles.get(itemId) ?? null),
+      to,
+      by: actor,
+      reason: detail,
+    })),
+  }
+}
+
 export const getPlan = async (
   ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings'>,
   caller: Caller,
@@ -124,6 +171,7 @@ export const getPlan = async (
     logged,
     page,
     space,
+    throughAi,
   ] = await Promise.all([
     ports.steps.read(scanStepKey(handoverId)),
     ports.steps.read(suggestStepKey(handoverId)),
@@ -135,6 +183,7 @@ export const getPlan = async (
     ports.actionLog.count(handoverId),
     ports.handovers.pageOf(handoverId),
     readPageSpace(ports.settings),
+    throughAiIn(ports, caller, handoverId),
   ])
   const sentBack = await sentBackIn(ports, handover)
   const people = await labelPeople(ports.jira, [
@@ -142,6 +191,7 @@ export const getPlan = async (
     handover.defaultSuccessor,
     sentBack?.by ?? null,
     ...successors.map(({ accountId }) => accountId),
+    ...throughAi.latest.flatMap(({ by, to }) => [by, to]),
   ])
   return {
     handover,
@@ -154,7 +204,13 @@ export const getPlan = async (
       const kinds = counts.filter((count) => count.product === product)
       return { product, total: totalOf(kinds), kinds }
     }),
-    review: { states: countStates(tally), successors, people, mark: planMark(logged) },
+    review: {
+      states: countStates(tally),
+      successors,
+      people,
+      mark: planMark(logged),
+      throughAi,
+    },
     preview: previewProgress(previewed),
     apply: applyProgress(tally),
     page: { written: page !== undefined, url: page?.url ?? null, spaceChosen: space !== null },

@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import type { ActionLogPort, LogEntry } from '../../../src/platform/db/action-log-port'
+import type {
+  ActionLogPort,
+  LogSource,
+  NewLogEntry,
+} from '../../../src/platform/db/action-log-port'
 import type { HandoversPort, NewHandover } from '../../../src/platform/db/handovers-port'
 import type { ItemRow, ItemsPort } from '../../../src/platform/db/items-port'
 import type { SampleRecordsPort } from '../../../src/platform/db/sample-records-port'
@@ -15,6 +19,7 @@ export type Repositories = {
   items: ItemsPort
   suggestions: SuggestionsPort
   actionLog: ActionLogPort
+  actionLogFrom: (source: LogSource) => ActionLogPort
 }
 
 const me = '712020:admin'
@@ -66,7 +71,7 @@ const unplanned = {
   reason: null,
 }
 
-const logged = (handoverId: string, entry: Partial<LogEntry>): LogEntry => ({
+const logged = (handoverId: string, entry: Partial<NewLogEntry>): NewLogEntry => ({
   handoverId,
   itemId: null,
   actor: me,
@@ -77,6 +82,9 @@ const logged = (handoverId: string, entry: Partial<LogEntry>): LogEntry => ({
   detail: null,
   ...entry,
 })
+
+// created_at counts milliseconds, so rows written within one share it and their order is open.
+const aMomentLater = () => new Promise((resolve) => setTimeout(resolve, 5))
 
 const commented = (count: number): Reason => ({
   kind: 'commented',
@@ -255,6 +263,21 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await expect(handovers.latestForRequest('ITH-6')).resolves.toMatchObject({
         leaverAccountId: '712020:b',
       })
+    })
+
+    test('a leaver’s latest handover is their newest one, closed or open', async () => {
+      const { handovers } = await make()
+      await expect(handovers.latestForLeaver('712020:a')).resolves.toBeUndefined()
+      const first = await handovers.start(leaver('712020:a'))
+      await handovers.close(first.handover.id, 'scanning', 'cancelled')
+      await handovers.start(leaver('712020:b'))
+      await expect(handovers.latestForLeaver('712020:a')).resolves.toMatchObject({
+        id: first.handover.id,
+        status: 'cancelled',
+      })
+      const second = await handovers.start(leaver('712020:a'))
+
+      await expect(handovers.latestForLeaver('712020:a')).resolves.toEqual(second.handover)
     })
 
     test('a request is linked only to a handover not linked to one yet', async () => {
@@ -694,6 +717,37 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await expect(repositories.items.retryFailed(handoverId)).resolves.toBe(0)
     })
 
+    test('what a person inherited is every item moved to them, across handovers, and nothing still planned', async () => {
+      const repositories = await make()
+      const { items, handovers } = repositories
+      const first = await plannedItems(repositories, ['1', '2', '3'])
+      const [moved = '', planned = '', toSomeoneElse = ''] = first.itemIds
+      const { handover: second } = await handovers.start(leaver('712020:second-leaver'))
+      await items.save(second.id, 'admin', [page('900')])
+      const [secondPage] = await items.list(second.id, 'confluence', null, 'admin')
+      const applied = { status: 'applied' as const, reason: null, previousOwner: '712020:leaver' }
+      await items.choose(first.handoverId, moved, '712020:sam')
+      await items.choose(first.handoverId, planned, '712020:sam')
+      await items.choose(first.handoverId, toSomeoneElse, '712020:ana')
+      await items.choose(second.id, secondPage?.id ?? '', '712020:sam')
+      await items.record(first.handoverId, moved, applied)
+      await items.record(first.handoverId, toSomeoneElse, applied)
+      await items.record(second.id, secondPage?.id ?? '', applied)
+
+      const inherited = await items.inheritedBy('712020:sam', 10)
+
+      expect(inherited.map(({ handoverId, refId }) => ({ handoverId, refId }))).toEqual(
+        expect.arrayContaining([
+          { handoverId: first.handoverId, refId: '1' },
+          { handoverId: second.id, refId: '900' },
+        ]),
+      )
+      expect(inherited).toHaveLength(2)
+      expect(inherited[0]).toMatchObject({ successor: '712020:sam', status: 'applied' })
+      await expect(items.inheritedBy('712020:sam', 1)).resolves.toHaveLength(1)
+      await expect(items.inheritedBy('712020:nobody', 10)).resolves.toEqual([])
+    })
+
     test('the tally groups items by mode, inclusion, status, choice and flag', async () => {
       const repositories = await make()
       const { handoverId, itemIds } = await plannedItems(repositories, ['1', '2', '3'])
@@ -859,9 +913,75 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
 
       const listed = await actionLog.list(handover.id)
       expect(listed).toHaveLength(3)
-      expect(listed).toEqual(expect.arrayContaining(entries))
+      expect(listed).toEqual(
+        expect.arrayContaining(entries.map((entry) => ({ ...entry, via: 'screen' }))),
+      )
       await expect(actionLog.count(handover.id)).resolves.toBe(3)
       await expect(actionLog.count('12345')).resolves.toBe(0)
+    })
+  })
+
+  describe('changes made through AI', () => {
+    test('an entry made through AI is marked so and carries the reason; a screen entry is not', async () => {
+      const { handovers, actionLog, actionLogFrom } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const throughAi = actionLogFrom({ via: 'ai', reason: 'Sam leads the PAY project now' })
+
+      await actionLog.add(logged(handover.id, { action: 'choose', itemId: '12' }))
+      await throughAi.add(logged(handover.id, { action: 'choose', itemId: '13', to: '712020:sam' }))
+
+      const listed = await actionLog.list(handover.id)
+      expect(listed.map(({ itemId, via, detail }) => ({ itemId, via, detail }))).toEqual(
+        expect.arrayContaining([
+          { itemId: '12', via: 'screen', detail: null },
+          { itemId: '13', via: 'ai', detail: 'Sam leads the PAY project now' },
+        ]),
+      )
+      expect(listed).toHaveLength(2)
+    })
+
+    test('a detail an entry already has is kept over the reason', async () => {
+      const { handovers, actionLogFrom } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const throughAi = actionLogFrom({ via: 'ai', reason: 'Asked in chat' })
+
+      await throughAi.add(logged(handover.id, { action: 'move', detail: 'REFUSED' }))
+
+      await expect(throughAi.list(handover.id)).resolves.toMatchObject([{ detail: 'REFUSED' }])
+    })
+
+    test('changes through AI list newest first, for their handover only, and are counted', async () => {
+      const { handovers, actionLog, actionLogFrom } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const other = (await handovers.start(leaver('712020:other'))).handover
+      const throughAi = actionLogFrom({ via: 'ai', reason: 'Asked in chat' })
+      await throughAi.add(logged(handover.id, { action: 'choose', itemId: '1' }))
+      await aMomentLater()
+      await actionLog.add(logged(handover.id, { action: 'choose', itemId: '2' }))
+      await aMomentLater()
+      await throughAi.add(logged(handover.id, { action: 'note', itemId: '3' }))
+      await throughAi.add(logged(other.id, { action: 'choose', itemId: '4' }))
+
+      const listed = await actionLog.throughAi(handover.id)
+      expect(listed.map(({ itemId, action }) => ({ itemId, action }))).toEqual([
+        { itemId: '3', action: 'note' },
+        { itemId: '1', action: 'choose' },
+      ])
+      await expect(actionLog.countThroughAi(handover.id)).resolves.toBe(2)
+      await expect(actionLog.countThroughAi('12345')).resolves.toBe(0)
+    })
+
+    test('the list of changes through AI stops at twenty, and the count does not', async () => {
+      const { handovers, actionLog, actionLogFrom } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const throughAi = actionLogFrom({ via: 'ai', reason: 'Asked in chat' })
+      for (let index = 1; index <= 22; index += 1) {
+        await throughAi.add(logged(handover.id, { action: 'choose', itemId: String(index) }))
+      }
+
+      const listed = await actionLog.throughAi(handover.id)
+      expect(listed).toHaveLength(20)
+      await expect(actionLog.countThroughAi(handover.id)).resolves.toBe(22)
     })
   })
 

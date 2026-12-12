@@ -11,6 +11,7 @@ const site = () =>
     getReadiness: { ok: true, value: readySite },
     getPageSpaces: { ok: true, value: { spaces: [], chosen: null } },
     getSample: { ok: true, value: noSample },
+    getAiWrites: { ok: true, value: { allowed: false } },
   })
 
 const lozenges = (doc: Parameters<typeof textOf>[0]) =>
@@ -51,6 +52,7 @@ describe('Get started screen', () => {
       '2. Where handover pages go',
       '3. Try it on yourself',
       '4. Who prepares handovers',
+      '5. AI in Rovo chat',
     ])
   })
 

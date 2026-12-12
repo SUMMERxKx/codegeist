@@ -32,6 +32,8 @@ const adminActions = [
   'getReadiness',
   'getPageSpaces',
   'choosePageSpace',
+  'getAiWrites',
+  'chooseAiWrites',
   'getSample',
   'makeSample',
   'removeSample',
@@ -51,6 +53,7 @@ const payloads: Record<string, unknown> = {
   startHandover: { leaverAccountId: '712020:aaaaaaaa-0000-4000-8000-000000000002' },
   getRequestPanel: { requestKey: 'ITH-1' },
   choosePageSpace: { spaceId: '1' },
+  chooseAiWrites: { allowed: 'true' },
   listItems: { handoverId: '1', product: 'jira' },
   editItem: { handoverId: '1', itemId: '1', field: 'note', value: 'x' },
   setDefaultSuccessor: {

@@ -1,4 +1,4 @@
-import type { TeamSignal } from '../../features/handover/get-plan'
+import type { AiChange, TeamSignal } from '../../features/handover/get-plan'
 import type {
   ItemReason,
   ItemState,
@@ -49,6 +49,8 @@ const errorWords: Record<ErrorCode, string> = {
     'You cannot prepare your own handover. Ask a Jira admin or another preparer to start it.',
   OTHER_PREPARER:
     'This person already has an open handover that someone else prepares. Ask them, or a Jira admin, to carry it on.',
+  AI_WRITES_OFF:
+    'AI may not change handovers on this site. A Jira admin can allow it in Handover’s Get started page.',
   UNKNOWN: 'Something went wrong. Try again, and check the app logs if it keeps happening.',
 }
 
@@ -630,3 +632,51 @@ export const panelPreparedElsewhereWords = (preparedBy: string): string =>
 
 export const changePreparerWords =
   'The new preparer sees none of the current preparer’s finds. They scan again to see what Jira shows them, and an admin chooses successors for the rest. Pick someone who holds Prepare handovers.'
+
+export const aiTitle = 'AI in Rovo chat'
+
+export const aiWords =
+  'Anyone can ask the Handover assistant in Rovo chat what they inherited, and preparers can ask what a leaver owns. With this on, the assistant may also start handovers, scan, choose successors and submit plans for the person chatting, with that person’s own permissions. It never approves, sends back or applies: a Jira admin does that here, and sees each change made through AI with the reason it gave.'
+
+export const aiToggleLabel = 'Let AI help prepare handovers'
+
+export const aiSavedWords = (allowed: boolean): string =>
+  allowed
+    ? 'Saved. AI may now help prepare handovers.'
+    : 'Saved. AI may only answer questions about handovers.'
+
+export const throughAiTitle = (count: number): string =>
+  count === 1 ? '1 change made through AI' : `${count} changes made through AI`
+
+export const throughAiMoreWords = (count: number, shown: number): string =>
+  `Showing the latest ${shown} of ${count}.`
+
+const aiVerbs: Record<AiChange['action'], string> = {
+  start: 'started this handover',
+  choose: 'chose a successor for',
+  include: 'put back in the plan',
+  exclude: 'left out of the plan',
+  note: 'wrote a note on',
+  default: 'set the default successor',
+  submit: 'submitted the plan',
+  send_back: 'sent the plan back',
+  approve: 'approved the plan',
+  move: 'moved',
+  retry: 'tried again',
+  check: 'checked the plan again',
+  cancel: 'cancelled the handover',
+  change_preparer: 'changed the preparer',
+  request_note: 'added the page link to the request',
+}
+
+export const aiChangeWords = (
+  { action, title, to, by }: AiChange,
+  people: PeopleLabels,
+): string => {
+  const what = title === null ? '' : ` “${title}”`
+  const whom = to === null || action === 'start' ? '' : `: ${personWords(to, people[to])}`
+  return `${nameWords(people[by])} ${aiVerbs[action]}${what}${whom}.`
+}
+
+export const aiReasonWords = (reason: string | null): string =>
+  reason === null ? 'No reason given.' : `Reason given: ${reason}`

@@ -7,6 +7,8 @@ import type { ErrorCode } from '../../shared/errors'
 import type { Envelope } from '../../shared/pipeline'
 import { callBackend } from '../ui/call-backend'
 import {
+  aiChangeWords,
+  aiReasonWords,
   applyBusyWords,
   approveWords,
   blockersWords,
@@ -18,6 +20,8 @@ import {
   planChangedWords,
   preparedByWords,
   searchWords,
+  throughAiMoreWords,
+  throughAiTitle,
   whoGetsWhatWords,
   wordsForError,
 } from '../ui/messages'
@@ -49,6 +53,22 @@ const ChangesSinceScan = ({ plan }: { plan: Plan }) => {
           Not searched again: {searchWords[collector]}. {notSearchedWords[reason]}
         </Text>
       ))}
+    </SectionMessage>
+  )
+}
+
+const ThroughAi = ({ plan }: { plan: Plan }) => {
+  const { count, latest } = plan.review.throughAi
+  if (count === 0) return null
+  return (
+    <SectionMessage appearance="discovery" title={throughAiTitle(count)}>
+      {latest.map((change, index) => (
+        <Stack key={`${String(index)} ${change.action}`} space="space.0">
+          <Text>{aiChangeWords(change, plan.review.people)}</Text>
+          <Text>{aiReasonWords(change.reason)}</Text>
+        </Stack>
+      ))}
+      {count > latest.length && <Text>{throughAiMoreWords(count, latest.length)}</Text>}
     </SectionMessage>
   )
 }
@@ -102,6 +122,7 @@ export const ApproveSection = ({ plan, onChecked, onApproved, onSentBack }: Prop
           <Text>{preparedByWords(plan.handover.preparedBy, plan.review.people)}</Text>
           <Text>Checked again just now, as you.</Text>
           <ChangesSinceScan plan={plan} />
+          <ThroughAi plan={plan} />
           {blocking > 0 && (
             <SectionMessage appearance="error" title="Successors needed">
               <Text>{blockersWords(plan.review.states)}</Text>

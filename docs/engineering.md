@@ -52,6 +52,7 @@ Example: every product answer goes through `errorForAnswer` in `platform/atlassi
 | Call the backend from a screen | `callBackend` in `screens/ui/call-backend.ts` |
 | Read a screen call's input | The route's `readInput`, run by `runRoute` after the access check |
 | Add a backend call for a screen | A function in its feature folder, plus one route in `entry/routes.ts` with who may call it, and its name in `test/entry/routes.test.ts` |
+| Add an AI tool | A function in `features/ai` that calls the screens' feature functions, one entry in `entry/ai-tools.ts` with its verb and inputs, its function in `entry/ai-actions.ts`, and its `action` module in the manifest ([ADR 0014](adr/0014-rovo-agent.md)) |
 
 ## 5. Every product call goes through one port, tested with fakes
 
@@ -84,11 +85,14 @@ app/
     entry/            what the manifest calls. Thin: maps names to feature functions
       resolvers.ts
       routes.ts
+      ai-actions.ts   the functions the Rovo agent's actions call
+      ai-tools.ts
       jobs.ts
     features/         what Handover does, one folder per job
       access/         the access check through Jira
       setup/          readiness
-      settings/       the page space setting
+      settings/       the page space and AI settings
+      ai/             the Rovo agent's tools, over the same functions the screens call
       sample/         the sample footprint: plan, make, remove
     platform/         the only code that reaches Atlassian or Forge SQL
       atlassian/      one port and adapter per product, plus product-http.ts

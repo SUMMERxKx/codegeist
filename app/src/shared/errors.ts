@@ -12,6 +12,7 @@ export type ErrorCode =
   | 'LOCKED'
   | 'OWN_HANDOVER'
   | 'OTHER_PREPARER'
+  | 'AI_WRITES_OFF'
   | 'UNKNOWN'
 
 export class AppError extends Error {

@@ -69,6 +69,8 @@ export type StoredItem = ItemRow & ItemPlan & { id: string }
 
 export type ChosenItem = StoredItem & { successor: string }
 
+export type InheritedItem = StoredItem & { handoverId: string }
+
 export type ItemCount = { product: Product; itemType: ItemType; mode: ItemMode; count: number }
 
 export type ItemPlace = { itemType: ItemType; id: string }
@@ -128,4 +130,5 @@ export type ItemsPort = {
   successors: (handoverId: string, seenBy: Role) => Promise<SuccessorCount[]>
   forSuccessor: (handoverId: string, accountId: string, limit: number) => Promise<StoredItem[]>
   checklist: (handoverId: string, limit: number) => Promise<StoredItem[]>
+  inheritedBy: (accountId: string, limit: number) => Promise<InheritedItem[]>
 }

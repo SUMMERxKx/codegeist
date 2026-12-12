@@ -156,6 +156,17 @@ describe('items in item', () => {
     expect(sql.selects).toEqual([['712020:sam', '9'], ['9']])
   })
 
+  test('what a person inherited is read with its handover id as text, by account only', async () => {
+    const sql = scriptedSql()
+    sql.answer([{ ...row, handover_id: 9n }])
+    const items = itemsIn(sql)
+
+    await expect(items.inheritedBy('712020:sam', 0)).resolves.toEqual([
+      expect.objectContaining({ handoverId: '9' }),
+    ])
+    expect(sql.selects).toEqual([['712020:sam']])
+  })
+
   test('known asks for each found item by kind and id, and asks nothing for none', async () => {
     const sql = scriptedSql()
     sql.answer([{ item_type: 'filter', ref_id: 10050 }])

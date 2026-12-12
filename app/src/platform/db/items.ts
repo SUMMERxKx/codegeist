@@ -1,5 +1,6 @@
 import type {
   ChosenItem,
+  InheritedItem,
   ItemRef,
   ItemRow,
   ItemsPort,
@@ -259,5 +260,14 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
           [handoverId],
         )
       ).map(toItem),
+    inheritedBy: async (accountId, limit) =>
+      (
+        await sql.select(
+          `SELECT ${columns}, handover_id FROM item
+           WHERE chosen_account_id = ? AND status = 'applied'
+           ORDER BY applied_at DESC, id DESC LIMIT ${literalLimit(limit)}`,
+          [accountId],
+        )
+      ).map((row): InheritedItem => ({ ...toItem(row), handoverId: sqlText(row['handover_id']) })),
   }
 }

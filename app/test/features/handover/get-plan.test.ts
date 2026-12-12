@@ -40,6 +40,7 @@ describe('the handover plan', () => {
         successors: [],
         people: { [siteAdmin.accountId]: expect.objectContaining({}) as unknown },
         mark: '0',
+        throughAi: { count: 0, latest: [] },
       },
       preview: { by: null, finished: false, appeared: 0, notSearched: [] },
       apply: { done: 0, total: 0 },
