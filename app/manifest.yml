@@ -34,6 +34,8 @@ modules:
       resolver:
         function: resolver
       render: native
+      displayConditions:
+        projectType: service_desk
   sql:
     - key: main
       engine: mysql
