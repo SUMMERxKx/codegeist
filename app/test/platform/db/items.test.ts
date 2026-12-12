@@ -146,6 +146,16 @@ describe('items in item', () => {
     expect(sql.selects).toEqual([['9', 'filter']])
   })
 
+  test('a successor’s items and the checklist ask for a literal number of rows', async () => {
+    const sql = scriptedSql()
+    sql.answer([row], [row, row])
+    const items = itemsIn(sql)
+
+    await expect(items.forSuccessor('9', '712020:sam', 200)).resolves.toHaveLength(1)
+    await expect(items.checklist('9', 0)).resolves.toHaveLength(2)
+    expect(sql.selects).toEqual([['712020:sam', '9'], ['9']])
+  })
+
   test('known asks for each found item by kind and id, and asks nothing for none', async () => {
     const sql = scriptedSql()
     sql.answer([{ item_type: 'filter', ref_id: 10050 }])

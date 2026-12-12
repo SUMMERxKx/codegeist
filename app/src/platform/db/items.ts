@@ -65,6 +65,8 @@ const oneItem = `handover_id = ${id} AND id = ${id}`
 
 const clearedRefusal = "error_code = IF(status = 'planned', NULL, error_code)"
 
+const literalLimit = (limit: number) => Math.max(1, Math.trunc(limit))
+
 export const itemsIn = (sql: SqlPort): ItemsPort => {
   const change = async (set: string, handoverId: string, itemId: string, values: SqlValue[]) => {
     await sql.change(
@@ -169,7 +171,7 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
           `SELECT ${columns} FROM item
            WHERE handover_id = ${id} AND status = 'planned' AND included = 1 AND mode = 'auto'
              AND chosen_account_id IS NOT NULL AND item_type = ?
-           ORDER BY id LIMIT ${Math.max(1, Math.trunc(limit))}`,
+           ORDER BY id LIMIT ${literalLimit(limit)}`,
           [handoverId, itemType],
         )
       ).map(toItem) as ChosenItem[],
@@ -219,5 +221,24 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
         accountId: sqlText(row['chosen_account_id']),
         count: Number(row['found']),
       })),
+    forSuccessor: async (handoverId, accountId, limit) =>
+      (
+        await sql.select(
+          `SELECT ${columns} FROM item
+           WHERE chosen_account_id = ? AND handover_id = ${id} AND included = 1 AND mode = 'auto'
+           ORDER BY item_type, id LIMIT ${literalLimit(limit)}`,
+          [accountId, handoverId],
+        )
+      ).map(toItem),
+    checklist: async (handoverId, limit) =>
+      (
+        await sql.select(
+          `SELECT ${columns} FROM item
+           WHERE handover_id = ${id} AND included = 1
+             AND (mode = 'manual' OR status IN ('not_visible', 'archived', 'not_allowed', 'failed'))
+           ORDER BY item_type, id LIMIT ${literalLimit(limit)}`,
+          [handoverId],
+        )
+      ).map(toItem),
   }
 }

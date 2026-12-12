@@ -154,3 +154,21 @@ Not deployed yet: 4.3.0 has none of this. How it works is in [ADR 0009](../adr/0
 - While a handover is scanning, being prepared or waiting for approval, its plan has **Cancel handover** next to its title. The dialog asks first. **Keep it** changes nothing. Confirming closes the handover as Cancelled. Nothing in Jira or Confluence changes, and the plan stays as a read-only record. If a scan, suggestion or check is part way through a step, nothing is cancelled and the dialog says to try again in a minute.
 - A handover that is applying or done cannot be cancelled. Finish it with **Continue**, or **Retry items not moved**.
 - To check: the plan and **All handovers** show a grey Cancelled lozenge. The leaver can be picked as a successor again. In `forge logs -e development`, the cancel logs `{"route":"cancelHandover","outcome":"ok","cancelled":true}`.
+
+Each row then says Moved, Skipped (someone else owned it by then) or why it was not moved, and **Retry items not moved** tries those again. Every action is in `action_log`. Each apply slice writes one log line with the step state and its progress, for example `{"route":"applyHandover","outcome":"ok","step":"running","done":3,"total":11}`. Undo is not in C4: to move the sample back, start a handover for test account two with the site admin as successor.
+
+## C5: the handover page
+
+C5 had not been deployed to development when this was written. Once it is ([ADR 0010](../adr/0010-handover-page.md)):
+
+1. In Get started, under **Where handover pages go**, choose a space, for example Mobile Development (MD).
+2. Open **Apps → Handover** and the sample handover from C4, at any stage after its scan. Press **Write handover page**. When it finishes, the button reads **Update handover page** and **Open the handover page** links to it.
+3. Open the page. Check that:
+   - it is titled `Handover HO-<number>: <name>` in the chosen space;
+   - the summary names the stage, the leaver and the preparer, and after approval the approver;
+   - there is a "For" section per successor, mentioning them, with every item they take as a link, each note, and once applied whether it moved;
+   - "Still needs a human" has a task for every Checklist row on the plan (the offboarding request, approvals, rows not moved), plus the six things Handover cannot see;
+   - the result log counts what is in `action_log`.
+4. Add a line under "Notes from the team", tick one checklist task, and save. Press **Update handover page**: the same page gets a new version, your line and your tick are still there, and only Handover's section changed.
+5. Approving a plan writes the page before anything moves, and the end of applying updates it again.
+

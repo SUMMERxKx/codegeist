@@ -35,6 +35,31 @@ describe('handovers in handover', () => {
     })
   })
 
+  test('a saved page reads back with an unknown link as none, and a handover without one has none', async () => {
+    const sql = scriptedSql()
+    sql.answer([{ page_id: 300001n, page_url: null, page_space_id: 98305n }], [])
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.pageOf('9')).resolves.toEqual({
+      pageId: '300001',
+      url: null,
+      spaceId: '98305',
+    })
+    await expect(handovers.pageOf('9')).resolves.toBeUndefined()
+  })
+
+  test('saving a page names the handover after the page it points to', async () => {
+    const sql = scriptedSql()
+
+    await handoversIn(sql).savePage('9', {
+      pageId: '300001',
+      url: 'https://x/wiki/p',
+      spaceId: '1',
+    })
+
+    expect(sql.changes).toEqual([['300001', 'https://x/wiki/p', '1', '9']])
+  })
+
   test('a new handover takes the number after the highest, starting at one', async () => {
     const sql = scriptedSql()
     sql.answer([], [], [row])

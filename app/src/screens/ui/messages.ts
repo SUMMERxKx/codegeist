@@ -39,6 +39,8 @@ const errorWords: Record<ErrorCode, string> = {
   PRODUCT_NOT_CONNECTED: 'Handover is not installed in this product on this site.',
   PRODUCT_UNAVAILABLE: 'The product did not answer. Try again in a minute.',
   SCHEMA_NOT_READY: 'The database is still being set up. Try again in a minute.',
+  NO_PAGE_SPACE:
+    'No space is chosen for handover pages. A Jira admin chooses one in Get started, under Where handover pages go.',
   UNKNOWN: 'Something went wrong. Try again, and check the app logs if it keeps happening.',
 }
 
@@ -343,39 +345,6 @@ export const retryWords = (failed: number): string =>
 export const checklistIntroWords =
   'Handover cannot find or move these, so it never counts them as covered. Check each one by hand.'
 
-export const cannotMove: { what: string; why: string; where: string }[] = [
-  {
-    what: 'Private dashboards the leaver owns',
-    why: 'Jira leaves private dashboards out of search, even for an admin.',
-    where: 'Ask the leaver to share or hand them over in Jira before they go.',
-  },
-  {
-    what: 'Board admins and board settings',
-    why: 'Handover moves the filter behind a board, and the board keeps working, but it does not change board admins.',
-    where: 'Board settings, in each board the leaver administers.',
-  },
-  {
-    what: 'Filter subscriptions',
-    why: 'A subscription belongs to the person who set it up and stops when their account does.',
-    where: 'Each filter’s Subscriptions, set up again by the successor.',
-  },
-  {
-    what: 'Automation rules',
-    why: 'Handover cannot read or change automation rules.',
-    where: 'Jira settings, then System, then Automation rules.',
-  },
-  {
-    what: 'Release drivers',
-    why: 'Handover lists them, and the successor sets themselves as driver.',
-    where: 'Each project’s Releases page.',
-  },
-  {
-    what: 'Confluence content restricted from you, and unpublished drafts',
-    why: 'Confluence hides restricted content and other people’s drafts from search.',
-    where: 'Ask a space admin, or the leaver before they go.',
-  },
-]
-
 export const pageVersionNoteWords =
   'Each page that moves gets a new version in its history, made by you.'
 
@@ -506,3 +475,31 @@ export const suggestBusyWords =
 
 export const scanAgainBusyWords =
   'Someone else is working on this handover right now. Scan again when they finish.'
+
+export const pageWords =
+  'The handover page in Confluence is the lasting record: who takes what, what still needs a human, and what happened. Updating it replaces only Handover’s own section, so notes people add stay.'
+
+export const writePageWords = { first: 'Write handover page', again: 'Update handover page' }
+
+export const openPageWords = 'Open the handover page'
+
+export const choosePageSpaceTitle = 'Choose where handover pages go'
+
+export const choosePageSpaceWords =
+  'No Confluence space is chosen for handover pages yet. A Jira admin chooses one in Get started, under Where handover pages go. Applying works without it.'
+
+export const pageProgressWords = (done: number, total: number): string =>
+  `Writing the handover page: ${done} of ${total} steps`
+
+export const pageBusyWords =
+  'Someone else is writing this handover page right now. This carries on when they finish.'
+
+export const pageStoppedTitle = 'The handover page was not written'
+
+export const pageFailureWords = (code: ErrorCode): string =>
+  code === 'REFUSED'
+    ? 'Confluence turned the page down. It may be archived, or its space may need approval for changes. Open it in Confluence, then update it again.'
+    : wordsForError(code)
+
+export const pageFirstWords =
+  'Writing the handover page first, so a record exists before anything moves. Applying starts as soon as it is written.'

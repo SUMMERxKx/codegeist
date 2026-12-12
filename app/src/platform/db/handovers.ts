@@ -1,5 +1,5 @@
 import { AppError } from '../../shared/errors'
-import type { Handover, HandoversPort, NewHandover } from './handovers-port'
+import type { Handover, HandoverPage, HandoversPort, NewHandover } from './handovers-port'
 import type { SqlPort, SqlRow } from './sql-port'
 import { sqlText } from './sql-text'
 
@@ -7,6 +7,12 @@ export const recentLimit = 50
 const numberAttempts = 5
 
 const columns = 'id, number, leaver_account_id, leaver_name, prepared_by, status, default_successor'
+
+const toPage = (row: SqlRow): HandoverPage => ({
+  pageId: sqlText(row['page_id']),
+  url: row['page_url'] === null ? null : sqlText(row['page_url']),
+  spaceId: sqlText(row['page_space_id']),
+})
 
 const toHandover = (row: SqlRow): Handover => ({
   id: sqlText(row['id']),
@@ -112,5 +118,21 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
       )
     },
     isLeaving: async (accountId) => (await openFor(accountId)) !== undefined,
+    pageOf: async (id) => {
+      const [row] = await sql.select(
+        `SELECT page_id, page_url, page_space_id FROM handover
+         WHERE id = CAST(? AS SIGNED) AND page_id IS NOT NULL LIMIT 1`,
+        [id],
+      )
+      return row && toPage(row)
+    },
+    savePage: async (id, page) => {
+      await sql.change(
+        `UPDATE handover SET page_id = ?, page_url = ?, page_space_id = ?,
+           updated_at = CURRENT_TIMESTAMP(3), last_activity_at = CURRENT_TIMESTAMP(3)
+         WHERE id = CAST(? AS SIGNED) LIMIT 1`,
+        [page.pageId, page.url, page.spaceId, id],
+      )
+    },
   }
 }

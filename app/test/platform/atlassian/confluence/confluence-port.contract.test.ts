@@ -19,6 +19,7 @@ type Subject = {
 const me = '712020:aaaaaaaa-0000-4000-8000-000000000001'
 const sam = '712020:aaaaaaaa-0000-4000-8000-000000000002'
 const ana = '712020:aaaaaaaa-0000-4000-8000-000000000003'
+const handoverProperty = { handoverId: '7205759403792794000' }
 const newPage = { spaceId: '98305', title: 'Sample: payments API runbook', storageBody: '<p>x</p>' }
 
 const routes: Record<keyof ConfluencePort, string> = {
@@ -31,6 +32,9 @@ const routes: Record<keyof ConfluencePort, string> = {
   listPageEditors: 'GET /wiki/api/v2/pages/200001/versions?limit=50',
   readPage: 'GET /wiki/api/v2/pages/200001?body-format=storage&include-operations=true',
   changePageOwner: 'PUT /wiki/api/v2/pages/200001',
+  writePageBody: 'PUT /wiki/api/v2/pages/200001',
+  readPageProperty: 'GET /wiki/api/v2/pages/200001/properties?key=handover',
+  addPageProperty: 'POST /wiki/api/v2/pages/200001/properties',
 }
 
 const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unknown>> = {
@@ -44,6 +48,10 @@ const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unkno
   readPage: (port) => port.readPage('200001'),
   changePageOwner: async (port) =>
     port.changePageOwner(await port.readPage('200001'), ana, 'Owner changed by Handover'),
+  writePageBody: async (port) =>
+    port.writePageBody(await port.readPage('200001'), '<p>new</p>', 'Updated by Handover'),
+  readPageProperty: (port) => port.readPageProperty('200001', 'handover'),
+  addPageProperty: (port) => port.addPageProperty('200001', 'handover', handoverProperty),
 }
 
 const subjects: [string, () => Promise<Subject>][] = [
@@ -138,6 +146,9 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
     await expect(port.createPage(newPage)).resolves.toEqual({
       id: expect.any(String) as string,
       title: newPage.title,
+      url: expect.stringMatching(
+        /^https:\/\/example\.atlassian\.net\/wiki\/spaces\/IT\/pages\/\d+/,
+      ) as string,
     })
   })
 
@@ -147,6 +158,8 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
     await expect(port.readPage('200001')).resolves.toMatchObject({
       id: '200001',
       title: recordedPageTitle,
+      spaceId: '98305',
+      url: 'https://example.atlassian.net/wiki/spaces/IT/pages/200001/Runbook+payments',
       status: 'current',
       ownerId: sam,
       version: 1,
@@ -160,6 +173,38 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
     await expect(
       port.changePageOwner(await port.readPage('200001'), ana, 'Owner changed by Handover'),
     ).resolves.toBeUndefined()
+  })
+
+  test('writes a new body as the next version of a page', async () => {
+    const { port } = await make()
+
+    await expect(
+      port.writePageBody(await port.readPage('200001'), '<p>new</p>', 'Updated by Handover'),
+    ).resolves.toBeUndefined()
+  })
+
+  test('a page without the handover property answers nothing for it', async () => {
+    const { port } = await make()
+
+    await expect(port.readPageProperty('200001', 'handover')).resolves.toBeUndefined()
+  })
+
+  test('adds the handover property to a page', async () => {
+    const { port } = await make()
+
+    await expect(
+      port.addPageProperty('200001', 'handover', handoverProperty),
+    ).resolves.toBeUndefined()
+  })
+
+  test('a version clash on a body write is a conflict', async () => {
+    const { port, failNext } = await make()
+    const page = await port.readPage('200001')
+    failNext('writePageBody', 'conflict')
+
+    await expect(port.writePageBody(page, '<p>new</p>', 'm')).rejects.toMatchObject({
+      code: 'CONFLICT',
+    })
   })
 
   test('refuses to read or move a page the caller cannot see', async () => {
@@ -202,6 +247,37 @@ describe('Confluence fake keeps state', () => {
     })
   })
 
+  test('a written body reads back as the next version, and a stale version is a conflict', async () => {
+    const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
+    const page = await confluence.readPage('200001')
+
+    await confluence.writePageBody(page, '<p>new</p>', 'm')
+
+    await expect(confluence.readPage('200001')).resolves.toMatchObject({
+      storageBody: '<p>new</p>',
+      version: 2,
+    })
+    await expect(confluence.writePageBody(page, '<p>again</p>', 'm')).rejects.toMatchObject({
+      code: 'CONFLICT',
+    })
+  })
+
+  test('a page property reads back once added, and is added only once', async () => {
+    const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
+
+    await confluence.addPageProperty('200001', 'handover', handoverProperty)
+
+    await expect(confluence.readPageProperty('200001', 'handover')).resolves.toEqual(
+      handoverProperty,
+    )
+    await expect(
+      confluence.addPageProperty('200001', 'handover', handoverProperty),
+    ).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(confluence.readPageProperty('404', 'handover')).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
+  })
+
   test('a page the caller cannot edit answers not visible to a write, as Confluence does', async () => {
     const state = await confluenceStateFrom(site, 250, me)
     const confluence = fakeConfluence({
@@ -233,8 +309,23 @@ describe('Confluence fake keeps state', () => {
 
     const page = await confluence.createPage(newPage)
 
-    await expect(confluence.findPages('98305', newPage.title)).resolves.toEqual([page])
+    await expect(confluence.findPages('98305', newPage.title)).resolves.toEqual([
+      { id: page.id, title: page.title },
+    ])
     expect(confluence.state.pages.find(({ id }) => id === page.id)?.owner).toBe(me)
+  })
+
+  test('a created page reads back with the body it was created with, at version one', async () => {
+    const confluence = fakeConfluence(await confluenceStateFrom(site, 250, me))
+
+    const page = await confluence.createPage(newPage)
+
+    await expect(confluence.readPage(page.id)).resolves.toMatchObject({
+      storageBody: newPage.storageBody,
+      version: 1,
+      spaceId: newPage.spaceId,
+      url: page.url,
+    })
   })
 
   test('a page in a space the caller cannot see is not visible', async () => {

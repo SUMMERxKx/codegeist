@@ -86,6 +86,7 @@ export const scannedPlan: Plan = {
   },
   preview: { by: null, finished: false, appeared: 0, notSearched: [] },
   apply: { done: 0, total: 10 },
+  page: { written: false, url: null, spaceChosen: true },
 }
 
 export const unscannedPlan: Plan = {
@@ -96,6 +97,7 @@ export const unscannedPlan: Plan = {
   review: { states: states({}), successors: [], people: {}, mark: '0' },
   preview: scannedPlan.preview,
   apply: { done: 0, total: 0 },
+  page: { written: false, url: null, spaceChosen: true },
 }
 
 export const jiraItems: ItemsAnswer = {

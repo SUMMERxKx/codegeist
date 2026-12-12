@@ -52,4 +52,33 @@ describe('action log in action_log', () => {
     await expect(log.count('9')).resolves.toBe(3)
     await expect(log.count('9')).resolves.toBe(0)
   })
+
+  test('the tally reads counts as numbers, and the latest entry as an entry', async () => {
+    const sql = scriptedSql()
+    sql.answer(
+      [{ action: 'move', result: 'applied', logged: '4' }],
+      [
+        {
+          handover_id: 9n,
+          item_id: null,
+          actor_account_id: '712020:approver',
+          action: 'approve',
+          result: 'ok',
+          from_account_id: null,
+          to_account_id: null,
+          detail: null,
+        },
+      ],
+      [],
+    )
+    const log = actionLogIn(sql)
+
+    await expect(log.tally('9')).resolves.toEqual([{ action: 'move', result: 'applied', count: 4 }])
+    await expect(log.latest('9', 'approve')).resolves.toMatchObject({
+      actor: '712020:approver',
+      action: 'approve',
+    })
+    await expect(log.latest('9', 'approve')).resolves.toBeUndefined()
+    expect(sql.selects).toEqual([['9'], ['9', 'approve'], ['9', 'approve']])
+  })
 })

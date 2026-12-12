@@ -1,6 +1,7 @@
 import { DynamicTable, Stack, Text } from '@forge/react'
 import React from 'react'
-import { cannotMove, checklistIntroWords } from '../ui/messages'
+import { cannotMove } from '../../shared/cannot-move'
+import { checklistIntroWords } from '../ui/messages'
 
 const head = {
   cells: [

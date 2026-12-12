@@ -12,14 +12,14 @@ Every scope in `app/manifest.yml`, and the call that needs it. Each scope is a l
 | `write:servicedesk-request` | The sample: raising its offboarding request | `POST /rest/servicedeskapi/request` |
 | `read:space:confluence` | Readiness: Confluence connected. Get started: the space picker. The scan: spaces the leaver owns, and spaces whose data policy blocks apps | `GET /wiki/api/v2/spaces`, `GET /wiki/api/v2/data-policies/spaces` |
 | `search:confluence` | The scan: pages, blog posts, whiteboards, databases, smart links and folders the leaver owns | `GET /wiki/rest/api/search` (CQL `owner`) |
-| `read:page:confluence` | The sample: finding its pages again by title. Suggestions: who edited a page. Review and apply: a page's live owner, version and body, and whether the admin may edit it | `GET /wiki/api/v2/pages`, `GET /wiki/api/v2/pages/{id}/versions`, `GET /wiki/api/v2/pages/{id}` |
-| `write:page:confluence` | The sample: creating its two pages. Apply: a page's new owner | `POST /wiki/api/v2/pages`, `PUT /wiki/api/v2/pages/{id}` |
+| `read:page:confluence` | The sample: finding its pages again by title. Suggestions: who edited a page. Review and apply: a page's live owner, version and body, and whether the admin may edit it. The handover page: reading it before each write, finding it again by title, and reading its `handover` property | `GET /wiki/api/v2/pages`, `GET /wiki/api/v2/pages/{id}/versions`, `GET /wiki/api/v2/pages/{id}`, `GET /wiki/api/v2/pages/{id}/properties` |
+| `write:page:confluence` | The sample: creating its two pages. Apply: a page's new owner. The handover page: creating it, marking it with its `handover` property, and writing Handover's section | `POST /wiki/api/v2/pages`, `PUT /wiki/api/v2/pages/{id}`, `POST /wiki/api/v2/pages/{id}/properties` |
 | `read:graph:user:atlassian` | Readiness: Teamwork Graph answers, starting from the user. Suggestions: the leaver's teams and their members | `atlassianUserInTeams`, `atlassianTeamMembers` |
 | `read:graph:team:atlassian` | Readiness: Teamwork Graph answers, reading teams. Suggestions: the leaver's teams and their members | `atlassianUserInTeams`, `atlassianTeamMembers` |
 
 Forge SQL and the migrations queue need no scope.
 
-Every scope above is in backend v3's agreed list of 15. `search:confluence` is new in C2; changing scopes makes the next deploy a major version that each site admin approves again. C3 adds no scope. C4 adds no scope either: every review and apply call fits a scope above ([ADR 0008](adr/0008-review-and-apply.md)), and every one runs as the admin who clicked, never as the app.
+Every scope above is in backend v3's agreed list of 15. `search:confluence` is new in C2; changing scopes makes the next deploy a major version that each site admin approves again. C3 adds no scope. C4 adds no scope either: every review and apply call fits a scope above ([ADR 0008](adr/0008-review-and-apply.md)), and every one runs as the admin who clicked, never as the app. C5 adds no scope: the handover page uses the two page scopes above ([ADR 0010](adr/0010-handover-page.md)).
 
 Not asked for, on purpose: `delete:page:confluence` (Remove sample data leaves the two sample pages for the admin to delete) and `write:board-scope:jira-software` (there is no sample board). Both are in backend v3's list of dropped scopes. The boards that use a leaver's filter are not read yet: Atlassian's Jira Software spec names only `read:board-scope.admin:jira-software` for that call, which is outside backend v3's list.
 

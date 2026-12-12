@@ -116,4 +116,6 @@ export type ItemsPort = {
   retryFailed: (handoverId: string) => Promise<number>
   tally: (handoverId: string) => Promise<ItemTally[]>
   successors: (handoverId: string) => Promise<SuccessorCount[]>
+  forSuccessor: (handoverId: string, accountId: string, limit: number) => Promise<StoredItem[]>
+  checklist: (handoverId: string, limit: number) => Promise<StoredItem[]>
 }

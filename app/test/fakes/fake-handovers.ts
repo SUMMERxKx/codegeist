@@ -1,7 +1,12 @@
-import type { Handover, HandoversPort, HandoverStatus } from '../../src/platform/db/handovers-port'
+import type {
+  Handover,
+  HandoverPage,
+  HandoversPort,
+  HandoverStatus,
+} from '../../src/platform/db/handovers-port'
 import type { FakeItems } from './fake-items'
 
-export type StoredHandover = Handover & { touched: number; open: boolean }
+export type StoredHandover = Handover & { touched: number; open: boolean; page?: HandoverPage }
 
 export type FakeHandovers = HandoversPort & { state: { rows: StoredHandover[] } }
 
@@ -96,5 +101,15 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
       return Promise.resolve()
     },
     isLeaving: (accountId) => Promise.resolve(openFor(accountId) !== undefined),
+    pageOf: (id) =>
+      Promise.resolve(structuredClone(state.rows.find((stored) => stored.id === id)?.page)),
+    savePage: (id, page) => {
+      const row = state.rows.find((stored) => stored.id === id)
+      if (row) {
+        clock += 1
+        Object.assign(row, { page: structuredClone(page), touched: clock })
+      }
+      return Promise.resolve()
+    },
   }
 }

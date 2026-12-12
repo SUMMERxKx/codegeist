@@ -8,6 +8,8 @@ export type ConfluenceSpace = {
 
 export type ConfluencePage = { id: string; title: string }
 
+export type CreatedPage = ConfluencePage & { url: string | null }
+
 export type ContentType = 'page' | 'blogpost' | 'whiteboard' | 'database' | 'embed' | 'folder'
 
 export type OwnedContent = {
@@ -25,6 +27,8 @@ export type NewPage = { spaceId: string; title: string; storageBody: string }
 export type LivePage = {
   id: string
   title: string
+  spaceId: string
+  url: string | null
   status: string
   ownerId: string | null
   version: number
@@ -35,7 +39,7 @@ export type LivePage = {
 export type ConfluencePort = {
   listSpaces: (limit: number) => Promise<ConfluenceSpace[]>
   findPages: (spaceId: string, title: string) => Promise<ConfluencePage[]>
-  createPage: (page: NewPage) => Promise<ConfluencePage>
+  createPage: (page: NewPage) => Promise<CreatedPage>
   findContentOwnedBy: (
     accountId: string,
     cursor: string | null,
@@ -45,4 +49,7 @@ export type ConfluencePort = {
   listPageEditors: (pageId: string) => Promise<string[]>
   readPage: (pageId: string) => Promise<LivePage>
   changePageOwner: (page: LivePage, accountId: string, message: string) => Promise<void>
+  writePageBody: (page: LivePage, storageBody: string, message: string) => Promise<void>
+  readPageProperty: (pageId: string, key: string) => Promise<unknown>
+  addPageProperty: (pageId: string, key: string, value: unknown) => Promise<void>
 }

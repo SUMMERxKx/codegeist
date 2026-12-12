@@ -167,6 +167,8 @@ describe('product ports as the user', () => {
     const page = {
       id: '1',
       title: 't',
+      spaceId: '98305',
+      url: null,
       status: 'current',
       ownerId: 'a',
       version: 1,

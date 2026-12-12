@@ -6,14 +6,15 @@ import {
   applyOrderWords,
   keepOpenWords,
   movedProgressWords,
+  pageFirstWords,
   resumeWords,
 } from '../ui/messages'
 import { useSteps } from '../ui/use-steps'
 import { StepBanner } from './step-banner'
 
-type Props = { plan: Plan; autoStart: boolean; onSettled: () => void }
+type Props = { plan: Plan; autoStart: boolean; holding: boolean; onSettled: () => void }
 
-export const ApplySection = ({ plan, autoStart, onSettled }: Props) => {
+export const ApplySection = ({ plan, autoStart, holding, onSettled }: Props) => {
   const handoverId = plan.handover.id
   const payload = useMemo(() => ({ handoverId }), [handoverId])
   const applying = useSteps('applyHandover', onSettled, payload)
@@ -21,17 +22,22 @@ export const ApplySection = ({ plan, autoStart, onSettled }: Props) => {
   const startApply = applying.start
 
   useEffect(() => {
-    if (autoStart && !started.current) {
+    if (autoStart && !holding && !started.current) {
       started.current = true
       startApply()
     }
-  }, [autoStart, startApply])
+  }, [autoStart, holding, startApply])
 
   const { done, total } = plan.apply
   return (
     <Stack space="space.200">
       <Text>{applyOrderWords}</Text>
-      {applying.view.state === 'idle' ? (
+      {holding && (
+        <SectionMessage appearance="information" title="Writing the handover page">
+          <Text>{pageFirstWords}</Text>
+        </SectionMessage>
+      )}
+      {!holding && applying.view.state === 'idle' && (
         <SectionMessage appearance="information" title="Continue applying">
           <Text>{resumeWords(done, total)}</Text>
           <ProgressBar
@@ -42,7 +48,8 @@ export const ApplySection = ({ plan, autoStart, onSettled }: Props) => {
             Continue
           </Button>
         </SectionMessage>
-      ) : (
+      )}
+      {applying.view.state !== 'idle' && (
         <SectionMessage appearance="warning" title="Keep this tab open and in front">
           <Text>{keepOpenWords}</Text>
         </SectionMessage>

@@ -285,6 +285,27 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await expect(handovers.isLeaving('712020:staying')).resolves.toBe(false)
     })
 
+    test('a handover has no page until one is saved, and a later save replaces it', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const other = (await handovers.start(leaver('712020:other'))).handover
+      const page = { pageId: '300001', url: null, spaceId: '98305' }
+      const moved = {
+        pageId: '300001',
+        url: 'https://example.atlassian.net/wiki/spaces/PAY/pages/300001',
+        spaceId: '98306',
+      }
+
+      await expect(handovers.pageOf(handover.id)).resolves.toBeUndefined()
+      await handovers.savePage(handover.id, page)
+      await expect(handovers.pageOf(handover.id)).resolves.toEqual(page)
+      await handovers.savePage(handover.id, moved)
+
+      await expect(handovers.pageOf(handover.id)).resolves.toEqual(moved)
+      await expect(handovers.pageOf(other.id)).resolves.toBeUndefined()
+      await expect(handovers.get(handover.id)).resolves.toEqual(handover)
+    })
+
     test('recent handovers come newest first with how many items each has', async () => {
       const { handovers, items } = await make()
       const older = (await handovers.start(leaver('712020:a'))).handover
@@ -601,6 +622,65 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       ])
     })
 
+    test('a successor’s items are their included automatic items, by kind then id, up to the limit', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await plannedItems(repositories, ['1', '2', '3', '4'])
+      const [a = '', b = '', c = '', d = ''] = itemIds
+      await repositories.items.save(handoverId, 'admin', [page('9')])
+      const [pageItem] = await repositories.items.list(handoverId, 'confluence', null)
+      for (const itemId of [a, b, c, pageItem?.id ?? '']) {
+        await repositories.items.choose(handoverId, itemId, '712020:sam')
+      }
+      await repositories.items.choose(handoverId, d, '712020:ana')
+      await repositories.items.include(handoverId, c, false)
+      await repositories.items.flag(handoverId, b, 'changed', null)
+      const other = await savedItems(repositories, ['1'])
+      await repositories.items.choose(other.handoverId, other.itemIds[0] ?? '', '712020:sam')
+
+      const all = await repositories.items.forSuccessor(handoverId, '712020:sam', 50)
+      const first = await repositories.items.forSuccessor(handoverId, '712020:sam', 1)
+
+      expect(all.map(({ id }) => id)).toEqual([pageItem?.id, a, b])
+      expect(all[2]).toMatchObject({ status: 'changed', successor: '712020:sam' })
+      expect(first.map(({ id }) => id)).toEqual([pageItem?.id])
+      await expect(repositories.items.forSuccessor(handoverId, '712020:bo', 50)).resolves.toEqual(
+        [],
+      )
+    })
+
+    test('the checklist holds included items to do by hand or not moved, by kind then id', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds } = await plannedItems(repositories, [
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+        '6',
+      ])
+      const [a = '', b = '', c = '', d = '', e = '', f = ''] = itemIds
+      await repositories.items.save(handoverId, 'admin', [
+        { ...page('9'), itemType: 'blogpost', mode: 'manual' },
+      ])
+      const [byHand] = await repositories.items.list(handoverId, 'confluence', null)
+      await repositories.items.flag(handoverId, a, 'not_visible', 'NOT_VISIBLE')
+      await repositories.items.flag(handoverId, b, 'not_allowed', 'NOT_ALLOWED')
+      await repositories.items.flag(handoverId, c, 'archived', null)
+      await repositories.items.record(handoverId, d, {
+        status: 'failed',
+        reason: 'REFUSED',
+        previousOwner: null,
+      })
+      await repositories.items.flag(handoverId, e, 'changed', null)
+      await repositories.items.flag(handoverId, f, 'not_visible', 'NOT_VISIBLE')
+      await repositories.items.include(handoverId, f, false)
+
+      const checklist = await repositories.items.checklist(handoverId, 50)
+
+      expect(checklist.map(({ id }) => id)).toEqual([byHand?.id, a, b, c, d])
+      await expect(repositories.items.checklist(handoverId, 2)).resolves.toHaveLength(2)
+    })
+
     test('known names which of the found items are already in the plan', async () => {
       const repositories = await make()
       const { handoverId } = await plannedItems(repositories, ['1', '2'])
@@ -653,6 +733,41 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       expect(listed).toEqual(expect.arrayContaining(entries))
       await expect(actionLog.count(handover.id)).resolves.toBe(3)
       await expect(actionLog.count('12345')).resolves.toBe(0)
+    })
+  })
+
+  describe('action log tallies', () => {
+    test('entries are counted by action and result, for their handover only', async () => {
+      const { handovers, actionLog } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const other = (await handovers.start(leaver('712020:other'))).handover
+      await actionLog.add(logged(handover.id, { action: 'move', result: 'applied' }))
+      await actionLog.add(logged(handover.id, { action: 'move', result: 'applied' }))
+      await actionLog.add(logged(handover.id, { action: 'move', result: 'changed' }))
+      await actionLog.add(logged(handover.id, { action: 'approve' }))
+      await actionLog.add(logged(other.id, { action: 'approve' }))
+
+      await expect(actionLog.tally(handover.id)).resolves.toEqual([
+        { action: 'approve', result: 'ok', count: 1 },
+        { action: 'move', result: 'applied', count: 2 },
+        { action: 'move', result: 'changed', count: 1 },
+      ])
+      await expect(actionLog.tally('12345')).resolves.toEqual([])
+    })
+
+    test('the latest entry of an action names who made it, and an action never logged has none', async () => {
+      const { handovers, actionLog } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const other = (await handovers.start(leaver('712020:other'))).handover
+      await actionLog.add(logged(handover.id, { action: 'submit' }))
+      await actionLog.add(logged(handover.id, { action: 'approve', actor: '712020:approver' }))
+      await actionLog.add(logged(other.id, { action: 'approve', actor: '712020:someone' }))
+
+      await expect(actionLog.latest(handover.id, 'approve')).resolves.toMatchObject({
+        actor: '712020:approver',
+        action: 'approve',
+      })
+      await expect(actionLog.latest(handover.id, 'send_back')).resolves.toBeUndefined()
     })
   })
 

@@ -58,6 +58,11 @@ const freshPlan = {
   appliedAt: null,
 } as const
 
+const onChecklist = (row: FakeItemRow) =>
+  row.included &&
+  (row.mode === 'manual' ||
+    ['not_visible', 'archived', 'not_allowed', 'failed'].includes(row.status))
+
 const clearedRefusal = (row: FakeItemRow) => (row.status === 'planned' ? null : row.reason)
 
 export const fakeItems = (): FakeItems => {
@@ -242,5 +247,17 @@ export const fakeItems = (): FakeItems => {
           .map(([accountId, count]) => ({ accountId, count }))
           .sort((a, b) => b.count - a.count || a.accountId.localeCompare(b.accountId))
       }),
+    forSuccessor: (handoverId, accountId, limit) =>
+      failures.answer('forSuccessor', () =>
+        rowsOf(handoverId)
+          .filter((row) => row.successor === accountId && row.included && row.mode === 'auto')
+          .sort(byPlace)
+          .slice(0, limit)
+          .map(asItem),
+      ),
+    checklist: (handoverId, limit) =>
+      failures.answer('checklist', () =>
+        rowsOf(handoverId).filter(onChecklist).sort(byPlace).slice(0, limit).map(asItem),
+      ),
   }
 }

@@ -20,6 +20,7 @@ export type FakePage = ConfluencePage & {
   version?: number
   canEdit?: boolean
   body?: string
+  properties?: Record<string, unknown>
 }
 
 export type FakeSpace = ConfluenceSpace & { owner: string | null; blocksApps: boolean }
@@ -31,6 +32,9 @@ export type FakeConfluence = ConfluencePort &
 
 export const recordedPageTitle = 'Runbook: payments'
 export const recordedPageOwner = '712020:aaaaaaaa-0000-4000-8000-000000000002'
+export const fakeSiteUrl = 'https://example.atlassian.net'
+
+const urlOf = (page: FakePage) => (page.path === null ? null : `${fakeSiteUrl}${page.path}`)
 
 const asSpace = ({ id, key, name }: ConfluenceSpace): ConfluenceSpace => ({ id, key, name })
 
@@ -70,9 +74,10 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
           type: 'page' as const,
           path: `/wiki/spaces/${space.key}/pages/${String(nextId)}`,
           editors: [state.me],
+          body: page.storageBody,
         }
         state.pages.push(created)
-        return { id: created.id, title: created.title }
+        return { id: created.id, title: created.title, url: urlOf(created) }
       }),
     findContentOwnedBy: (accountId, cursor) =>
       failures.answer('findContentOwnedBy', () =>
@@ -106,6 +111,8 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
         return {
           id: page.id,
           title: page.title,
+          spaceId: page.spaceId,
+          url: urlOf(page),
           status: page.status ?? 'current',
           ownerId: page.owner,
           version: page.version ?? 1,
@@ -119,6 +126,21 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
         if (page.canEdit === false) throw new AppError('NOT_VISIBLE')
         if (live.version !== (page.version ?? 1)) throw new AppError('CONFLICT')
         Object.assign(page, { owner: accountId, version: live.version + 1 })
+      }),
+    writePageBody: (live, storageBody) =>
+      failures.answer('writePageBody', () => {
+        const page = pageOf(live.id)
+        if (page.canEdit === false) throw new AppError('NOT_VISIBLE')
+        if (live.version !== (page.version ?? 1)) throw new AppError('CONFLICT')
+        Object.assign(page, { body: storageBody, version: live.version + 1, status: 'current' })
+      }),
+    readPageProperty: (pageId, key) =>
+      failures.answer('readPageProperty', () => structuredClone(pageOf(pageId).properties?.[key])),
+    addPageProperty: (pageId, key, value) =>
+      failures.answer('addPageProperty', () => {
+        const page = pageOf(pageId)
+        if (page.properties?.[key] !== undefined) throw new AppError('CONFLICT')
+        page.properties = { ...page.properties, [key]: structuredClone(value) }
       }),
     listPageEditors: (pageId) =>
       failures.answer('listPageEditors', () => {
@@ -153,7 +175,7 @@ export const confluenceStateFrom = async (
           spaceId: first.id,
           owner: recordedPageOwner,
           type: 'page' as const,
-          path: null,
+          path: (await confluence.readPage(page.id)).url?.replace(fakeSiteUrl, '') ?? null,
           editors: await confluence.listPageEditors(page.id),
         })),
       )
