@@ -14,7 +14,7 @@ const rest = (page: Page, queue: WorkItem[]): Page | null =>
 // approvals are read to keep only those still waiting on the leaver.
 export const findApprovals = defineCollector<Page>({
   first: { keys: null, token: null, more: true, queue: [] },
-  collect: async ({ jira, jsm }, leaver, page) => {
+  collect: async ({ jira, jsm }, { leaver }, page) => {
     if (page.keys === null) {
       const keys = await serviceProjectKeys(jsm)
       return keys.length === 0

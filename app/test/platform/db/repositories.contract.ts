@@ -99,7 +99,7 @@ const savedItems = async ({ handovers, items }: Repositories, refIds: string[]) 
     'admin',
     refIds.map((refId) => workItem(refId)),
   )
-  const listed = await items.list(handover.id, 'jira', null)
+  const listed = await items.list(handover.id, 'jira', null, 'admin')
   return { handoverId: handover.id, itemIds: listed.map(({ id }) => id) }
 }
 
@@ -131,7 +131,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const again = await handovers.start({ ...leaver('712020:leaver'), startedBy: '712020:b' })
 
       expect(again).toEqual({ handover: first.handover, created: false })
-      await expect(handovers.listRecent()).resolves.toHaveLength(1)
+      await expect(handovers.listRecent(null)).resolves.toHaveLength(1)
     })
 
     test('two starts for one leaver at the same moment open exactly one handover', async () => {
@@ -340,12 +340,110 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const newer = (await handovers.start(leaver('712020:b'))).handover
       await items.save(older.id, 'admin', [workItem('1'), workItem('2')])
 
-      const recent = await handovers.listRecent()
+      const recent = await handovers.listRecent(null)
 
       expect(recent.map(({ id, items: count }) => [id, count])).toEqual([
         [newer.id, 0],
         [older.id, 2],
       ])
+    })
+  })
+
+  describe('what a preparer may see', () => {
+    const foundByBoth = async ({ handovers, items }: Repositories) => {
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      await items.save(handover.id, 'preparer', [workItem('1'), workItem('2')])
+      await items.save(handover.id, 'admin', [workItem('3'), page('9')])
+      const listed = await items.list(handover.id, 'jira', null, 'admin')
+      const idOf = (refId: string) => listed.find((item) => item.refId === refId)?.id ?? ''
+      return { handoverId: handover.id, idOf }
+    }
+
+    test('a preparer lists, counts and reads only what a preparer found; an admin, everything', async () => {
+      const repositories = await make()
+      const { items } = repositories
+      const { handoverId, idOf } = await foundByBoth(repositories)
+
+      const refIds = async (seenBy: 'admin' | 'preparer') =>
+        (await items.list(handoverId, 'jira', null, seenBy)).map(({ refId }) => refId).sort()
+      await expect(refIds('preparer')).resolves.toEqual(['1', '2'])
+      await expect(refIds('admin')).resolves.toEqual(['1', '2', '3'])
+      await expect(items.count(handoverId, 'preparer')).resolves.toEqual([
+        { product: 'jira', itemType: 'work_item', mode: 'auto', count: 2 },
+      ])
+      await expect(items.get(handoverId, idOf('3'), 'preparer')).resolves.toBeUndefined()
+      await expect(items.get(handoverId, idOf('3'), 'admin')).resolves.toMatchObject({
+        refId: '3',
+      })
+    })
+
+    test('a preparer’s tally, successors and choose-for-all leave out what only an admin found', async () => {
+      const repositories = await make()
+      const { items } = repositories
+      const { handoverId, idOf } = await foundByBoth(repositories)
+
+      await expect(
+        items.chooseForAll(handoverId, '712020:sam', ['work_item'], true, 'preparer'),
+      ).resolves.toBe(2)
+
+      await expect(items.get(handoverId, idOf('3'), 'admin')).resolves.toMatchObject({
+        successor: null,
+      })
+      await expect(items.successors(handoverId, 'preparer')).resolves.toEqual([
+        { accountId: '712020:sam', count: 2 },
+      ])
+      const counted = async (seenBy: 'admin' | 'preparer') =>
+        (await items.tally(handoverId, seenBy)).reduce((total, { count }) => total + count, 0)
+      await expect(counted('preparer')).resolves.toBe(2)
+      await expect(counted('admin')).resolves.toBe(4)
+    })
+
+    test('an item an admin found becomes the preparer’s once the preparer finds it too, never the reverse', async () => {
+      const repositories = await make()
+      const { items } = repositories
+      const { handoverId } = await foundByBoth(repositories)
+
+      await items.save(handoverId, 'preparer', [workItem('3')])
+      await items.save(handoverId, 'admin', [workItem('1')])
+
+      const refIds = (await items.list(handoverId, 'jira', null, 'preparer')).map(
+        ({ refId }) => refId,
+      )
+      expect(refIds.sort()).toEqual(['1', '2', '3'])
+    })
+
+    test('a new preparer takes the handover only from the status it was read in', async () => {
+      const { handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+
+      await expect(handovers.setPreparer(handover.id, 'preparing', '712020:sam')).resolves.toBe(
+        false,
+      )
+      await expect(handovers.setPreparer(handover.id, 'scanning', '712020:sam')).resolves.toBe(true)
+      await expect(handovers.get(handover.id)).resolves.toMatchObject({ preparedBy: '712020:sam' })
+    })
+
+    test('forgetting the preparer’s finds makes them admin found, for that handover only', async () => {
+      const repositories = await make()
+      const { handovers, items } = repositories
+      const { handoverId } = await foundByBoth(repositories)
+      const other = (await handovers.start(leaver('712020:other'))).handover
+      await items.save(other.id, 'preparer', [workItem('1')])
+
+      await expect(items.forgetPreparerFinds(handoverId)).resolves.toBe(2)
+
+      await expect(items.list(handoverId, 'jira', null, 'preparer')).resolves.toEqual([])
+      await expect(items.list(other.id, 'jira', null, 'preparer')).resolves.toHaveLength(1)
+    })
+
+    test('a preparer’s list of handovers holds only the ones they prepare', async () => {
+      const { handovers } = await make()
+      await handovers.start(leaver('712020:a'))
+      const theirs = (await handovers.start({ ...leaver('712020:b'), startedBy: '712020:sam' }))
+        .handover
+
+      await expect(handovers.listRecent('712020:sam')).resolves.toEqual([{ ...theirs, items: 0 }])
+      await expect(handovers.listRecent(null)).resolves.toHaveLength(2)
     })
   })
 
@@ -356,7 +454,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
 
       await items.save(handover.id, 'admin', [workItem('1')])
 
-      await expect(items.list(handover.id, 'jira', null)).resolves.toEqual([
+      await expect(items.list(handover.id, 'jira', null, 'admin')).resolves.toEqual([
         { ...workItem('1'), ...unplanned, id: expect.stringMatching(/^\d+$/) as unknown },
       ])
     })
@@ -367,7 +465,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
 
       await items.save(handover.id, 'admin', [])
 
-      await expect(items.count(handover.id)).resolves.toEqual([])
+      await expect(items.count(handover.id, 'admin')).resolves.toEqual([])
     })
 
     test('finding the same object again updates it rather than adding a second row', async () => {
@@ -377,7 +475,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
 
       await items.save(handover.id, 'admin', [workItem('1', 'PAY-1 Renamed'), workItem('2')])
 
-      const listed = await items.list(handover.id, 'jira', null)
+      const listed = await items.list(handover.id, 'jira', null, 'admin')
       expect(listed.map(({ refId, title }) => [refId, title]).sort()).toEqual([
         ['1', 'PAY-1 Renamed'],
         ['2', 'PAY-2 Item'],
@@ -391,7 +489,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await items.save(handover.id, 'admin', [workItem('1'), workItem('2'), page('9')])
       await items.save(other.id, 'admin', [workItem('3')])
 
-      await expect(items.count(handover.id)).resolves.toEqual([
+      await expect(items.count(handover.id, 'admin')).resolves.toEqual([
         { product: 'confluence', itemType: 'page', mode: 'auto', count: 1 },
         { product: 'jira', itemType: 'work_item', mode: 'auto', count: 2 },
       ])
@@ -407,10 +505,10 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
         page('9'),
       ])
 
-      const first = await items.list(handover.id, 'jira', null)
+      const first = await items.list(handover.id, 'jira', null, 'admin')
       const last = first.at(-1)
       const second = last
-        ? await items.list(handover.id, 'jira', { itemType: last.itemType, id: last.id })
+        ? await items.list(handover.id, 'jira', { itemType: last.itemType, id: last.id }, 'admin')
         : []
 
       expect(first).toHaveLength(100)
@@ -427,7 +525,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
         { ...workItem('1'), title: 't'.repeat(600), url: `/${'u'.repeat(1100)}` },
       ])
 
-      const [saved] = await items.list(handover.id, 'jira', null)
+      const [saved] = await items.list(handover.id, 'jira', null, 'admin')
       expect(saved?.title).toHaveLength(512)
       expect(saved?.url).toHaveLength(1024)
     })
@@ -436,7 +534,10 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
   describe('item plans and outcomes', () => {
     const plannedItems = async (repositories: Repositories, refIds: string[]) => {
       const saved = await savedItems(repositories, refIds)
-      return { ...saved, get: (itemId: string) => repositories.items.get(saved.handoverId, itemId) }
+      return {
+        ...saved,
+        get: (itemId: string) => repositories.items.get(saved.handoverId, itemId, 'admin'),
+      }
     }
 
     test('an item reads back by id, and an item of another handover does not', async () => {
@@ -446,8 +547,8 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const [itemId = ''] = itemIds
 
       await expect(get(itemId)).resolves.toMatchObject({ refId: '1', ...unplanned })
-      await expect(repositories.items.get(other.id, itemId)).resolves.toBeUndefined()
-      await expect(repositories.items.get(handoverId, '999999')).resolves.toBeUndefined()
+      await expect(repositories.items.get(other.id, itemId, 'admin')).resolves.toBeUndefined()
+      await expect(repositories.items.get(handoverId, '999999', 'admin')).resolves.toBeUndefined()
     })
 
     test('a suggestion becomes the choice until a person chooses, and never after', async () => {
@@ -492,7 +593,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       })
 
       await expect(
-        repositories.items.chooseForAll(handoverId, '712020:sam', ['work_item'], true),
+        repositories.items.chooseForAll(handoverId, '712020:sam', ['work_item'], true, 'admin'),
       ).resolves.toBe(1)
       await expect(get(first)).resolves.toMatchObject({ successor: '712020:ana' })
       await expect(get(second)).resolves.toMatchObject({
@@ -501,15 +602,15 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       })
 
       await expect(
-        repositories.items.chooseForAll(handoverId, '712020:bo', ['work_item'], false),
+        repositories.items.chooseForAll(handoverId, '712020:bo', ['work_item'], false, 'admin'),
       ).resolves.toBe(2)
       await expect(get(first)).resolves.toMatchObject({ successor: '712020:bo' })
       await expect(get(third)).resolves.toMatchObject({ successor: null, status: 'applied' })
       await expect(
-        repositories.items.chooseForAll(handoverId, '712020:bo', ['page'], false),
+        repositories.items.chooseForAll(handoverId, '712020:bo', ['page'], false, 'admin'),
       ).resolves.toBe(0)
       await expect(
-        repositories.items.chooseForAll(handoverId, '712020:bo', [], false),
+        repositories.items.chooseForAll(handoverId, '712020:bo', [], false, 'admin'),
       ).resolves.toBe(0)
     })
 
@@ -601,7 +702,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await repositories.items.choose(handoverId, second, '712020:sam')
       await repositories.items.flag(handoverId, second, 'planned', 'inactive')
 
-      const tally = await repositories.items.tally(handoverId)
+      const tally = await repositories.items.tally(handoverId, 'admin')
 
       expect(tally).toHaveLength(3)
       expect(tally).toEqual(
@@ -644,7 +745,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await repositories.items.choose(handoverId, d, '712020:bo')
       await repositories.items.include(handoverId, d, false)
 
-      await expect(repositories.items.successors(handoverId)).resolves.toEqual([
+      await expect(repositories.items.successors(handoverId, 'admin')).resolves.toEqual([
         { accountId: '712020:sam', count: 2 },
         { accountId: '712020:ana', count: 1 },
       ])
@@ -655,7 +756,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const { handoverId, itemIds } = await plannedItems(repositories, ['1', '2', '3', '4'])
       const [a = '', b = '', c = '', d = ''] = itemIds
       await repositories.items.save(handoverId, 'admin', [page('9')])
-      const [pageItem] = await repositories.items.list(handoverId, 'confluence', null)
+      const [pageItem] = await repositories.items.list(handoverId, 'confluence', null, 'admin')
       for (const itemId of [a, b, c, pageItem?.id ?? '']) {
         await repositories.items.choose(handoverId, itemId, '712020:sam')
       }
@@ -690,7 +791,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await repositories.items.save(handoverId, 'admin', [
         { ...page('9'), itemType: 'blogpost', mode: 'manual' },
       ])
-      const [byHand] = await repositories.items.list(handoverId, 'confluence', null)
+      const [byHand] = await repositories.items.list(handoverId, 'confluence', null, 'admin')
       await repositories.items.flag(handoverId, a, 'not_visible', 'NOT_VISIBLE')
       await repositories.items.flag(handoverId, b, 'not_allowed', 'NOT_ALLOWED')
       await repositories.items.flag(handoverId, c, 'archived', null)

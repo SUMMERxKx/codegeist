@@ -14,6 +14,7 @@ import type { Envelope } from '../../shared/pipeline'
 import { callBackend } from '../ui/call-backend'
 import { checkLabels, notAdminWords, wordsForError, wordsForLine } from '../ui/messages'
 import { PageSpaceSection } from './page-space-section'
+import { PreparersSection } from './preparers-section'
 import { SampleSection } from './sample-section'
 
 type LineView = { label: string; ready: boolean; words: string }
@@ -74,6 +75,7 @@ export const GetStarted = () => {
       )}
       {answer?.ok === true && <PageSpaceSection />}
       {answer?.ok === true && <SampleSection />}
+      {answer?.ok === true && <PreparersSection />}
     </Stack>
   )
 }

@@ -1,7 +1,8 @@
 import type { Handover } from '../../platform/db/handovers-port'
 import type { ItemCount, Product, SuccessorCount } from '../../platform/db/items-port'
 import type { SavedStep } from '../../platform/db/step-states-port'
-import { AppError } from '../../shared/errors'
+import type { Caller } from '../../shared/pipeline'
+import type { Role } from '../../shared/role'
 import type { SkipReason } from '../item-types/collector'
 import { products } from '../item-types/item-kinds'
 import type { CollectorName } from '../scan/collectors'
@@ -12,6 +13,7 @@ import { applyProgress, type Progress } from '../apply/apply-progress'
 import { planMark } from '../apply/plan-mark'
 import { previewStepKey, readPreviewCursor } from '../apply/preview-cursor'
 import { readPageSpace } from '../settings/page-space'
+import { handoverFor } from './handover-for'
 import type { HandoverPorts } from './handover-ports'
 import type { HandoverRef } from './handover-ref'
 import { countStates, type StateCounts } from './item-state'
@@ -48,8 +50,13 @@ export type PreviewProgress = {
 
 export type PageLink = { written: boolean; url: string | null; spaceChosen: boolean }
 
+export type SentBack = { by: string; note: string | null }
+
 export type Plan = {
   handover: Handover
+  role: Role
+  hidden: number
+  sentBack: SentBack | null
   scan: ScanProgress
   suggest: SuggestProgress
   products: ProductGroup[]
@@ -89,35 +96,63 @@ const suggestProgress = (saved: SavedStep | undefined): SuggestProgress => {
   return { finished: saved?.done === true, team: team === 'reading' ? null : team }
 }
 
+const totalOf = (counts: ItemCount[]) => counts.reduce((sum, { count }) => sum + count, 0)
+
+const sentBackIn = async (
+  ports: Pick<HandoverPorts, 'actionLog'>,
+  handover: Handover,
+): Promise<SentBack | null> => {
+  if (handover.status !== 'sent_back') return null
+  const logged = await ports.actionLog.latest(handover.id, 'send_back')
+  return logged ? { by: logged.actor, note: logged.detail } : null
+}
+
 export const getPlan = async (
   ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings'>,
+  caller: Caller,
   { handoverId }: HandoverRef,
 ): Promise<Plan> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
-  const [scanned, suggested, previewed, counts, tally, successors, logged, page, space] =
-    await Promise.all([
-      ports.steps.read(scanStepKey(handoverId)),
-      ports.steps.read(suggestStepKey(handoverId)),
-      ports.steps.read(previewStepKey(handoverId)),
-      ports.items.count(handoverId),
-      ports.items.tally(handoverId),
-      ports.items.successors(handoverId),
-      ports.actionLog.count(handoverId),
-      ports.handovers.pageOf(handoverId),
-      readPageSpace(ports.settings),
-    ])
+  const handover = await handoverFor(ports.handovers, caller, handoverId)
+  const [
+    scanned,
+    suggested,
+    previewed,
+    counts,
+    everything,
+    tally,
+    successors,
+    logged,
+    page,
+    space,
+  ] = await Promise.all([
+    ports.steps.read(scanStepKey(handoverId)),
+    ports.steps.read(suggestStepKey(handoverId)),
+    ports.steps.read(previewStepKey(handoverId)),
+    ports.items.count(handoverId, caller.role),
+    caller.role === 'admin' ? undefined : ports.items.count(handoverId, 'admin'),
+    ports.items.tally(handoverId, caller.role),
+    ports.items.successors(handoverId, caller.role),
+    ports.actionLog.count(handoverId),
+    ports.handovers.pageOf(handoverId),
+    readPageSpace(ports.settings),
+  ])
+  const sentBack = await sentBackIn(ports, handover)
   const people = await labelPeople(ports.jira, [
+    handover.preparedBy,
     handover.defaultSuccessor,
+    sentBack?.by ?? null,
     ...successors.map(({ accountId }) => accountId),
   ])
   return {
     handover,
+    role: caller.role,
+    hidden: everything === undefined ? 0 : totalOf(everything) - totalOf(counts),
+    sentBack,
     scan: scanProgress(handover, scanned?.cursor),
     suggest: suggestProgress(suggested),
     products: products.map((product) => {
       const kinds = counts.filter((count) => count.product === product)
-      return { product, total: kinds.reduce((sum, { count }) => sum + count, 0), kinds }
+      return { product, total: totalOf(kinds), kinds }
     }),
     review: { states: countStates(tally), successors, people, mark: planMark(logged) },
     preview: previewProgress(previewed),

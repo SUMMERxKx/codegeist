@@ -25,7 +25,16 @@ modules:
         function: resolver
       render: native
       displayConditions:
-        canAdministerJira: true
+        or:
+          - canAdministerJira: true
+          - hasGlobalPermission: prepare-handovers
+  jira:globalPermission:
+    - key: prepare-handovers
+      name: Prepare handovers
+      description: Start handovers, choose who takes each item and submit plans for a Jira admin to approve.
+      anonymousAllowed: false
+      defaultGrants:
+        - none
   jira:issuePanel:
     - key: handover-request-panel
       title: Handover

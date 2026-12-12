@@ -101,7 +101,31 @@ describe('handovers in handover', () => {
     const sql = scriptedSql()
     sql.answer([{ ...row, items: '12' }])
 
-    await expect(handoversIn(sql).listRecent()).resolves.toMatchObject([{ items: 12 }])
+    await expect(handoversIn(sql).listRecent(null)).resolves.toMatchObject([{ items: 12 }])
+  })
+
+  test('a new preparer is set only from the status named', async () => {
+    const sql = scriptedSql()
+    sql.changed(1, 0)
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.setPreparer('9', 'waiting', '712020:sam')).resolves.toBe(true)
+    await expect(handovers.setPreparer('9', 'waiting', '712020:sam')).resolves.toBe(false)
+    expect(sql.changes[0]).toEqual(['712020:sam', '9', 'waiting'])
+  })
+
+  test('a preparer’s list asks only for the handovers they prepare', async () => {
+    const sql = scriptedSql()
+    sql.answer([], [])
+    const handovers = handoversIn(sql)
+
+    await handovers.listRecent('712020:ines')
+    await handovers.listRecent(null)
+
+    expect(sql.selects).toEqual([
+      ['712020:ines', '712020:ines'],
+      [null, null],
+    ])
   })
 
   test('a move names where the handover goes, and happens only from the status named', async () => {

@@ -37,6 +37,7 @@ const running: PanelHandover = {
   states: states({ ready: 17, choose: 3, by_hand: 2 }),
   pageUrl: null,
   note: null,
+  mayOpen: true,
 }
 
 const panel = (handover: PanelHandover | null): RequestPanel => ({ requestKey, handover })
@@ -180,6 +181,23 @@ describe('the request panel, once a handover is linked', () => {
     expect(ofType(doc(), 'Link')).toEqual([])
   })
 
+  test('a handover another preparer prepares says who, without its plan or a way in', async () => {
+    const { doc } = await open({ getRequestPanel: ok(panel({ ...running, mayOpen: false })) })
+
+    expect(withText(doc(), 'Lozenge', 'Preparing')).toBeDefined()
+    expect(textOf(doc())).toContain(
+      'Prepared by Ines Garcia · ines@example.com. Only they and Jira admins can open the plan.',
+    )
+    expect(textOf(doc())).not.toContain('with a successor')
+    expect(button(doc(), 'Open the plan')).toBeUndefined()
+  })
+
+  test('a plan sent back is said to be with its preparer again', async () => {
+    const { doc } = await open({ getRequestPanel: ok(panel({ ...running, status: 'sent_back' })) })
+
+    expect(withText(doc(), 'Lozenge', 'Sent back')).toBeDefined()
+  })
+
   test('while scanning it says so, without counts yet', async () => {
     const { doc } = await open({ getRequestPanel: ok(panel({ ...running, status: 'scanning' })) })
 
@@ -265,8 +283,8 @@ describe('the request panel, when it cannot help', () => {
   test('someone who may not use Handover gets a plain explanation and nothing to press', async () => {
     const { doc } = await open({ getRequestPanel: refused('NOT_ALLOWED') })
 
-    expect(titlesOf(doc(), 'SectionMessage')).toEqual(['Only Jira admins can use Handover here'])
-    expect(textOf(doc())).toContain('Ask a Jira admin to open this panel.')
+    expect(titlesOf(doc(), 'SectionMessage')).toEqual(['You cannot prepare handovers yet'])
+    expect(textOf(doc())).toContain('A Jira admin grants the permission in Global permissions.')
     expect(ofType(doc(), 'Button')).toEqual([])
     expect(ofType(doc(), 'Select')).toEqual([])
   })

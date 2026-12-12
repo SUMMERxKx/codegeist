@@ -4,7 +4,10 @@ import { itemPageSize } from '../../platform/db/items'
 import type { Suggestion } from '../../platform/db/suggestions-port'
 import { runSlice, type StepJob } from '../../platform/steps/run-slice'
 import { AppError } from '../../shared/errors'
+import type { Caller } from '../../shared/pipeline'
+import type { Role } from '../../shared/role'
 import type { Step } from '../../shared/step'
+import { handoverFor } from '../handover/handover-for'
 import type { HandoverRef } from '../handover/handover-ref'
 import { products } from '../item-types/item-kinds'
 import { gatherEvidence } from './gather-evidence'
@@ -24,7 +27,7 @@ import type { SuggestPorts } from './suggest-ports'
 import { takesSuccessor } from './takes-successor'
 import { readTeams, teammatesIn } from './team-evidence'
 
-type Context = { ports: SuggestPorts; handover: Handover; lookups: Lookups }
+type Context = { ports: SuggestPorts; handover: Handover; seenBy: Role; lookups: Lookups }
 
 type Stage = (
   context: Context,
@@ -87,7 +90,7 @@ const readTeam: Stage = async ({ ports, handover }, cursor, _keepGoing, save) =>
 
 const scoreItems: Stage = async (context, cursor, keepGoing, save) => {
   const { ports, handover } = context
-  const items = await ports.items.list(handover.id, cursor.product, cursor.after)
+  const items = await ports.items.list(handover.id, cursor.product, cursor.after, context.seenBy)
   let at = cursor
   for (const item of items) {
     if (at !== cursor && !keepGoing()) return
@@ -106,7 +109,7 @@ const fillGaps: Stage = async (context, cursor, keepGoing, save) => {
     save({ ...cursor, defaults, stage: 'done' })
     return
   }
-  const items = await ports.items.list(handover.id, cursor.product, cursor.after)
+  const items = await ports.items.list(handover.id, cursor.product, cursor.after, context.seenBy)
   const suggested = await ports.suggestions.listFor(
     handover.id,
     items.filter(({ itemType }) => takesSuccessor[itemType]).map(({ id }) => id),
@@ -135,11 +138,20 @@ const stages: Record<Exclude<SuggestStage, 'done'>, Stage> = {
   fallback: fillGaps,
 }
 
-export const suggestJob = (ports: SuggestPorts, handover: Handover): StepJob<SuggestCursor> => ({
+export const suggestJob = (
+  ports: SuggestPorts,
+  handover: Handover,
+  seenBy: Role,
+): StepJob<SuggestCursor> => ({
   key: suggestStepKey(handover.id),
   begin: (saved) => Promise.resolve(readSuggestCursor(saved?.cursor) ?? freshSuggestCursor()),
   slice: async (cursor, hasTime) => {
-    const context = { ports, handover, lookups: lookupsFor(ports, handover.leaverAccountId) }
+    const context = {
+      ports,
+      handover,
+      seenBy,
+      lookups: lookupsFor(ports, handover.leaverAccountId),
+    }
     const progress = { cursor, moved: false }
     const save = (next: SuggestCursor) => {
       progress.cursor = next
@@ -154,7 +166,7 @@ export const suggestJob = (ports: SuggestPorts, handover: Handover): StepJob<Sug
     } catch (error) {
       if (!progress.moved || !(error instanceof AppError)) throw error
     }
-    const total = successorsToSuggest(await ports.items.count(handover.id))
+    const total = successorsToSuggest(await ports.items.count(handover.id, seenBy))
     return {
       cursor: progress.cursor,
       done: Math.min(progress.cursor.scored, total),
@@ -166,10 +178,10 @@ export const suggestJob = (ports: SuggestPorts, handover: Handover): StepJob<Sug
 
 export const suggestHandover = async (
   ports: SuggestPorts,
+  caller: Caller,
   { handoverId }: HandoverRef,
 ): Promise<Step> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
+  const handover = await handoverFor(ports.handovers, caller, handoverId)
   if (handover.status !== 'preparing') throw new AppError('INVALID_INPUT')
-  return runSlice(ports, suggestJob(ports, handover))
+  return runSlice(ports, suggestJob(ports, handover, caller.role))
 }

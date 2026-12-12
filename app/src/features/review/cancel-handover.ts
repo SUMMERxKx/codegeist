@@ -11,7 +11,7 @@ import { suggestStepKey } from '../suggest/suggest-cursor'
 
 export type CancelAnswer = { cancelled: boolean }
 
-const cancellable: readonly HandoverStatus[] = ['scanning', 'preparing', 'waiting']
+const cancellable: readonly HandoverStatus[] = ['scanning', 'preparing', 'sent_back', 'waiting']
 
 // The steps' leases make sure no scan, suggestion or check is part way through a slice, and
 // their saved places are kept, so the cancelled plan still shows how far it got.

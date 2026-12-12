@@ -44,6 +44,7 @@ export const statusWords = (
   const lines: Record<HandoverStatus, () => string> = {
     scanning: () => 'Finding what they own. Nothing has moved yet.',
     preparing: () => 'Being prepared. Nothing has moved yet.',
+    sent_back: () => 'Sent back to the preparer for changes. Nothing has moved yet.',
     waiting: () => 'Waiting for a Jira admin to approve. Nothing has moved yet.',
     applying: () => `Applying: ${done} of ${total} done.`,
     cancelled: () => 'Cancelled. Nothing was moved.',
@@ -164,6 +165,7 @@ const actionWords: Record<Exclude<LogTally['action'], 'move'>, string> = {
   retry: 'Items not moved tried again',
   check: 'Checked again by an admin',
   cancel: 'Cancelled',
+  change_preparer: 'Preparer changed by an admin',
   request_note: 'Page link added to the request as an internal comment',
 }
 

@@ -214,9 +214,19 @@ describe('a handover’s plan', () => {
     )
   })
 
-  test('a handover that cannot be opened says so, and Try again asks again', async () => {
+  test('a handover that is not yours, or is gone, says so with no Try again', async () => {
     const { backend } = openPlan({ getPlan: ok(scannedPlan) })
     backend.answer('getPlan', refused('NOT_VISIBLE'))
+    const doc = await renderScreen(<HandoverApp />)
+
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('Handover could not open this handover')
+    expect(textOf(doc())).toContain('This is not a handover you prepare, or it no longer exists.')
+    expect(withText(doc(), 'Button', 'Try again')).toBeUndefined()
+  })
+
+  test('a handover that cannot be opened says so, and Try again asks again', async () => {
+    const { backend } = openPlan({ getPlan: ok(scannedPlan) })
+    backend.answer('getPlan', refused('PRODUCT_UNAVAILABLE'))
     const doc = await renderScreen(<HandoverApp />)
 
     expect(titlesOf(doc(), 'SectionMessage')).toContain('Handover could not open this handover')
@@ -226,7 +236,11 @@ describe('a handover’s plan', () => {
   })
 
   test('All handovers goes back to the list', async () => {
-    const { history } = openPlan({ getPlan: ok(scannedPlan), listHandovers: ok([]) })
+    const { history } = openPlan({
+      getPlan: ok(scannedPlan),
+      getViewer: ok({ role: 'admin' }),
+      listHandovers: ok({ handovers: [], people: {} }),
+    })
     const doc = await renderScreen(<HandoverApp />)
 
     await press(withText(doc(), 'Button', 'All handovers'))

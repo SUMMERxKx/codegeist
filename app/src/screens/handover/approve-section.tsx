@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { Plan } from '../../features/handover/get-plan'
 import type { ApproveAnswer } from '../../features/apply/approve-plan'
 import type { CheckAgainAnswer } from '../../features/apply/check-again'
-import type { SendBackAnswer } from '../../features/review/send-back'
 import type { ErrorCode } from '../../shared/errors'
 import type { Envelope } from '../../shared/pipeline'
 import { callBackend } from '../ui/call-backend'
@@ -17,11 +16,13 @@ import {
   notSearchedWords,
   pageVersionNoteWords,
   planChangedWords,
+  preparedByWords,
   searchWords,
   whoGetsWhatWords,
   wordsForError,
 } from '../ui/messages'
 import { useSteps } from '../ui/use-steps'
+import { SendBackDialog } from './send-back-dialog'
 import { StepBanner } from './step-banner'
 
 type Props = { plan: Plan; onChecked: () => void; onApproved: () => void; onSentBack: () => void }
@@ -57,7 +58,7 @@ export const ApproveSection = ({ plan, onChecked, onApproved, onSentBack }: Prop
   const payload = useMemo(() => ({ handoverId }), [handoverId])
   const checking = useSteps('checkPlan', onChecked, payload)
   const started = useRef(false)
-  const [acting, setActing] = useState<'approve' | 'again' | 'back' | undefined>()
+  const [acting, setActing] = useState<'approve' | 'again' | undefined>()
   const [problem, setProblem] = useState<Problem | undefined>()
   const startCheck = checking.start
 
@@ -69,7 +70,7 @@ export const ApproveSection = ({ plan, onChecked, onApproved, onSentBack }: Prop
   }, [startCheck])
 
   const act = (
-    action: 'approve' | 'again' | 'back',
+    action: 'approve' | 'again',
     ask: () => Promise<Envelope<boolean>>,
     after: () => void,
   ) => {
@@ -98,6 +99,7 @@ export const ApproveSection = ({ plan, onChecked, onApproved, onSentBack }: Prop
       />
       {checked && (
         <Stack space="space.200">
+          <Text>{preparedByWords(plan.handover.preparedBy, plan.review.people)}</Text>
           <Text>Checked again just now, as you.</Text>
           <ChangesSinceScan plan={plan} />
           {blocking > 0 && (
@@ -142,21 +144,7 @@ export const ApproveSection = ({ plan, onChecked, onApproved, onSentBack }: Prop
             >
               Check again
             </Button>
-            <Button
-              isDisabled={acting !== undefined}
-              onClick={() => {
-                act(
-                  'back',
-                  () =>
-                    callBackend<SendBackAnswer>('sendBack', payload).then((answer) =>
-                      answered(answer, ({ sentBack }) => sentBack),
-                    ),
-                  onSentBack,
-                )
-              }}
-            >
-              Send back
-            </Button>
+            <SendBackDialog plan={plan} isDisabled={acting !== undefined} onSentBack={onSentBack} />
           </Inline>
         </Stack>
       )}

@@ -1,7 +1,10 @@
 import type { Handover } from '../../platform/db/handovers-port'
 import { runSlice, type StepJob } from '../../platform/steps/run-slice'
 import { AppError } from '../../shared/errors'
+import type { Caller } from '../../shared/pipeline'
+import type { Role } from '../../shared/role'
 import type { Step } from '../../shared/step'
+import { handoverFor } from '../handover/handover-for'
 import type { HandoverRef } from '../handover/handover-ref'
 import { advanceRun, isWaiting } from './advance-run'
 import {
@@ -13,13 +16,18 @@ import {
 } from './scan-cursor'
 import type { ScanPorts } from './scan-ports'
 
-const advance = async (ports: ScanPorts, handover: Handover, run: ScanRun): Promise<ScanRun> => {
-  const advanced = await advanceRun(ports, handover.leaverAccountId, run)
-  await ports.items.save(handover.id, 'admin', advanced.found)
+const advance = async (
+  ports: ScanPorts,
+  handover: Handover,
+  role: Role,
+  run: ScanRun,
+): Promise<ScanRun> => {
+  const advanced = await advanceRun(ports, { leaver: handover.leaverAccountId, role }, run)
+  await ports.items.save(handover.id, role, advanced.found)
   return advanced.run
 }
 
-export const scanJob = (ports: ScanPorts, handover: Handover): StepJob<ScanCursor> => ({
+export const scanJob = (ports: ScanPorts, handover: Handover, role: Role): StepJob<ScanCursor> => ({
   key: scanStepKey(handover.id),
   begin: (saved) => Promise.resolve(readScanCursor(saved?.cursor) ?? freshScanCursor()),
   slice: async (cursor, hasTime) => {
@@ -28,7 +36,7 @@ export const scanJob = (ports: ScanPorts, handover: Handover): StepJob<ScanCurso
     let index = runs.findIndex(isWaiting)
     while (index >= 0 && (calls === 0 || hasTime())) {
       try {
-        runs[index] = await advance(ports, handover, runs[index] as ScanRun)
+        runs[index] = await advance(ports, handover, role, runs[index] as ScanRun)
       } catch (error) {
         if (calls === 0 || !(error instanceof AppError)) throw error
         break
@@ -45,10 +53,10 @@ export const scanJob = (ports: ScanPorts, handover: Handover): StepJob<ScanCurso
 
 export const scanHandover = async (
   ports: ScanPorts,
+  caller: Caller,
   { handoverId }: HandoverRef,
 ): Promise<Step> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
+  const handover = await handoverFor(ports.handovers, caller, handoverId)
   if (handover.status === 'cancelled') throw new AppError('INVALID_INPUT')
-  return runSlice(ports, scanJob(ports, handover))
+  return runSlice(ports, scanJob(ports, handover, caller.role))
 }

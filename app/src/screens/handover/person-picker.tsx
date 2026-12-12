@@ -7,7 +7,7 @@ import { usePeopleSearch, type PersonOption } from '../ui/use-people-search'
 type Props = {
   inputId: string
   chosen: PersonOption | null
-  onPick: (accountId: string) => void
+  onPick: (accountId: string, label: string) => void
   isDisabled?: boolean
 }
 
@@ -35,7 +35,7 @@ export const PersonPicker = ({ inputId, chosen, onPick, isDisabled = false }: Pr
         value={chosen}
         onInputChange={people.search}
         onChange={(option: PersonOption | null) => {
-          if (option) onPick(option.value)
+          if (option) onPick(option.value, option.label)
         }}
       />
       {people.failed && <ErrorMessage>{wordsForError(people.failed)}</ErrorMessage>}

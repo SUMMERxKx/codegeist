@@ -44,7 +44,10 @@ const planned = {
   reason: null,
 } as const
 
+export const admin = '712020:admin'
+
 export const people = {
+  [admin]: { name: 'Ines Garcia', email: 'ines@example.com' },
   [sam]: { name: 'Sam Okafor', email: 'sam@example.com' },
   [ana]: { name: 'Ana Silva', email: null },
   [bo]: { name: 'Bo Chen', email: 'bo@example.com' },
@@ -52,6 +55,9 @@ export const people = {
 
 export const scannedPlan: Plan = {
   handover,
+  role: 'admin',
+  hidden: 0,
+  sentBack: null,
   scan: { finished: true, searched: 12, total: 12, notSearched: [] },
   suggest: { finished: true, team: 'found' },
   products: [
@@ -92,6 +98,9 @@ export const scannedPlan: Plan = {
 
 export const unscannedPlan: Plan = {
   handover: { ...handover, status: 'scanning' },
+  role: 'admin',
+  hidden: 0,
+  sentBack: null,
   scan: { finished: false, searched: 3, total: 12, notSearched: [] },
   suggest: { finished: false, team: null },
   products: scannedPlan.products.map(({ product }) => ({ product, total: 0, kinds: [] })),

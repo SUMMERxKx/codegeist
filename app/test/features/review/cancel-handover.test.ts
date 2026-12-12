@@ -60,7 +60,7 @@ describe('cancelling a handover', () => {
 
     expect(prepared.site.jira.state.filters).toEqual(filtersBefore)
     expect(itemOf(prepared.site, 'filter')).toMatchObject({ status: 'planned' })
-    await expect(getPlan(prepared.site, prepared.ref)).resolves.toMatchObject({
+    await expect(getPlan(prepared.site, approver, prepared.ref)).resolves.toMatchObject({
       handover: { status: 'cancelled' },
       scan: { finished: true },
       suggest: { finished: true },
@@ -78,7 +78,7 @@ describe('cancelling a handover', () => {
       source: 'admin_page',
       requestKey: null,
     })
-    const samHandover = (await site.handovers.listRecent()).find(
+    const samHandover = (await site.handovers.listRecent(null)).find(
       ({ leaverAccountId }) => leaverAccountId === sam,
     )
     if (!samHandover) throw new Error('No handover for Sam')
@@ -113,8 +113,8 @@ describe('cancelling a handover', () => {
     const filter = itemOf(prepared.site, 'filter')
 
     for (const attempt of [
-      () => scanHandover(prepared.site, prepared.ref),
-      () => suggestHandover(prepared.site, prepared.ref),
+      () => scanHandover(prepared.site, approver, prepared.ref),
+      () => suggestHandover(prepared.site, approver, prepared.ref),
       () => submitPlan(prepared.site, approver, prepared.ref),
       () =>
         editItem(prepared.site, approver, {

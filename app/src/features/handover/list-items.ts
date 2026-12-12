@@ -2,8 +2,10 @@ import type { ItemPlace, ItemType, Product, StoredItem } from '../../platform/db
 import { itemPageSize } from '../../platform/db/items'
 import type { Suggestion } from '../../platform/db/suggestions-port'
 import { AppError } from '../../shared/errors'
+import type { Caller } from '../../shared/pipeline'
 import { itemKinds, products } from '../item-types/item-kinds'
 import { takesSuccessor } from '../suggest/takes-successor'
+import { handoverFor } from './handover-for'
 import type { HandoverPorts } from './handover-ports'
 import { readHandoverRef, type HandoverRef } from './handover-ref'
 import { itemStateOf, type ItemState } from './item-state'
@@ -40,10 +42,12 @@ export const readItemsPage = (payload: unknown): ItemsPage => {
 }
 
 export const listItems = async (
-  ports: Pick<HandoverPorts, 'jira' | 'items' | 'suggestions'>,
+  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'suggestions'>,
+  caller: Caller,
   { handoverId, product, after }: ItemsPage,
 ): Promise<ItemsAnswer> => {
-  const items = await ports.items.list(handoverId, product, after)
+  await handoverFor(ports.handovers, caller, handoverId)
+  const items = await ports.items.list(handoverId, product, after, caller.role)
   const suggested = await ports.suggestions.listFor(
     handoverId,
     items.filter(({ itemType }) => takesSuccessor[itemType]).map(({ id }) => id),

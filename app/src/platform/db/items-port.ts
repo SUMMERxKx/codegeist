@@ -1,4 +1,5 @@
 import type { ErrorCode } from '../../shared/errors'
+import type { Role } from '../../shared/role'
 
 export type Product = 'jira' | 'confluence' | 'jsm'
 
@@ -23,7 +24,9 @@ export type ItemType =
   | 'blocked_project'
   | 'blocked_space'
 
-export type FoundAs = 'admin'
+// Who found a row. A preparer sees only rows found as a preparer: what an admin found may be
+// hidden from them in Jira or Confluence, so they get its count, never its title.
+export type FoundAs = Role
 
 export type ItemContext = Record<string, string | number | null>
 
@@ -91,9 +94,14 @@ export type Outcome = {
 
 export type ItemsPort = {
   save: (handoverId: string, foundAs: FoundAs, items: ItemRow[]) => Promise<void>
-  count: (handoverId: string) => Promise<ItemCount[]>
-  list: (handoverId: string, product: Product, after: ItemPlace | null) => Promise<StoredItem[]>
-  get: (handoverId: string, itemId: string) => Promise<StoredItem | undefined>
+  count: (handoverId: string, seenBy: Role) => Promise<ItemCount[]>
+  list: (
+    handoverId: string,
+    product: Product,
+    after: ItemPlace | null,
+    seenBy: Role,
+  ) => Promise<StoredItem[]>
+  get: (handoverId: string, itemId: string, seenBy: Role) => Promise<StoredItem | undefined>
   known: (handoverId: string, refs: ItemRef[]) => Promise<ItemRef[]>
   suggest: (handoverId: string, itemId: string, successor: string | null) => Promise<void>
   choose: (handoverId: string, itemId: string, successor: string | null) => Promise<void>
@@ -102,6 +110,7 @@ export type ItemsPort = {
     successor: string,
     itemTypes: ItemType[],
     onlyUnchosen: boolean,
+    seenBy: Role,
   ) => Promise<number>
   include: (handoverId: string, itemId: string, included: boolean) => Promise<void>
   note: (handoverId: string, itemId: string, note: string | null) => Promise<void>
@@ -114,8 +123,9 @@ export type ItemsPort = {
   pending: (handoverId: string, itemType: ItemType, limit: number) => Promise<ChosenItem[]>
   record: (handoverId: string, itemId: string, outcome: Outcome) => Promise<void>
   retryFailed: (handoverId: string) => Promise<number>
-  tally: (handoverId: string) => Promise<ItemTally[]>
-  successors: (handoverId: string) => Promise<SuccessorCount[]>
+  forgetPreparerFinds: (handoverId: string) => Promise<number>
+  tally: (handoverId: string, seenBy: Role) => Promise<ItemTally[]>
+  successors: (handoverId: string, seenBy: Role) => Promise<SuccessorCount[]>
   forSuccessor: (handoverId: string, accountId: string, limit: number) => Promise<StoredItem[]>
   checklist: (handoverId: string, limit: number) => Promise<StoredItem[]>
 }

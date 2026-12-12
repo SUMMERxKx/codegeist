@@ -3,12 +3,14 @@ import type { Handover } from '../../platform/db/handovers-port'
 import type { Refusal, StoredItem } from '../../platform/db/items-port'
 import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
+import { handoverFor } from '../handover/handover-for'
 import { itemStateOf, needsSuccessor, type ItemState } from '../handover/item-state'
 import { labelPeople, type PeopleLabels } from '../handover/people-labels'
 import type { ApplyPorts } from '../apply/apply-ports'
 import { refusalFor } from '../suggest/successor-checks'
 import { takesSuccessor } from '../suggest/takes-successor'
 import type { Edit, ItemEdit } from './item-edit'
+import { mustBePreparing } from '../handover/being-prepared'
 import { successorChecksFor } from './successor-checks-for'
 
 export type EditAnswer =
@@ -16,15 +18,18 @@ export type EditAnswer =
 
 // A plan waiting for approval is locked, except that the approving admin chooses a successor
 // for items that have none or whose successor no longer passes the checks.
-const mayEdit = (handover: Handover, item: StoredItem, edit: Edit): boolean => {
-  if (edit.field === 'successor' && !takesSuccessor[item.itemType]) return false
-  if (handover.status === 'preparing') return true
-  return (
-    handover.status === 'waiting' &&
-    edit.field === 'successor' &&
-    edit.accountId !== null &&
-    needsSuccessor(itemStateOf(item))
-  )
+const approverChoice = (caller: Caller, item: StoredItem, edit: Edit): boolean =>
+  caller.role === 'admin' &&
+  edit.field === 'successor' &&
+  edit.accountId !== null &&
+  needsSuccessor(itemStateOf(item))
+
+const checkEditable = (caller: Caller, handover: Handover, item: StoredItem, edit: Edit) => {
+  if (edit.field === 'successor' && !takesSuccessor[item.itemType]) {
+    throw new AppError('INVALID_INPUT')
+  }
+  if (handover.status === 'waiting' && approverChoice(caller, item, edit)) return
+  mustBePreparing(handover)
 }
 
 const logged = (item: StoredItem, edit: Edit): Pick<LogEntry, 'action' | 'from' | 'to'> => {
@@ -55,11 +60,10 @@ export const editItem = async (
   caller: Caller,
   { handoverId, itemId, edit }: ItemEdit,
 ): Promise<EditAnswer> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
-  const item = await ports.items.get(handoverId, itemId)
+  const handover = await handoverFor(ports.handovers, caller, handoverId)
+  const item = await ports.items.get(handoverId, itemId, caller.role)
   if (!item) throw new AppError('NOT_VISIBLE')
-  if (!mayEdit(handover, item, edit)) throw new AppError('INVALID_INPUT')
+  checkEditable(caller, handover, item, edit)
   if (edit.field === 'successor' && edit.accountId !== null) {
     const refusal = await refusalFor(successorChecksFor(ports, handover), item, edit.accountId)
     if (refusal !== null) return { saved: false, refusal }
@@ -73,7 +77,7 @@ export const editItem = async (
     detail: null,
     ...logged(item, edit),
   })
-  const saved = await ports.items.get(handoverId, itemId)
+  const saved = await ports.items.get(handoverId, itemId, caller.role)
   if (!saved) throw new AppError('NOT_VISIBLE')
   return {
     saved: true,

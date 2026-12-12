@@ -12,9 +12,9 @@ import {
   wordsForError,
 } from '../ui/messages'
 
-type Props = { plan: Plan; onRetried: () => void }
+type Props = { plan: Plan; mayRetry: boolean; onRetried: () => void }
 
-export const DoneSection = ({ plan, onRetried }: Props) => {
+export const DoneSection = ({ plan, mayRetry, onRetried }: Props) => {
   const [retrying, setRetrying] = useState(false)
   const [problem, setProblem] = useState<ErrorCode | 'busy' | undefined>()
   const { failed } = plan.review.states
@@ -36,8 +36,8 @@ export const DoneSection = ({ plan, onRetried }: Props) => {
       <SectionMessage appearance={failed > 0 ? 'warning' : 'success'} title="Applied">
         <Text>{outcomeWords(plan.review.states)}.</Text>
         <Text>{closedWords(plan.handover.leaverName)}</Text>
-        {failed > 0 && <Text>{retryWords(failed)}</Text>}
-        {failed > 0 && (
+        {failed > 0 && mayRetry && <Text>{retryWords(failed)}</Text>}
+        {failed > 0 && mayRetry && (
           <LoadingButton isLoading={retrying} onClick={retry}>
             Retry items not moved
           </LoadingButton>

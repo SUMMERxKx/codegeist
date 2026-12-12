@@ -23,7 +23,7 @@ const startFor = async (site: DevSite, leaverAccountId = me) =>
   ).handover
 
 const scanSlice = (site: DevSite, handoverId: string): Promise<Step> =>
-  scanHandover(site, { handoverId })
+  scanHandover(site, siteAdmin, { handoverId })
 
 const found = (site: DevSite) =>
   site.items.state.rows

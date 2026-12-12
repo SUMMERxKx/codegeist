@@ -1,6 +1,6 @@
 import type { ItemRow } from '../../platform/db/items-port'
 import { AppError } from '../../shared/errors'
-import type { Collected, CollectorPorts, SkipReason } from '../item-types/collector'
+import type { Collected, CollectorPorts, Search, SkipReason } from '../item-types/collector'
 import { itemKinds } from '../item-types/item-kinds'
 import { collectors } from './collectors'
 import type { ScanRun } from './scan-cursor'
@@ -14,11 +14,11 @@ const isSkip = (code: string): code is SkipReason =>
 
 const collect = async (
   ports: CollectorPorts,
-  leaver: string,
+  search: Search,
   run: ScanRun,
 ): Promise<Collected<unknown>> => {
   try {
-    return await collectors[run.collector].collect(ports, leaver, run.page)
+    return await collectors[run.collector].collect(ports, search, run.page)
   } catch (error) {
     if (error instanceof AppError && isSkip(error.code)) return { skipped: error.code }
     throw error
@@ -29,10 +29,10 @@ export type Advanced = { run: ScanRun; found: ItemRow[] }
 
 export const advanceRun = async (
   ports: CollectorPorts,
-  leaver: string,
+  search: Search,
   run: ScanRun,
 ): Promise<Advanced> => {
-  const collected = await collect(ports, leaver, run)
+  const collected = await collect(ports, search, run)
   if ('skipped' in collected) {
     return { run: { ...run, state: 'skipped', skippedFor: collected.skipped }, found: [] }
   }

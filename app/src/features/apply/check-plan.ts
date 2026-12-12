@@ -34,7 +34,8 @@ const findMore = async ({ ports, handover }: ApplyContext, cursor: PreviewCursor
   const index = cursor.runs.findIndex(isWaiting)
   const run = cursor.runs[index]
   if (run === undefined) return { ...cursor, stage: 'check' as const }
-  const { run: next, found } = await advanceRun(ports, handover.leaverAccountId, run)
+  const search = { leaver: handover.leaverAccountId, role: 'admin' } as const
+  const { run: next, found } = await advanceRun(ports, search, run)
   const known = await ports.items.known(handover.id, found)
   await ports.items.save(handover.id, 'admin', found)
   return {
@@ -107,7 +108,7 @@ const checkMore = async (
   hasTime: () => boolean,
 ): Promise<PreviewCursor> => {
   const { ports, handover } = context
-  const page = await ports.items.list(handover.id, cursor.product, cursor.after)
+  const page = await ports.items.list(handover.id, cursor.product, cursor.after, 'admin')
   const workItems = workItemOwners(context, page)
   let at = cursor
   for (const [index, item] of page.entries()) {
@@ -174,7 +175,9 @@ export const previewJob = (
     return {
       cursor: at,
       done: searched + at.checked,
-      total: at.runs.length + Math.max(at.checked, toCheck(await ports.items.tally(handover.id))),
+      total:
+        at.runs.length +
+        Math.max(at.checked, toCheck(await ports.items.tally(handover.id, 'admin'))),
       finished,
     }
   },

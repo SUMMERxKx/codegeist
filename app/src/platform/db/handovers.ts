@@ -103,13 +103,14 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
          WHERE id = CAST(? AS SIGNED) AND request_key IS NULL LIMIT 1`,
         [requestKey, id],
       )) > 0,
-    listRecent: async () =>
+    listRecent: async (preparedBy) =>
       (
         await sql.select(
           `SELECT ${columns},
              (SELECT COUNT(*) FROM item WHERE item.handover_id = handover.id) AS items
-           FROM handover ORDER BY updated_at DESC, id DESC LIMIT ${recentLimit}`,
-          [],
+           FROM handover WHERE (? IS NULL OR prepared_by = ?)
+           ORDER BY updated_at DESC, id DESC LIMIT ${recentLimit}`,
+          [preparedBy, preparedBy],
         )
       ).map((row) => ({ ...toHandover(row), items: Number(row['items']) })),
     move: async (id, from, to) =>
@@ -134,6 +135,13 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
         [accountId, id],
       )
     },
+    setPreparer: async (id, status, preparedBy) =>
+      (await sql.change(
+        `UPDATE handover SET prepared_by = ?, updated_at = CURRENT_TIMESTAMP(3),
+           last_activity_at = CURRENT_TIMESTAMP(3)
+         WHERE id = CAST(? AS SIGNED) AND status = ? LIMIT 1`,
+        [preparedBy, id, status],
+      )) > 0,
     isLeaving: async (accountId) => (await openFor(accountId)) !== undefined,
     pageOf: async (id) => {
       const [row] = await sql.select(

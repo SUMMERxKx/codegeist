@@ -1,4 +1,4 @@
-import type { ItemReason, ItemStatus } from './items-port'
+import type { ItemStatus } from './items-port'
 
 export type LogAction =
   | 'choose'
@@ -13,6 +13,7 @@ export type LogAction =
   | 'retry'
   | 'check'
   | 'cancel'
+  | 'change_preparer'
   | 'request_note'
 
 export type LogResult = 'ok' | ItemStatus
@@ -25,7 +26,7 @@ export type LogEntry = {
   result: LogResult
   from: string | null
   to: string | null
-  detail: ItemReason | null
+  detail: string | null
 }
 
 export type LogTally = { action: LogAction; result: LogResult; count: number }

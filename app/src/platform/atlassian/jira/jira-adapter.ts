@@ -4,6 +4,7 @@ import type { Paged } from '../paged'
 import type {
   Assignees,
   BulkTask,
+  FilterReach,
   GlobalPermission,
   JiraPort,
   JiraProject,
@@ -197,8 +198,9 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
     resource: 'filter' | 'dashboard',
     accountId: string,
     startAt: number,
+    reach: FilterReach,
   ) => {
-    const admin = resource === 'filter' ? '&overrideSharePermissions=true' : ''
+    const admin = reach === 'all' ? '&overrideSharePermissions=true' : ''
     const page = (await get(
       `${productPath`/rest/api/3/${resource}/search?accountId=${accountId}&startAt=${startAt}&maxResults=${scanPageSize}`}${admin}`,
     )) as Page<NamedAnswer>
@@ -304,8 +306,10 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
         )) as Page<VersionAnswer>,
         ({ id, name, driver }) => ({ ...toNamed({ id, name }), leadAccountId: driver ?? null }),
       ),
-    findFiltersOwnedBy: (accountId, startAt) => ownedPage('filter', accountId, startAt),
-    findDashboardsOwnedBy: (accountId, startAt) => ownedPage('dashboard', accountId, startAt),
+    findFiltersOwnedBy: (accountId, startAt, reach) =>
+      ownedPage('filter', accountId, startAt, reach),
+    findDashboardsOwnedBy: (accountId, startAt) =>
+      ownedPage('dashboard', accountId, startAt, 'visible'),
     findOpenRequestsReportedBy: (projectKeys, accountId, pageToken) =>
       searchPage(
         `project IN (${jqlList(projectKeys)}) AND reporter = ${jqlText(accountId)} AND statusCategory != Done ORDER BY key`,

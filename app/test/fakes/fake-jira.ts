@@ -312,10 +312,14 @@ export const fakeJira = (initial: JiraState): FakeJira => {
           startAt,
         )
       }),
-    findFiltersOwnedBy: (accountId, startAt) =>
-      answer('findFiltersOwnedBy', () =>
-        pageFrom(state.filters.filter(({ owner }) => owner === accountId).map(named), startAt),
-      ),
+    findFiltersOwnedBy: (accountId, startAt, reach) =>
+      answer('findFiltersOwnedBy', () => {
+        if (reach === 'all' && !state.globalPermissions.includes('ADMINISTER')) refused()
+        const owned = state.filters.filter(
+          (filter) => filter.owner === accountId && (reach === 'all' || filter.private !== true),
+        )
+        return pageFrom(owned.map(named), startAt)
+      }),
     findDashboardsOwnedBy: (accountId, startAt) =>
       answer('findDashboardsOwnedBy', () =>
         pageFrom(

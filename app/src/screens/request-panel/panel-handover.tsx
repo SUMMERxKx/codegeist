@@ -9,6 +9,7 @@ import {
   pageNotWrittenWords,
   panelCancelledWords,
   panelCountsWords,
+  panelPreparedElsewhereWords,
   panelStageWords,
   personWords,
   refreshWords,
@@ -34,6 +35,9 @@ const Progress = ({ handover }: { handover: PanelHandover }) => {
     )
   }
   const { preparedBy, people } = handover
+  if (!handover.mayOpen) {
+    return <Text>{panelPreparedElsewhereWords(personWords(preparedBy, people[preparedBy]))}</Text>
+  }
   const counts =
     handover.status === 'done'
       ? outcomeWords(handover.states)
@@ -63,14 +67,16 @@ export const PanelHandoverView = ({ handover, onRefresh }: Props) => {
       </Inline>
       <Progress handover={handover} />
       <Inline space="space.150" alignBlock="center" shouldWrap>
-        <Button
-          appearance="primary"
-          onClick={() => {
-            openPlan(handover.id)
-          }}
-        >
-          {openPlanWords}
-        </Button>
+        {handover.mayOpen && (
+          <Button
+            appearance="primary"
+            onClick={() => {
+              openPlan(handover.id)
+            }}
+          >
+            {openPlanWords}
+          </Button>
+        )}
         {handover.pageUrl !== null && (
           <Text>
             <Link href={handover.pageUrl} openNewTab>

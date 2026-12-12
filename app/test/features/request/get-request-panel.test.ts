@@ -1,3 +1,4 @@
+import type { Caller } from '../../../src/shared/pipeline'
 import { describe, expect, test } from 'vitest'
 import { startHandover } from '../../../src/features/handover/start-handover'
 import { writeHandoverPage } from '../../../src/features/page/write-handover-page'
@@ -34,7 +35,7 @@ describe('the request panel', () => {
   test('a request with no handover yet answers its key and no handover', async () => {
     const site = await devSite()
 
-    await expect(getRequestPanel(site, request)).resolves.toEqual({
+    await expect(getRequestPanel(site, approver, request)).resolves.toEqual({
       requestKey: 'ITH-5',
       handover: null,
     })
@@ -47,7 +48,7 @@ describe('the request panel', () => {
       requestKey: 'ITH-5',
     })
 
-    await expect(getRequestPanel(site, request)).resolves.toEqual({
+    await expect(getRequestPanel(site, approver, request)).resolves.toEqual({
       requestKey: 'ITH-5',
       handover: {
         id: handoverId,
@@ -55,6 +56,7 @@ describe('the request panel', () => {
         status: 'scanning',
         leaverAccountId: ana,
         preparedBy: siteAdmin.accountId,
+        mayOpen: true,
         people: {
           [ana]: { name: 'Ana Silva', email: 'ana@example.com' },
           [siteAdmin.accountId]: { name: 'Ines Garcia', email: 'ines@example.com' },
@@ -72,7 +74,7 @@ describe('the request panel', () => {
     const site = await devSite()
     await startHandover(site, siteAdmin, { leaverAccountId: tom, requestKey: 'ITH-5' })
 
-    const panel = await getRequestPanel(site, request)
+    const panel = await getRequestPanel(site, approver, request)
 
     expect(panel.handover?.people[tom]).toEqual({ name: 'Tom Reed', email: null })
   })
@@ -86,7 +88,7 @@ describe('the request panel', () => {
     if (!excluded) throw new Error('No chosen item')
     await site.items.include(ref.handoverId, excluded.id, false)
 
-    const panel = await getRequestPanel(site, request)
+    const panel = await getRequestPanel(site, approver, request)
 
     const rows = site.items.state.rows.filter((row) => row.handoverId === ref.handoverId)
     expect(panel.handover).toMatchObject({
@@ -102,7 +104,7 @@ describe('the request panel', () => {
     const prepared = await linked()
     await pageWritten(prepared)
 
-    const panel = await getRequestPanel(prepared.site, request)
+    const panel = await getRequestPanel(prepared.site, approver, request)
 
     expect(panel.handover?.pageUrl).toMatch(new RegExp(`^${fakeSiteUrl}/wiki/spaces/IT/pages/`))
     expect(panel.handover?.note).toBe('added')
@@ -112,7 +114,7 @@ describe('the request panel', () => {
     const prepared = await readyToApply(await linked())
     await applied(prepared)
 
-    const panel = await getRequestPanel(prepared.site, request)
+    const panel = await getRequestPanel(prepared.site, approver, request)
 
     expect(panel.handover?.status).toBe('done')
     expect(panel.handover?.states.moved).toBeGreaterThan(0)
@@ -123,7 +125,7 @@ describe('the request panel', () => {
     prepared.site.jira.state.agentIn = []
     await pageWritten(prepared)
 
-    await expect(getRequestPanel(prepared.site, request)).resolves.toMatchObject({
+    await expect(getRequestPanel(prepared.site, approver, request)).resolves.toMatchObject({
       handover: { note: 'not_agent' },
     })
 
@@ -131,7 +133,7 @@ describe('the request panel', () => {
     prepared.site.jsm.failNext('addInternalComment', 'refused')
     await pageWritten(prepared)
 
-    await expect(getRequestPanel(prepared.site, request)).resolves.toMatchObject({
+    await expect(getRequestPanel(prepared.site, approver, request)).resolves.toMatchObject({
       handover: { note: 'not_added' },
     })
   })
@@ -144,7 +146,7 @@ describe('the request panel', () => {
     })
     await cancelHandover(site, siteAdmin, { handoverId: first.handoverId })
 
-    await expect(getRequestPanel(site, request)).resolves.toMatchObject({
+    await expect(getRequestPanel(site, approver, request)).resolves.toMatchObject({
       handover: { id: first.handoverId, status: 'cancelled' },
     })
 
@@ -154,7 +156,7 @@ describe('the request panel', () => {
     })
 
     expect(second).toMatchObject({ created: true, number: 2 })
-    await expect(getRequestPanel(site, request)).resolves.toMatchObject({
+    await expect(getRequestPanel(site, approver, request)).resolves.toMatchObject({
       handover: { id: second.handoverId, status: 'scanning' },
     })
   })
@@ -163,7 +165,9 @@ describe('the request panel', () => {
     const site = await devSite()
     site.jira.state.workItems = site.jira.state.workItems.filter(({ key }) => key !== 'ITH-5')
 
-    await expect(getRequestPanel(site, request)).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
+    await expect(getRequestPanel(site, approver, request)).rejects.toMatchObject({
+      code: 'NOT_VISIBLE',
+    })
   })
 
   test('a work item outside every service project is not a request', async () => {
@@ -173,7 +177,7 @@ describe('the request panel', () => {
     )
 
     await expect(
-      getRequestPanel(site, { requestKey: String(softwareItem?.key) }),
+      getRequestPanel(site, approver, { requestKey: String(softwareItem?.key) }),
     ).rejects.toMatchObject({ code: 'NOT_VISIBLE' })
   })
 
@@ -182,10 +186,52 @@ describe('the request panel', () => {
     site.jsm.failNext('readRequest', 'not-allowed')
     site.jsm.failNext('readRequest', 'rate-limited')
 
-    await expect(getRequestPanel(site, request)).rejects.toMatchObject({ code: 'NOT_ALLOWED' })
-    await expect(getRequestPanel(site, request)).rejects.toMatchObject({
+    await expect(getRequestPanel(site, approver, request)).rejects.toMatchObject({
+      code: 'NOT_ALLOWED',
+    })
+    await expect(getRequestPanel(site, approver, request)).rejects.toMatchObject({
       code: 'RATE_LIMITED',
       retryAfterSeconds: 30,
+    })
+  })
+
+  test('a preparer sees another preparer’s handover only by stage and preparer, with no counts, page or note', async () => {
+    const site = await devSite()
+    const { handoverId } = await startHandover(site, siteAdmin, {
+      leaverAccountId: ana,
+      requestKey: 'ITH-5',
+    })
+    await site.items.save(handoverId, 'preparer', [
+      {
+        itemType: 'filter',
+        product: 'jira',
+        mode: 'auto',
+        refId: '1',
+        title: 'Filter',
+        url: null,
+        context: {},
+      },
+    ])
+    await site.handovers.savePage(handoverId, { pageId: '1', url: '/wiki/x/1', spaceId: '2' })
+    const sam: Caller = {
+      accountId: '712020:aaaaaaaa-0000-4000-8000-000000000002',
+      role: 'preparer',
+    }
+
+    await expect(getRequestPanel(site, sam, request)).resolves.toMatchObject({
+      handover: {
+        id: handoverId,
+        status: 'scanning',
+        preparedBy: siteAdmin.accountId,
+        mayOpen: false,
+        items: 0,
+        withSuccessor: 0,
+        pageUrl: null,
+        note: null,
+      },
+    })
+    await expect(getRequestPanel(site, siteAdmin, request)).resolves.toMatchObject({
+      handover: { mayOpen: true, items: 1, pageUrl: '/wiki/x/1' },
     })
   })
 })

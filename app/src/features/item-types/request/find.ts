@@ -6,7 +6,7 @@ type Page = { keys: string[] | null; token: string | null }
 
 export const findRequests = defineCollector<Page>({
   first: { keys: null, token: null },
-  collect: async ({ jira, jsm }, leaver, page) => {
+  collect: async ({ jira, jsm }, { leaver }, page) => {
     if (page.keys === null) {
       const keys = await serviceProjectKeys(jsm)
       return keys.length === 0

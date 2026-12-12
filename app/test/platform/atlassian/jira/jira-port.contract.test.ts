@@ -117,7 +117,7 @@ const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
   listProjects: (port) => port.listProjects(0),
   listComponentLeads: (port) => port.listComponentLeads('PAY', 0),
   listUnreleasedVersions: (port) => port.listUnreleasedVersions('PAY', 0),
-  findFiltersOwnedBy: (port) => port.findFiltersOwnedBy(me, 0),
+  findFiltersOwnedBy: (port) => port.findFiltersOwnedBy(me, 0, 'all'),
   findDashboardsOwnedBy: (port) => port.findDashboardsOwnedBy(me, 0),
   findOpenRequestsReportedBy: (port) => port.findOpenRequestsReportedBy(['ITH'], me, null),
   findRequestsAwaitingApprovalBy: (port) => port.findRequestsAwaitingApprovalBy(['ITH'], me, null),
@@ -320,7 +320,7 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
   test('finds the filters and dashboards a person owns', async () => {
     const { port } = await make()
 
-    await expect(port.findFiltersOwnedBy(me, 0)).resolves.toEqual({
+    await expect(port.findFiltersOwnedBy(me, 0, 'all')).resolves.toEqual({
       values: [{ id: '10050', name: 'Sample: team sprint filter (copy)' }],
       next: null,
     })

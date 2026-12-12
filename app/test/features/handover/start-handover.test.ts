@@ -37,7 +37,7 @@ describe('starting a handover', () => {
 
     const second = await startHandover(
       site,
-      { accountId: '712020:other-admin' },
+      { accountId: '712020:other-admin', role: 'admin' },
       { leaverAccountId: leaver, requestKey: null },
     )
 
