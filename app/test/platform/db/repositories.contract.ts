@@ -83,6 +83,9 @@ const logged = (handoverId: string, entry: Partial<NewLogEntry>): NewLogEntry =>
   ...entry,
 })
 
+// created_at counts milliseconds, so rows written within one share it and their order is open.
+const aMomentLater = () => new Promise((resolve) => setTimeout(resolve, 5))
+
 const commented = (count: number): Reason => ({
   kind: 'commented',
   source: 'jira',
@@ -928,10 +931,13 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await throughAi.add(logged(handover.id, { action: 'choose', itemId: '13', to: '712020:sam' }))
 
       const listed = await actionLog.list(handover.id)
-      expect(listed.map(({ itemId, via, detail }) => ({ itemId, via, detail }))).toEqual([
-        { itemId: '12', via: 'screen', detail: null },
-        { itemId: '13', via: 'ai', detail: 'Sam leads the PAY project now' },
-      ])
+      expect(listed.map(({ itemId, via, detail }) => ({ itemId, via, detail }))).toEqual(
+        expect.arrayContaining([
+          { itemId: '12', via: 'screen', detail: null },
+          { itemId: '13', via: 'ai', detail: 'Sam leads the PAY project now' },
+        ]),
+      )
+      expect(listed).toHaveLength(2)
     })
 
     test('a detail an entry already has is kept over the reason', async () => {
@@ -950,7 +956,9 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const other = (await handovers.start(leaver('712020:other'))).handover
       const throughAi = actionLogFrom({ via: 'ai', reason: 'Asked in chat' })
       await throughAi.add(logged(handover.id, { action: 'choose', itemId: '1' }))
+      await aMomentLater()
       await actionLog.add(logged(handover.id, { action: 'choose', itemId: '2' }))
+      await aMomentLater()
       await throughAi.add(logged(handover.id, { action: 'note', itemId: '3' }))
       await throughAi.add(logged(other.id, { action: 'choose', itemId: '4' }))
 
