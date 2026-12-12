@@ -9,6 +9,7 @@ An Atlassian Codegeist 2026 entry. When someone leaves a company, Handover finds
 - `docs/demo/` video script and demo data story
 - `docs/decisions.md` decisions made along the way
 - `docs/release-notes.md` what is deployed to production
+- `docs/privacy.md` what Handover keeps about people, and for how long
 - `docs/engineering.md` how code is written here: read this first
 - `docs/adr/` the reason behind each decision
 - `experiments/` throwaway tests, never shipped

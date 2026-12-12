@@ -9,4 +9,4 @@ Production deployments of Handover, newest first. Each is what a judge installs 
 - Contains: Get started with readiness, the page space and the sample (C0, C1); the scan, suggestions, review, approval and apply (C2 to C4); the handover page and handover end states (C5); the JSM request panel (C6); preparers and approvers (decision 7).
 - Scopes: the 12 in [scopes.md](scopes.md), now frozen ([ADR 0013](adr/0013-production-and-sharing.md)).
 - Checks before deploying: `npm run check` (typecheck, lint, 2605 tests, coverage 99.7% of statements) and `npm run test:db` (80 tests on TiDB 8.5.1) passed, and `test/manifest.test.ts` confirmed the manifest's scopes equal scopes.md.
-- Distribution: Sharing, for Jira and Confluence. Installation link: INSTALLATION_LINK
+- Distribution: Sharing with anyone, onto Jira and Confluence, with the [privacy policy](privacy.md). Installation link: INSTALLATION_LINK

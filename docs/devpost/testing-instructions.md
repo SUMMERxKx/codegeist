@@ -8,7 +8,7 @@ Text for Devpost's testing field. It installs the production version of Handover
 
 - An Atlassian Cloud site where you are a **site admin**, with **Jira** and **Confluence**. Jira Service Management is optional: it is only needed for step 9. The Codegeist demo sites qualify.
 - At least one **other active person** on the site, to receive the handover. If you are alone, invite a second account first (Atlassian Administration, Directory, Users, Invite).
-- In Jira, a **software project** where you can create work items. In Confluence, a **space** you can write to. A new free site has neither: create a Scrum project in Jira and a space in Confluence first. The sample is made there.
+- In Jira, a **software project** where you can create work items. In Confluence, a **space** you can write to. A new site may have neither: create a Scrum or Kanban project in Jira and a space in Confluence first. The sample is made there.
 
 ## Install
 
@@ -31,6 +31,10 @@ Text for Devpost's testing field. It installs the production version of Handover
 ## What Handover changes
 
 Only the items you include and approve: project and component leads, filter and dashboard owners, work item assignees and page owners. It changes them as you, after you approve, and logs each change. It never deactivates or deletes anyone, and on Jira Service Management it only adds the internal comment with the page link.
+
+## Your data
+
+Handover keeps its records in its own Forge SQL database hosted by Atlassian and sends nothing outside Atlassian. Details: [privacy policy](../privacy.md).
 
 ## If something does not work
 

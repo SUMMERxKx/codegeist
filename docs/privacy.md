@@ -1,0 +1,42 @@
+# Handover privacy policy
+
+Last updated: 2026-12-12
+
+Handover is a Forge app for Jira, Confluence and Jira Service Management, made by Samar Kant Khajuria for Atlassian Codegeist 2026. This policy says what Handover keeps about people, where it is kept, for how long, and how to reach us.
+
+## What Handover keeps
+
+Handover keeps only what it needs to plan and record a handover. On each site where it is installed it stores:
+
+- **Atlassian account ids**: of the person leaving, the person who prepares the handover, the admin who approves and applies it, the suggested and chosen successors, and whoever made each change.
+- **The leaving person's display name**, as Jira showed it when the handover started.
+- **What was found at scan time**: the title, link and id of each item the leaving person owns (work items, projects, components, filters, dashboards, pages and similar), and the reasons a successor was suggested, such as how many times they commented on an item.
+- **Notes** typed by the person preparing the handover, and an optional note an admin adds when sending a plan back.
+- **A change log**: each change Handover made or tried, who made it, the previous and new owner, and the result.
+- **Settings and progress**: the Confluence space chosen for handover pages, the ids of the sample objects Handover made, and how far each long job has got.
+
+Handover does not store email addresses, passwords, or the contents of pages or work items. It reads email addresses and page bodies from Atlassian only while it needs them on the screen or for a change, and does not keep them.
+
+## Where it is kept
+
+Everything above is stored in the app's Forge SQL database, which Atlassian hosts for each installation separately. Handover has no servers of its own and sends no data outside Atlassian: it declares no egress and no remote services.
+
+Handover also writes to your own Atlassian products when you ask it to: the Confluence handover page, and an internal comment with that page's link on a Jira Service Management request. Those live in your Confluence and Jira like any other page or comment, under your site's own permissions and retention.
+
+Handover's app logs, which Atlassian keeps for the developer, hold route names, outcomes, counts, error codes, and the ids and keys of items in failed calls. They never hold names, email addresses, titles or content.
+
+## How long it is kept
+
+Handover keeps its records for as long as it is installed on the site, so the plan and change log of each handover stay available as a record. A handover that is finished or cancelled is closed, not deleted. Handover has no automatic expiry. Remove sample deletes only the sample objects Handover made in Jira, and marks them removed in its records.
+
+## Deletion when Handover is uninstalled
+
+When a site admin uninstalls Handover, Atlassian removes the app's Forge-hosted data for that installation. Atlassian keeps it for a short period after uninstalling (28 days at the time of writing), during which a site admin can ask Atlassian support to recover it, and then deletes it. See Atlassian's [data lifecycle for Forge-hosted storage](https://developer.atlassian.com/platform/forge/storage-reference/hosted-storage-data-lifecycle/). Pages and comments Handover wrote in your Confluence and Jira stay until you delete them.
+
+## Who can see it
+
+Inside your site, Jira admins can open every handover. People with Handover's Prepare handovers permission see only handovers they prepare, and only items their own Jira access shows them. Handover's developer cannot see your data: only the app's logs described above.
+
+## Contact
+
+Questions or requests about this policy: samar.k.khajuria@gmail.com
