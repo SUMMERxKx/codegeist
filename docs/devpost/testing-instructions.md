@@ -2,7 +2,7 @@
 
 Text for Devpost's testing field. It installs the production version of Handover and tries it on a small sample that the app makes for you and removes again.
 
-**Installation link:** INSTALLATION_LINK
+**Installation link:** added here once sharing is turned on in the developer console.
 
 ## You need
 
@@ -34,7 +34,7 @@ Only the items you include and approve: project and component leads, filter and 
 
 ## Your data
 
-Handover keeps its records in its own Forge SQL database hosted by Atlassian and sends nothing outside Atlassian. Details: [privacy policy](../privacy.md).
+Handover keeps its records in its own Forge SQL database hosted by Atlassian and sends nothing outside Atlassian. Details: [privacy policy](https://gist.github.com/SUMMERxKx/7e16d59488bfe5d0be83e82de4969946).
 
 ## If something does not work
 

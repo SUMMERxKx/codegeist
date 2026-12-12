@@ -16,6 +16,6 @@ An Atlassian Codegeist 2026 entry. When someone leaves a company, Handover finds
 
 ## Install
 
-Installation link (production, for site admins): INSTALLATION_LINK
+Installation link (production, for site admins): added once sharing is turned on in the developer console.
 
 Install it in Jira and in Confluence, then follow [docs/devpost/testing-instructions.md](docs/devpost/testing-instructions.md). Production deployments are listed in [docs/release-notes.md](docs/release-notes.md).

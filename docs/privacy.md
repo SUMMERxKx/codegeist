@@ -1,5 +1,7 @@
 # Handover privacy policy
 
+The public copy, given to Atlassian as the app's privacy policy, is https://gist.github.com/SUMMERxKx/7e16d59488bfe5d0be83e82de4969946. Change both together.
+
 Last updated: 2026-12-12
 
 Handover is a Forge app for Jira, Confluence and Jira Service Management, made by Samar Kant Khajuria for Atlassian Codegeist 2026. This policy says what Handover keeps about people, where it is kept, for how long, and how to reach us.
