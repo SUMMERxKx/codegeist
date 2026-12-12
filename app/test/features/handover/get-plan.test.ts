@@ -39,6 +39,7 @@ describe('the handover plan', () => {
       },
       preview: { by: null, finished: false, appeared: 0, notSearched: [] },
       apply: { done: 0, total: 0 },
+      page: { written: false, url: null, spaceChosen: false },
     })
   })
 

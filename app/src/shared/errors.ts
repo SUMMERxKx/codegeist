@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'PRODUCT_NOT_CONNECTED'
   | 'PRODUCT_UNAVAILABLE'
   | 'SCHEMA_NOT_READY'
+  | 'NO_PAGE_SPACE'
   | 'UNKNOWN'
 
 export class AppError extends Error {

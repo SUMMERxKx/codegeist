@@ -171,6 +171,8 @@ describe('confluence adapter, page owners', () => {
     await expect(confluenceAdapter(http).readPage('7')).resolves.toEqual({
       id: '7',
       title: 't',
+      spaceId: '',
+      url: null,
       status: 'current',
       ownerId: null,
       version: 0,
@@ -179,11 +181,89 @@ describe('confluence adapter, page owners', () => {
     })
   })
 
+  test('a page link joins the site base and the page path, and needs both', async () => {
+    const links = { base: 'https://example.atlassian.net/wiki', webui: '/spaces/IT/pages/7' }
+
+    await expect(
+      confluenceAdapter(page(undefined, { _links: links })).readPage('7'),
+    ).resolves.toMatchObject({ url: 'https://example.atlassian.net/wiki/spaces/IT/pages/7' })
+    await expect(
+      confluenceAdapter(page(undefined, { _links: { webui: links.webui } })).readPage('7'),
+    ).resolves.toMatchObject({ url: null })
+  })
+
+  test('a created page answers its link when Confluence gives one', async () => {
+    const http = recordedHttp({
+      'POST /wiki/api/v2/pages': { status: 200, body: { id: '8', title: 'New' } },
+    })
+
+    await expect(
+      confluenceAdapter(http).createPage({ spaceId: '98305', title: 'New', storageBody: '' }),
+    ).resolves.toEqual({
+      id: '8',
+      title: 'New',
+      url: null,
+    })
+  })
+
+  test('a new body is written with the same title, as the next version, owner untouched', async () => {
+    const http = recordedHttp({ 'PUT /wiki/api/v2/pages/7': { status: 200, body: {} } })
+    const live = {
+      id: '7',
+      title: 'Handover HO-4',
+      spaceId: '98305',
+      url: null,
+      status: 'current',
+      ownerId: 'a',
+      version: 2,
+      storageBody: '<p>old</p>',
+      canEdit: true,
+    }
+
+    await confluenceAdapter(http).writePageBody(live, '<p>new</p>', 'Updated by Handover')
+
+    expect(http.sent[0]?.body).toEqual({
+      id: '7',
+      status: 'current',
+      title: 'Handover HO-4',
+      body: { representation: 'storage', value: '<p>new</p>' },
+      version: { number: 3, message: 'Updated by Handover' },
+    })
+  })
+
+  test('a page property is read by its key, and a page without it answers nothing', async () => {
+    const path = 'GET /wiki/api/v2/pages/7/properties?key=handover'
+    const http = recordedHttp({
+      [path]: {
+        status: 200,
+        body: { results: [{ key: 'handover', value: { handoverId: '9' } }] },
+      },
+    })
+
+    await expect(confluenceAdapter(http).readPageProperty('7', 'handover')).resolves.toEqual({
+      handoverId: '9',
+    })
+    http.answerNext(path, { status: 200, body: {} })
+    await expect(confluenceAdapter(http).readPageProperty('7', 'handover')).resolves.toBeUndefined()
+  })
+
+  test('a page property is added with its key and value', async () => {
+    const http = recordedHttp({
+      'POST /wiki/api/v2/pages/7/properties': { status: 200, body: { id: '1' } },
+    })
+
+    await confluenceAdapter(http).addPageProperty('7', 'handover', { handoverId: '9' })
+
+    expect(http.sent[0]?.body).toEqual({ key: 'handover', value: { handoverId: '9' } })
+  })
+
   test('a new owner is written with the same title and body, as the next version', async () => {
     const http = recordedHttp({ 'PUT /wiki/api/v2/pages/7': { status: 200, body: {} } })
     const live = {
       id: '7',
       title: 'Runbook',
+      spaceId: '98305',
+      url: null,
       status: 'current',
       ownerId: 'a',
       version: 4,

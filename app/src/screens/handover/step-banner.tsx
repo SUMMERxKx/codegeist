@@ -1,5 +1,6 @@
 import { Button, ProgressBar, SectionMessage, Stack, Text } from '@forge/react'
 import React from 'react'
+import type { ErrorCode } from '../../shared/errors'
 import { pausedWords, wordsForError } from '../ui/messages'
 import type { StepsView } from '../ui/use-steps'
 
@@ -9,9 +10,17 @@ type Props = {
   busy: string
   stopped: string
   onRetry: () => void
+  failureWords?: (code: ErrorCode) => string
 }
 
-export const StepBanner = ({ view, progress, busy, stopped, onRetry }: Props) => {
+export const StepBanner = ({
+  view,
+  progress,
+  busy,
+  stopped,
+  onRetry,
+  failureWords = wordsForError,
+}: Props) => {
   switch (view.state) {
     case 'running':
       return (
@@ -39,7 +48,7 @@ export const StepBanner = ({ view, progress, busy, stopped, onRetry }: Props) =>
     case 'failed':
       return (
         <SectionMessage appearance="error" title={stopped}>
-          <Text>{wordsForError(view.code)}</Text>
+          <Text>{failureWords(view.code)}</Text>
           <Button onClick={onRetry}>Try again</Button>
         </SectionMessage>
       )

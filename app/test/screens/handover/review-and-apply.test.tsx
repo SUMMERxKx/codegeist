@@ -2,8 +2,8 @@ import React, { act } from 'react'
 import { describe, expect, test } from 'vitest'
 import type { Plan } from '../../../src/features/handover/get-plan'
 import { HandoverApp } from '../../../src/screens/handover/handover-app'
-import { cannotMove } from '../../../src/screens/ui/messages'
 import { searchDelayMs } from '../../../src/screens/ui/use-people-search'
+import { cannotMove } from '../../../src/shared/cannot-move'
 import type { Step } from '../../../src/shared/step'
 import { fakeBackend, never } from '../backend'
 import {
@@ -309,24 +309,27 @@ describe('approving the plan', () => {
     expect(lozengesOf(doc())[0]).toBe('Waiting')
   })
 
-  test('after the sweep, nothing changed says so and Approve starts applying', async () => {
+  test('after the sweep, nothing changed says so and Approve writes the page, then starts applying', async () => {
     const backend = openPlan({
       getPlan: ok(waitingPlan()),
       checkPlan: step({ state: 'done', done: 10, total: 10 }),
       approvePlan: ok({ approved: true }),
+      writeHandoverPage: step({ state: 'done', done: 2, total: 2 }),
       applyHandover: never,
     })
     const doc = await renderScreen(<HandoverApp />)
 
     expect(textOf(doc())).toContain('Nothing changed since the scan.')
     expect(textOf(doc())).toContain('Each page that moves gets a new version in its history')
-    backend.answer('getPlan', ok(planIn('applying')))
+    backend.answer('getPlan', ok(planIn('applying')), ok(planIn('applying')))
     await press(withText(doc(), 'LoadingButton', 'Approve and start applying'))
 
     expect(backend.calls('approvePlan')).toEqual([
       ['approvePlan', { handoverId: handover.id, mark: '3' }],
     ])
     expect(backend.calls('applyHandover')).toEqual([['applyHandover', { handoverId: handover.id }]])
+    const order = backend.call.mock.calls.map(([key]) => key)
+    expect(order.indexOf('writeHandoverPage')).toBeLessThan(order.indexOf('applyHandover'))
     expect(titlesOf(doc(), 'SectionMessage')).toContain('Keep this tab open and in front')
   })
 
@@ -456,22 +459,27 @@ describe('applying the plan', () => {
     expect(textOf(doc())).toContain('Only your open screen can act as you.')
   })
 
-  test('applying shows progress, then the outcome once every slice is done', async () => {
-    const backend = openPlan({ getPlan: ok(planIn('applying', { apply: { done: 0, total: 10 } })) })
+  test('applying shows progress, then the outcome once every slice is done, and updates the page', async () => {
+    const backend = openPlan({
+      getPlan: ok(planIn('applying', { apply: { done: 0, total: 10 } })),
+      writeHandoverPage: step({ state: 'done', done: 2, total: 2 }),
+    })
     backend.answer(
       'applyHandover',
       step({ state: 'running', done: 3, total: 10 }),
       step({ state: 'done', done: 10, total: 10 }),
     )
+    const donePlan = ok(
+      planIn('done', {
+        review: { ...scannedPlan.review, states: states({ moved: 8, changed: 1, by_hand: 1 }) },
+        apply: { done: 10, total: 10 },
+      }),
+    )
     backend.answer(
       'getPlan',
       ok(planIn('applying', { apply: { done: 0, total: 10 } })),
-      ok(
-        planIn('done', {
-          review: { ...scannedPlan.review, states: states({ moved: 8, changed: 1, by_hand: 1 }) },
-          apply: { done: 10, total: 10 },
-        }),
-      ),
+      donePlan,
+      donePlan,
     )
     const doc = await renderScreen(<HandoverApp />)
 
@@ -481,6 +489,9 @@ describe('applying the plan', () => {
     expect(textOf(doc())).toContain('8 moved, 1 skipped, 1 on the checklist, 0 not moved.')
     expect(withText(doc(), 'LoadingButton', 'Retry items not moved')).toBeUndefined()
     expect(lozengesOf(doc())[0]).toBe('Done')
+    expect(backend.calls('writeHandoverPage')).toEqual([
+      ['writeHandoverPage', { handoverId: handover.id }],
+    ])
   })
 
   test('items not moved are counted with Retry, which applies them again', async () => {

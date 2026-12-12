@@ -13,6 +13,7 @@ import { readHandoverRef } from '../features/handover/handover-ref'
 import { listHandovers } from '../features/handover/list-handovers'
 import { listItems, readItemsPage } from '../features/handover/list-items'
 import { readLeaverChoice, startHandover } from '../features/handover/start-handover'
+import { writeHandoverPage } from '../features/page/write-handover-page'
 import { makeSample } from '../features/sample/make-sample'
 import { removeSample } from '../features/sample/remove-sample'
 import { getSampleSummary } from '../features/sample/sample-summary'
@@ -295,6 +296,16 @@ serve(
     access: 'admin',
     readInput: readHandoverRef,
     run: (caller, ref) => applyHandover(ports(), caller, ref),
+    summarize: summarizeStep,
+  }),
+)
+
+serve(
+  'writeHandoverPage',
+  defineRoute({
+    access: 'admin',
+    readInput: readHandoverRef,
+    run: (caller, ref) => writeHandoverPage(ports(), caller, ref),
     summarize: summarizeStep,
   }),
 )

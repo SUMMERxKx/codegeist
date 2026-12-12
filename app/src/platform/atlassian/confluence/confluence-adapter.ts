@@ -23,9 +23,14 @@ type SpaceAnswer = ConfluenceSpace & {
 
 type VersionAnswer = { authorId?: string }
 
-type PageAnswer = {
+type PropertyAnswer = { key?: string; value?: unknown }
+
+type PageLinks = { _links?: { base?: string; webui?: string } }
+
+type PageAnswer = PageLinks & {
   id: string
   title: string
+  spaceId?: string
   status: string
   ownerId?: string | null
   version?: { number?: number }
@@ -86,9 +91,14 @@ const mayEdit = (operations: PageAnswer['operations']) => {
   return listed.length === 0 || listed.some(({ operation }) => operation === 'update')
 }
 
+const urlOf = ({ _links }: PageLinks) =>
+  _links?.base === undefined || _links.webui === undefined ? null : `${_links.base}${_links.webui}`
+
 const toLivePage = (page: PageAnswer): LivePage => ({
   id: page.id,
   title: page.title,
+  spaceId: page.spaceId ?? '',
+  url: urlOf(page),
   status: page.status,
   ownerId: page.ownerId ?? null,
   version: page.version?.number ?? 0,
@@ -98,6 +108,28 @@ const toLivePage = (page: PageAnswer): LivePage => ({
 
 export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
   const get = async (path: string) => readJson(await http({ method: 'GET', path }))
+
+  const putPage = async (
+    page: LivePage,
+    storageBody: string,
+    message: string,
+    change: { ownerId?: string },
+  ) => {
+    await readJson(
+      await http({
+        method: 'PUT',
+        path: productPath`/wiki/api/v2/pages/${page.id}`,
+        body: {
+          id: page.id,
+          status: 'current',
+          title: page.title,
+          body: { representation: 'storage', value: storageBody },
+          version: { number: page.version + 1, message },
+          ...change,
+        },
+      }),
+    )
+  }
 
   const spacesPage = async <Value>(
     path: string,
@@ -134,8 +166,8 @@ export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
           body: { representation: 'storage', value: page.storageBody },
         },
       })
-      const { id, title } = (await readJson(answer)) as ConfluencePage
-      return { id, title }
+      const created = (await readJson(answer)) as ConfluencePage & PageLinks
+      return { id: created.id, title: created.title, url: urlOf(created) }
     },
 
     findContentOwnedBy: async (accountId, cursor) => {
@@ -165,19 +197,24 @@ export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
         )) as PageAnswer,
       ),
 
-    changePageOwner: async (page, accountId, message) => {
+    changePageOwner: (page, accountId, message) =>
+      putPage(page, page.storageBody, message, { ownerId: accountId }),
+
+    writePageBody: (page, storageBody, message) => putPage(page, storageBody, message, {}),
+
+    readPageProperty: async (pageId, key) => {
+      const body = (await get(
+        productPath`/wiki/api/v2/pages/${pageId}/properties?key=${key}`,
+      )) as Results<PropertyAnswer>
+      return body.results?.find((property) => property.key === key)?.value
+    },
+
+    addPageProperty: async (pageId, key, value) => {
       await readJson(
         await http({
-          method: 'PUT',
-          path: productPath`/wiki/api/v2/pages/${page.id}`,
-          body: {
-            id: page.id,
-            status: 'current',
-            title: page.title,
-            body: { representation: 'storage', value: page.storageBody },
-            version: { number: page.version + 1, message },
-            ownerId: accountId,
-          },
+          method: 'POST',
+          path: productPath`/wiki/api/v2/pages/${pageId}/properties`,
+          body: { key, value },
         }),
       )
     },

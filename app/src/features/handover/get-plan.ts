@@ -11,6 +11,7 @@ import type { TeamEvidence } from '../suggest/team-evidence'
 import { applyProgress, type Progress } from '../apply/apply-progress'
 import { planMark } from '../apply/plan-mark'
 import { previewStepKey, readPreviewCursor } from '../apply/preview-cursor'
+import { readPageSpace } from '../settings/page-space'
 import type { HandoverPorts } from './handover-ports'
 import type { HandoverRef } from './handover-ref'
 import { countStates, type StateCounts } from './item-state'
@@ -45,6 +46,8 @@ export type PreviewProgress = {
   notSearched: NotSearched[]
 }
 
+export type PageLink = { written: boolean; url: string | null; spaceChosen: boolean }
+
 export type Plan = {
   handover: Handover
   scan: ScanProgress
@@ -53,6 +56,7 @@ export type Plan = {
   review: Review
   preview: PreviewProgress
   apply: Progress
+  page: PageLink
 }
 
 const notSearchedIn = (runs: ScanRun[]): NotSearched[] =>
@@ -86,20 +90,23 @@ const suggestProgress = (saved: SavedStep | undefined): SuggestProgress => {
 }
 
 export const getPlan = async (
-  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'steps' | 'actionLog'>,
+  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings'>,
   { handoverId }: HandoverRef,
 ): Promise<Plan> => {
   const handover = await ports.handovers.get(handoverId)
   if (!handover) throw new AppError('NOT_VISIBLE')
-  const [scanned, suggested, previewed, counts, tally, successors, logged] = await Promise.all([
-    ports.steps.read(scanStepKey(handoverId)),
-    ports.steps.read(suggestStepKey(handoverId)),
-    ports.steps.read(previewStepKey(handoverId)),
-    ports.items.count(handoverId),
-    ports.items.tally(handoverId),
-    ports.items.successors(handoverId),
-    ports.actionLog.count(handoverId),
-  ])
+  const [scanned, suggested, previewed, counts, tally, successors, logged, page, space] =
+    await Promise.all([
+      ports.steps.read(scanStepKey(handoverId)),
+      ports.steps.read(suggestStepKey(handoverId)),
+      ports.steps.read(previewStepKey(handoverId)),
+      ports.items.count(handoverId),
+      ports.items.tally(handoverId),
+      ports.items.successors(handoverId),
+      ports.actionLog.count(handoverId),
+      ports.handovers.pageOf(handoverId),
+      readPageSpace(ports.settings),
+    ])
   const people = await labelPeople(ports.jira, [
     handover.defaultSuccessor,
     ...successors.map(({ accountId }) => accountId),
@@ -115,5 +122,6 @@ export const getPlan = async (
     review: { states: countStates(tally), successors, people, mark: planMark(logged) },
     preview: previewProgress(previewed),
     apply: applyProgress(tally),
+    page: { written: page !== undefined, url: page?.url ?? null, spaceChosen: space !== null },
   }
 }

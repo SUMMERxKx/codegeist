@@ -29,6 +29,8 @@ const newPage = { spaceId: '1', title: 't', storageBody: '<p/>' }
 const livePage = {
   id: '1',
   title: 't',
+  spaceId: '98305',
+  url: null,
   status: 'current',
   ownerId: 'a',
   version: 1,

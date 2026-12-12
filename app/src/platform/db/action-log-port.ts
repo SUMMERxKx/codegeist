@@ -27,8 +27,12 @@ export type LogEntry = {
   detail: ItemReason | null
 }
 
+export type LogTally = { action: LogAction; result: LogResult; count: number }
+
 export type ActionLogPort = {
   add: (entry: LogEntry) => Promise<void>
   list: (handoverId: string) => Promise<LogEntry[]>
   count: (handoverId: string) => Promise<number>
+  tally: (handoverId: string) => Promise<LogTally[]>
+  latest: (handoverId: string, action: LogAction) => Promise<LogEntry | undefined>
 }

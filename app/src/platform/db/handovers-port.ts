@@ -27,6 +27,8 @@ export type NewHandover = {
 
 export type StartedHandover = { handover: Handover; created: boolean }
 
+export type HandoverPage = { pageId: string; url: string | null; spaceId: string }
+
 export type HandoversPort = {
   start: (handover: NewHandover) => Promise<StartedHandover>
   get: (id: string) => Promise<Handover | undefined>
@@ -35,4 +37,6 @@ export type HandoversPort = {
   close: (id: string, from: HandoverStatus, to: ClosedStatus) => Promise<boolean>
   setDefaultSuccessor: (id: string, accountId: string) => Promise<void>
   isLeaving: (accountId: string) => Promise<boolean>
+  pageOf: (id: string) => Promise<HandoverPage | undefined>
+  savePage: (id: string, page: HandoverPage) => Promise<void>
 }

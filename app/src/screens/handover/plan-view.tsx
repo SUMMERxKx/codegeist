@@ -37,6 +37,7 @@ import { ApproveSection } from './approve-section'
 import { CancelHandover } from './cancel-handover'
 import { ChecklistTab } from './checklist-tab'
 import { DoneSection } from './done-section'
+import { canWritePage, PageSection } from './page-section'
 import type { Editing, Item } from './item-cells'
 import { ProductItems } from './product-items'
 import { ReviewSection } from './review-section'
@@ -108,6 +109,7 @@ export const PlanView = () => {
   const [answer, setAnswer] = useState<Envelope<Plan> | undefined>()
   const [itemsLoaded, setItemsLoaded] = useState(0)
   const [autoApply, setAutoApply] = useState(false)
+  const [applyAfterPage, setApplyAfterPage] = useState(false)
 
   const loadPlan = useCallback(() => {
     void callBackend<Plan>('getPlan', payload).then(setAnswer)
@@ -122,6 +124,9 @@ export const PlanView = () => {
 
   const scanning = useSteps('scanHandover', load, payload)
   const suggesting = useSteps('suggestHandover', load, payload)
+  const writing = useSteps('writeHandoverPage', load, payload)
+  const writePage = writing.start
+  const pageSettled = writing.view.state === 'done' || writing.view.state === 'failed'
   const [again, setAgain] = useState<ErrorCode | 'busy' | undefined>()
   const plan = answer?.ok === true ? answer.value : undefined
   const status = plan?.handover.status
@@ -164,10 +169,29 @@ export const PlanView = () => {
   const settled = plan?.scan.finished === true && plan.suggest.finished
   const preparing = status === 'scanning' || status === 'preparing'
   const open = preparing || status === 'waiting'
+  const pageWritable = plan !== undefined && canWritePage(plan.page)
+
+  useEffect(() => {
+    if (applyAfterPage && pageSettled) {
+      setApplyAfterPage(false)
+      setAutoApply(true)
+    }
+  }, [applyAfterPage, pageSettled])
+
   const startApplying = useCallback(() => {
-    setAutoApply(true)
+    if (pageWritable) {
+      setApplyAfterPage(true)
+      writePage()
+    } else {
+      setAutoApply(true)
+    }
     load()
-  }, [load])
+  }, [load, pageWritable, writePage])
+
+  const applySettled = useCallback(() => {
+    load()
+    if (pageWritable) writePage()
+  }, [load, pageWritable, writePage])
 
   return (
     <Stack space="space.200">
@@ -226,13 +250,21 @@ export const PlanView = () => {
             />
           )}
           {status === 'applying' && (
-            <ApplySection plan={plan} autoStart={autoApply} onSettled={load} />
+            <ApplySection
+              plan={plan}
+              autoStart={autoApply}
+              holding={applyAfterPage}
+              onSettled={applySettled}
+            />
           )}
           {status === 'done' && <DoneSection plan={plan} onRetried={startApplying} />}
           {status === 'cancelled' && (
             <SectionMessage appearance="information" title="Cancelled">
               <Text>{cancelledWords(plan.handover.leaverName)}</Text>
             </SectionMessage>
+          )}
+          {status !== 'scanning' && status !== 'cancelled' && (
+            <PageSection page={plan.page} view={writing.view} onWrite={writePage} />
           )}
           <PlanBody plan={plan} loaded={itemsLoaded} settled={settled} onEdited={loadPlan} />
         </Stack>
