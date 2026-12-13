@@ -280,6 +280,19 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await expect(handovers.latestForLeaver('712020:a')).resolves.toEqual(second.handover)
     })
 
+    test('a handover is found by its number, and a number nobody has finds none', async () => {
+      const { handovers } = await make()
+      const first = await handovers.start(leaver('712020:a'))
+      const second = await handovers.start(leaver('712020:b'))
+
+      await expect(handovers.byNumber(second.handover.number)).resolves.toEqual(second.handover)
+      await expect(handovers.byNumber(first.handover.number)).resolves.toMatchObject({
+        id: first.handover.id,
+        leaverAccountId: '712020:a',
+      })
+      await expect(handovers.byNumber(second.handover.number + 1)).resolves.toBeUndefined()
+    })
+
     test('a request is linked only to a handover not linked to one yet', async () => {
       const { handovers } = await make()
       const { handover } = await handovers.start(leaver('712020:leaver'))
@@ -746,6 +759,35 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       expect(inherited[0]).toMatchObject({ successor: '712020:sam', status: 'applied' })
       await expect(items.inheritedBy('712020:sam', 1)).resolves.toHaveLength(1)
       await expect(items.inheritedBy('712020:nobody', 10)).resolves.toEqual([])
+    })
+
+    test('items are found by exact title within one handover, as their finder may see them', async () => {
+      const { items, handovers } = await make()
+      const { handover } = await handovers.start(leaver('712020:titled'))
+      const { handover: other } = await handovers.start(leaver('712020:other'))
+      await items.save(handover.id, 'admin', [
+        workItem('1', 'Rotate keys'),
+        workItem('2', 'Rotate keys'),
+        workItem('3', 'rotate keys'),
+        page('4'),
+      ])
+      await items.save(handover.id, 'preparer', [workItem('5', 'Runbook')])
+      await items.save(other.id, 'admin', [workItem('6', 'Runbook')])
+
+      const refIds = async (titles: string[], seenBy: 'admin' | 'preparer', limit = 10) =>
+        (await items.titled(handover.id, titles, seenBy, limit)).map(({ refId }) => refId).sort()
+
+      await expect(refIds(['Rotate keys'], 'admin')).resolves.toEqual(['1', '2'])
+      await expect(refIds(['Rotate keys', 'Page 4', 'Runbook'], 'admin')).resolves.toEqual([
+        '1',
+        '2',
+        '4',
+        '5',
+      ])
+      await expect(refIds(['Rotate keys', 'Runbook'], 'preparer')).resolves.toEqual(['5'])
+      await expect(refIds(['Rotate keys'], 'admin', 1)).resolves.toHaveLength(1)
+      await expect(refIds(['Nothing like it'], 'admin')).resolves.toEqual([])
+      await expect(refIds([], 'admin')).resolves.toEqual([])
     })
 
     test('the tally groups items by mode, inclusion, status, choice and flag', async () => {

@@ -131,4 +131,10 @@ export type ItemsPort = {
   forSuccessor: (handoverId: string, accountId: string, limit: number) => Promise<StoredItem[]>
   checklist: (handoverId: string, limit: number) => Promise<StoredItem[]>
   inheritedBy: (accountId: string, limit: number) => Promise<InheritedItem[]>
+  titled: (
+    handoverId: string,
+    titles: string[],
+    seenBy: Role,
+    limit: number,
+  ) => Promise<StoredItem[]>
 }

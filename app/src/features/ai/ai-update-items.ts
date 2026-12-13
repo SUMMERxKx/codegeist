@@ -1,11 +1,11 @@
-import type { Refusal, StoredItem } from '../../platform/db/items-port'
+import type { ItemType, Product, Refusal, StoredItem } from '../../platform/db/items-port'
 import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
 import type { ApplyPorts } from '../apply/apply-ports'
-import { readHandoverRef, type HandoverRef } from '../handover/handover-ref'
 import { editItem } from '../review/edit-item'
 import { longestNote, type Edit } from '../review/item-edit'
 import { takesSuccessor } from '../suggest/takes-successor'
+import { aiLabel, preparedAiHandover, readAiHandover, type AiHandoverRef } from './ai-handover'
 import {
   longestName,
   readOptionalBoolean,
@@ -14,46 +14,62 @@ import {
   readText,
 } from './ai-input'
 import { findPerson } from './find-person'
+import { fromPeople } from './from-people'
 import { personOut, type PersonOut } from './person-out'
-import { stillPrepared } from './still-prepared'
 
 export const mostItems = 50
+const longestTitle = 512
 
-export type AiItemsChange = HandoverRef & {
-  itemIds: string[]
+// Items are named by title, one per line, so Rovo's confirmation card shows what changes. A
+// title shared by several items is refused with the choices, and an item id from a Handover
+// answer picks one of them.
+export type AiItemsChange = AiHandoverRef & {
+  items: string[]
   successor: string | null
   include: boolean | null
   note: string | null
   reason: string
 }
 
-export type ItemRefused = { itemId: string; refusal: Refusal }
+export type ItemChoice = { itemId: string; title: string; kind: ItemType; product: Product }
+
+export type ItemRefused = { title: string; refusal: Refusal }
+
+type Unchanged = { changed: false; handover: string; notice: string }
 
 export type AiItemsAnswer =
-  | { changed: false; found: 'none'; asked: string }
-  | { changed: false; found: 'several'; people: PersonOut[] }
-  | { changed: true; items: number; successor: PersonOut | null; refused: ItemRefused[] }
+  | (Unchanged & { found: 'none'; asked: string })
+  | (Unchanged & { found: 'several'; people: PersonOut[] })
+  | (Unchanged & { unclear: { asked: string; choices: ItemChoice[] }[]; missing: string[] })
+  | {
+      changed: true
+      handover: string
+      items: string[]
+      successor: PersonOut | null
+      refused: ItemRefused[]
+    }
 
 const itemIdPattern = /^[1-9]\d{0,18}$/
 
-const readItemIds = (payload: unknown): string[] => {
-  const ids = [
+const readItems = (payload: unknown): string[] => {
+  const items = [
     ...new Set(
-      readText(payload, 'itemIds', 64 * mostItems)
-        .split(/[\s,]+/)
-        .filter((id) => id !== ''),
+      readText(payload, 'items', (longestTitle + 1) * mostItems)
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line !== ''),
     ),
   ]
-  if (ids.length === 0 || ids.length > mostItems || ids.some((id) => !itemIdPattern.test(id))) {
+  if (items.length > mostItems || items.some((item) => item.length > longestTitle)) {
     throw new AppError('INVALID_INPUT')
   }
-  return ids
+  return items
 }
 
 export const readAiItemsChange = (payload: unknown): AiItemsChange => {
   const change = {
-    ...readHandoverRef(payload),
-    itemIds: readItemIds(payload),
+    ...readAiHandover(payload),
+    items: readItems(payload),
     successor: readOptionalText(payload, 'successor', longestName),
     include: readOptionalBoolean(payload, 'include'),
     note: readOptionalText(payload, 'note', longestNote),
@@ -71,13 +87,46 @@ const editsFor = (change: AiItemsChange, successor: string | null): Edit[] => [
   ...(change.note === null ? [] : [{ field: 'note' as const, note: change.note }]),
 ]
 
-const itemsOf = async (ports: ApplyPorts, caller: Caller, change: AiItemsChange) => {
-  const items = await Promise.all(
-    change.itemIds.map((itemId) => ports.items.get(change.handoverId, itemId, caller.role)),
+const choiceOf = ({ id, title, itemType, product }: StoredItem): ItemChoice => ({
+  itemId: id,
+  title,
+  kind: itemType,
+  product,
+})
+
+type Matched =
+  | { clear: true; items: StoredItem[] }
+  | { clear: false; unclear: { asked: string; choices: ItemChoice[] }[]; missing: string[] }
+
+const matchItems = async (
+  ports: ApplyPorts,
+  caller: Caller,
+  handoverId: string,
+  asked: string[],
+): Promise<Matched> => {
+  const titled = await ports.items.titled(handoverId, asked, caller.role, mostItems * 4)
+  const byId = await Promise.all(
+    asked.map((line) =>
+      itemIdPattern.test(line)
+        ? ports.items.get(handoverId, line, caller.role)
+        : Promise.resolve(undefined),
+    ),
   )
-  const found = items.filter((item): item is StoredItem => item !== undefined)
-  if (found.length !== items.length) throw new AppError('NOT_VISIBLE')
-  return found
+  const matches = asked.map((line, index) => {
+    const found = [...titled.filter(({ title }) => title === line), ...[byId[index] ?? []].flat()]
+    return { asked: line, items: [...new Map(found.map((item) => [item.id, item])).values()] }
+  })
+  const missing = matches.filter(({ items }) => items.length === 0).map(({ asked: line }) => line)
+  const unclear = matches
+    .filter(({ items }) => items.length > 1)
+    .map(({ asked: line, items }) => ({ asked: line, choices: items.map(choiceOf) }))
+  if (missing.length > 0 || unclear.length > 0) return { clear: false, unclear, missing }
+  return {
+    clear: true,
+    items: [
+      ...new Map(matches.flatMap(({ items }) => items).map((item) => [item.id, item])).values(),
+    ],
+  }
 }
 
 export const aiUpdateItems = async (
@@ -85,28 +134,36 @@ export const aiUpdateItems = async (
   caller: Caller,
   change: AiItemsChange,
 ): Promise<AiItemsAnswer> => {
-  await stillPrepared(ports.handovers, caller, change.handoverId)
-  const items = await itemsOf(ports, caller, change)
+  const handover = await preparedAiHandover(ports.handovers, caller, change)
+  const label = aiLabel(handover.number)
+  const unchanged = { changed: false as const, handover: label, notice: fromPeople }
+  const matched = await matchItems(ports, caller, handover.id, change.items)
+  if (!matched.clear) {
+    return { ...unchanged, unclear: matched.unclear, missing: matched.missing }
+  }
+  const { items } = matched
   if (change.successor !== null && items.some(({ itemType }) => !takesSuccessor[itemType])) {
     throw new AppError('INVALID_INPUT')
   }
   const match = change.successor === null ? null : await findPerson(ports, change.successor)
-  if (match?.found === 'none')
-    return { changed: false, found: 'none', asked: change.successor ?? '' }
+  if (match?.found === 'none') {
+    return { ...unchanged, found: 'none', asked: change.successor ?? '' }
+  }
   if (match?.found === 'several') {
-    return { changed: false, found: 'several', people: match.people.map(personOut) }
+    return { ...unchanged, found: 'several', people: match.people.map(personOut) }
   }
   const successor = match === null ? null : match.person
   const refused: ItemRefused[] = []
-  for (const { id: itemId } of items) {
+  for (const { id: itemId, title } of items) {
     for (const edit of editsFor(change, successor?.accountId ?? null)) {
-      const answer = await editItem(ports, caller, { handoverId: change.handoverId, itemId, edit })
-      if (!answer.saved) refused.push({ itemId, refusal: answer.refusal })
+      const answer = await editItem(ports, caller, { handoverId: handover.id, itemId, edit })
+      if (!answer.saved) refused.push({ title, refusal: answer.refusal })
     }
   }
   return {
     changed: true,
-    items: items.length,
+    handover: label,
+    items: items.map(({ title }) => title),
     successor: successor === null ? null : personOut(successor),
     refused,
   }

@@ -75,6 +75,10 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
         .sort((a, b) => b.number - a.number)
       return Promise.resolve(latest && asHandover(latest))
     },
+    byNumber: (number) => {
+      const row = state.rows.find((stored) => stored.number === number)
+      return Promise.resolve(row && asHandover(row))
+    },
     latestForLeaver: (leaverAccountId) => {
       const [latest] = state.rows
         .filter((row) => row.leaverAccountId === leaverAccountId)

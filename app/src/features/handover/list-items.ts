@@ -35,11 +35,18 @@ const readAfter = (afterType: unknown, afterId: unknown): ItemPlace | null => {
   return { itemType: afterType, id: afterId }
 }
 
-export const readItemsPage = (payload: unknown): ItemsPage => {
+export type PagePlace = Omit<ItemsPage, 'handoverId'>
+
+export const readPagePlace = (payload: unknown): PagePlace => {
   const { product, afterType, afterId } = (payload ?? {}) as Record<string, unknown>
   if (!isProduct(product)) throw new AppError('INVALID_INPUT')
-  return { ...readHandoverRef(payload), product, after: readAfter(afterType, afterId) }
+  return { product, after: readAfter(afterType, afterId) }
 }
+
+export const readItemsPage = (payload: unknown): ItemsPage => ({
+  ...readHandoverRef(payload),
+  ...readPagePlace(payload),
+})
 
 export const listItems = async (
   ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'suggestions'>,

@@ -270,6 +270,14 @@ export const fakeItems = (): FakeItems => {
       failures.answer('checklist', () =>
         rowsOf(handoverId).filter(onChecklist).sort(byPlace).slice(0, limit).map(asItem),
       ),
+    titled: (handoverId, titles, role, limit) =>
+      failures.answer('titled', () =>
+        rowsOf(handoverId)
+          .filter((row) => titles.includes(row.title) && seenBy(role)(row))
+          .sort(byId)
+          .slice(0, limit)
+          .map(asItem),
+      ),
     inheritedBy: (accountId, limit) =>
       failures.answer('inheritedBy', () =>
         state.rows

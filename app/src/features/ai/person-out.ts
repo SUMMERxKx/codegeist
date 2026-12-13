@@ -1,16 +1,16 @@
 import type { Person } from '../handover/find-people'
 import type { PeopleLabels } from '../handover/people-labels'
 
-export type PersonOut = { accountId: string; name: string; email: string | null }
+// People are named, never given by account id: the AI passes on what it is shown, and an
+// account id on Rovo's confirmation card tells the person nothing.
+export type PersonOut = { name: string; email: string | null }
 
-export const personOut = ({ accountId, displayName, email }: Person): PersonOut => ({
-  accountId,
+export const personOut = ({ displayName, email }: Person): PersonOut => ({
   name: displayName,
   email,
 })
 
 export const labelled = (people: PeopleLabels, accountId: string): PersonOut => ({
-  accountId,
   name: people[accountId]?.name ?? '',
   email: people[accountId]?.email ?? null,
 })

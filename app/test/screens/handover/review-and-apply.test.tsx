@@ -255,7 +255,7 @@ describe('reviewing the plan', () => {
 
     expect(textOf(doc())).toContain('10 ready, 1 needs a fix, 0 excluded, 1 on the checklist.')
     expect(textOf(doc())).toContain(
-      `Who gets what: Sam Okafor · sam@example.com: 6 items. Ana Silva · ${ana}: 4 items`,
+      'Who gets what: Sam Okafor · sam@example.com: 6 items. Ana Silva: 4 items',
     )
   })
 
@@ -372,14 +372,16 @@ describe('approving the plan', () => {
     const doc = await renderScreen(<HandoverApp />)
 
     expect(titlesOf(doc(), 'SectionMessage')).toContain('3 changes made through AI')
-    const text = textOf(doc())
-    expect(text).toContain('Sam Okafor submitted the plan.')
-    expect(text).toContain('Reason given: Everything has a successor now')
-    expect(text).toContain(
-      `Sam Okafor chose a successor for “PAY-1 Rotate keys”: Ana Silva · ${ana}.`,
+    // Each change and its reason are one line, so a reason never reads as the next change's.
+    const message = ofType(doc(), 'SectionMessage').find(
+      (node) => node.props['title'] === '3 changes made through AI',
     )
-    expect(text).toContain('Reason given: Ana runs payments now')
-    expect(text).toContain('Showing the latest 2 of 3.')
+    expect(message && ofType(message, 'Text').map(textOf)).toEqual([
+      'Sam Okafor submitted the plan. Reason given: “Everything has a successor now”',
+      'Sam Okafor chose a successor for “PAY-1 Rotate keys”: Ana Silva. Reason given: “Ana runs payments now”',
+      'Showing the latest 2 of 3.',
+    ])
+    expect(message && textOf(message)).not.toContain(ana)
   })
 
   test('a plan with no change made through AI shows no such list', async () => {

@@ -1,5 +1,6 @@
 import { aiContinue } from '../features/ai/ai-continue'
 import { aiErrorWords } from '../features/ai/ai-error-words'
+import { readAiHandover } from '../features/ai/ai-handover'
 import { aiItems, readAiItemsPage } from '../features/ai/ai-items'
 import { aiStart, readAiStart } from '../features/ai/ai-start'
 import { aiSubmit, readAiSubmit } from '../features/ai/ai-submit'
@@ -8,7 +9,6 @@ import { aiWritesGate } from '../features/ai/ai-writes-gate'
 import { whatIInherited } from '../features/ai/inherited'
 import { openHandovers } from '../features/ai/open-handovers'
 import { readOwnerQuestion, whoOwns } from '../features/ai/who-owns'
-import { readHandoverRef } from '../features/handover/handover-ref'
 import type { LogSource } from '../platform/db/action-log-port'
 import type { ErrorCode } from '../shared/errors'
 import {
@@ -28,16 +28,16 @@ export type AiToolInfo = { verb: AiVerb; writes: boolean; inputs: readonly strin
 export const aiToolInfo = {
   'handover-list-open': { verb: 'GET', writes: false, inputs: [] },
   'handover-summary': { verb: 'GET', writes: false, inputs: ['person'] },
-  'handover-items': { verb: 'GET', writes: false, inputs: ['handoverId', 'product', 'after'] },
+  'handover-items': { verb: 'GET', writes: false, inputs: ['handover', 'product', 'after'] },
   'handover-my-inheritance': { verb: 'GET', writes: false, inputs: [] },
   'handover-start': { verb: 'CREATE', writes: true, inputs: ['leaver', 'reason'] },
-  'handover-continue': { verb: 'TRIGGER', writes: true, inputs: ['handoverId'] },
+  'handover-continue': { verb: 'TRIGGER', writes: true, inputs: ['handover'] },
   'handover-update-items': {
     verb: 'UPDATE',
     writes: true,
-    inputs: ['handoverId', 'itemIds', 'successor', 'include', 'note', 'reason'],
+    inputs: ['handover', 'items', 'successor', 'include', 'note', 'reason'],
   },
-  'handover-submit': { verb: 'UPDATE', writes: true, inputs: ['handoverId', 'reason'] },
+  'handover-submit': { verb: 'UPDATE', writes: true, inputs: ['handover', 'reason'] },
 } as const satisfies Record<string, AiToolInfo>
 
 export type AiToolName = keyof typeof aiToolInfo
@@ -114,7 +114,7 @@ export const aiHandlers = (
       'handover-continue',
       defineRoute({
         access: 'preparer',
-        readInput: readHandoverRef,
+        readInput: readAiHandover,
         run: (caller, ref) => aiContinue(portsFor(noReason), caller, ref),
       }),
     ),

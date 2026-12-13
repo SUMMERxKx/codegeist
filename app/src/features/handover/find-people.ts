@@ -53,7 +53,12 @@ export const findPeople = async (
   if (looksLikeAccountId(query)) return byAccountId(ports, query)
   const words = query.toLowerCase()
   return (await ports.jira.listUsers(usersSearched))
-    .filter((user) => isPerson(user) && user.displayName.toLowerCase().includes(words))
+    .filter(
+      (user) =>
+        isPerson(user) &&
+        (user.displayName.toLowerCase().includes(words) ||
+          user.email?.toLowerCase().includes(words) === true),
+    )
     .map(toPerson)
     .sort(activeFirst)
     .slice(0, peopleLimit)

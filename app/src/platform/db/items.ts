@@ -260,6 +260,18 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
           [handoverId],
         )
       ).map(toItem),
+    titled: async (handoverId, titles, seenBy, limit) =>
+      titles.length === 0
+        ? []
+        : (
+            await sql.select(
+              `SELECT ${columns} FROM item
+               WHERE handover_id = ${id} AND title IN (${titles.map(() => '?').join(', ')})
+                 AND ${seen}
+               ORDER BY id LIMIT ${literalLimit(limit)}`,
+              [handoverId, ...titles.map((title) => clip(title, limits.title)), seenBy],
+            )
+          ).map(toItem),
     inheritedBy: async (accountId, limit) =>
       (
         await sql.select(

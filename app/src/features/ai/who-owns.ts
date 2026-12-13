@@ -4,6 +4,8 @@ import type { Caller } from '../../shared/pipeline'
 import { getPlan } from '../handover/get-plan'
 import type { HandoverPorts } from '../handover/handover-ports'
 import type { StateCounts } from '../handover/item-state'
+import { readAiWrites } from '../settings/ai-writes'
+import { aiLabel } from './ai-handover'
 import { longestName, readText } from './ai-input'
 import { findPerson } from './find-person'
 import { fromPeople } from './from-people'
@@ -14,8 +16,7 @@ export type OwnerQuestion = { person: string }
 export type KindCount = { product: Product; kind: ItemType; count: number; byHand: boolean }
 
 export type OwnedHandover = {
-  handoverId: string
-  number: number
+  handover: string
   status: HandoverStatus
   preparedBy: PersonOut | null
   scanFinished: boolean
@@ -26,35 +27,64 @@ export type OwnedHandover = {
   hiddenFromYou: number
 }
 
-export type OwnerAnswer =
-  | { notice: string; found: 'none'; asked: string }
-  | { notice: string; found: 'several'; people: PersonOut[] }
-  | { notice: string; found: 'one'; person: PersonOut; handover: OwnedHandover | null }
+// says is the answer in one sentence, so a person with no handover is never reported as owning
+// nothing: Handover knows what someone owns only from a handover's scan.
+type Answered = { notice: string; says: string; aiMayChange: boolean }
+
+export type OwnerAnswer = Answered &
+  (
+    | { found: 'none' }
+    | { found: 'several'; people: PersonOut[] }
+    | { found: 'one'; person: PersonOut; handover: OwnedHandover | null }
+  )
 
 export const readOwnerQuestion = (payload: unknown): OwnerQuestion => ({
   person: readText(payload, 'person', longestName),
 })
+
+export const noHandoverWords = (name: string): string =>
+  `${name} has no handover yet, so Handover has not looked at what they own. Starting a handover is a change, made only when the person chatting asks for one.`
+
+const ownedWords = (name: string, number: number, scanFinished: boolean): string =>
+  scanFinished
+    ? `${aiLabel(number)} found this when it scanned what ${name} owns.`
+    : `${aiLabel(number)} has not finished scanning what ${name} owns, so this is only part of it.`
 
 export const whoOwns = async (
   ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings'>,
   caller: Caller,
   { person }: OwnerQuestion,
 ): Promise<OwnerAnswer> => {
-  const match = await findPerson(ports, person)
-  if (match.found === 'none') return { notice: fromPeople, found: 'none', asked: person }
-  if (match.found === 'several') {
-    return { notice: fromPeople, found: 'several', people: match.people.map(personOut) }
+  const [match, { allowed }] = await Promise.all([
+    findPerson(ports, person),
+    readAiWrites(ports.settings),
+  ])
+  const answered = { notice: fromPeople, aiMayChange: allowed }
+  if (match.found === 'none') {
+    return { ...answered, found: 'none', says: `Handover found nobody called “${person}”.` }
   }
+  if (match.found === 'several') {
+    return {
+      ...answered,
+      found: 'several',
+      says: `Several people match “${person}”. Ask which one, by name and email.`,
+      people: match.people.map(personOut),
+    }
+  }
+  const named = { found: 'one' as const, person: personOut(match.person) }
+  const name = match.person.displayName
   const latest = await ports.handovers.latestForLeaver(match.person.accountId)
-  const answer = { notice: fromPeople, found: 'one' as const, person: personOut(match.person) }
-  if (latest === undefined) return { ...answer, handover: null }
+  if (latest === undefined) {
+    return { ...answered, ...named, says: noHandoverWords(name), handover: null }
+  }
   const plan = await getPlan(ports, caller, { handoverId: latest.id })
   const { people } = plan.review
   return {
-    ...answer,
+    ...answered,
+    ...named,
+    says: ownedWords(name, plan.handover.number, plan.scan.finished),
     handover: {
-      handoverId: plan.handover.id,
-      number: plan.handover.number,
+      handover: aiLabel(plan.handover.number),
       status: plan.handover.status,
       preparedBy: labelledOrNone(people, plan.handover.preparedBy),
       scanFinished: plan.scan.finished,

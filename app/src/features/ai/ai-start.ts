@@ -1,6 +1,7 @@
 import type { Caller } from '../../shared/pipeline'
 import type { HandoverPorts } from '../handover/handover-ports'
 import { startHandover } from '../handover/start-handover'
+import { aiLabel } from './ai-handover'
 import { longestName, readReason, readText } from './ai-input'
 import { findPerson } from './find-person'
 import { personOut, type PersonOut } from './person-out'
@@ -14,8 +15,7 @@ export type AiStartAnswer =
       started: boolean
       found: 'one'
       leaver: PersonOut
-      handoverId: string
-      number: number
+      handover: string
       next: string
     }
 
@@ -25,7 +25,7 @@ export const readAiStart = (payload: unknown): AiStart => ({
 })
 
 export const continueNext =
-  'Run handover-continue with this handoverId until the scan and suggestions are finished.'
+  'Run handover-continue for this handover when the person asks to carry on, until the scan and suggestions are finished.'
 
 export const aiStart = async (
   ports: Pick<HandoverPorts, 'jira' | 'jsm' | 'handovers' | 'actionLog'>,
@@ -45,8 +45,7 @@ export const aiStart = async (
     started: answer.created,
     found: 'one',
     leaver: personOut(match.person),
-    handoverId: answer.handoverId,
-    number: answer.number,
+    handover: aiLabel(answer.number),
     next: continueNext,
   }
 }

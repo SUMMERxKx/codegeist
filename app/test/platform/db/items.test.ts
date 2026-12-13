@@ -167,6 +167,17 @@ describe('items in item', () => {
     expect(sql.selects).toEqual([['712020:sam']])
   })
 
+  test('items by title bind the handover, each title clipped as it was saved, and the reader; none asks nothing', async () => {
+    const sql = scriptedSql()
+    sql.answer([row])
+    const items = itemsIn(sql)
+    const long = 'x'.repeat(600)
+
+    await expect(items.titled('9', ['Rotate keys', long], 'preparer', 200)).resolves.toHaveLength(1)
+    await expect(items.titled('9', [], 'admin', 200)).resolves.toEqual([])
+    expect(sql.selects).toEqual([['9', 'Rotate keys', 'x'.repeat(512), 'preparer']])
+  })
+
   test('known asks for each found item by kind and id, and asks nothing for none', async () => {
     const sql = scriptedSql()
     sql.answer([{ item_type: 'filter', ref_id: 10050 }])

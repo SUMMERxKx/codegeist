@@ -8,21 +8,21 @@ import type { ScanPorts } from '../scan/scan-ports'
 import { suggestHandover } from '../suggest/suggest-handover'
 import { suggestStepKey } from '../suggest/suggest-cursor'
 import type { SuggestPorts } from '../suggest/suggest-ports'
-import { stillPrepared } from './still-prepared'
+import { aiLabel, preparedAiHandover, type AiHandoverRef } from './ai-handover'
 
 export type ContinueStage = 'scan' | 'suggest'
 
 export type ContinueAnswer =
-  | { handoverId: string; ready: true; status: HandoverStatus; next: string }
-  | { handoverId: string; ready: false; stage: ContinueStage; step: Step; next: string }
+  | { handover: string; ready: true; status: HandoverStatus; next: string }
+  | { handover: string; ready: false; stage: ContinueStage; step: Step; next: string }
 
 // Forge stops a call after 25 seconds and a slice may run for 8 more, so no slice starts after 10.
 export const continueBudgetMs = 10_000
 
 export const readyNext =
-  'The plan is ready. Show the items with handover-items, change them with handover-update-items, then submit with handover-submit.'
+  'The plan is ready. The person can look at its items (handover-items), ask for changes (handover-update-items), and submit it for approval (handover-submit) when they say so.'
 
-export const againNext = 'Run handover-continue again with the same handoverId to carry on.'
+export const againNext = 'Run handover-continue again for the same handover to carry on.'
 
 type Slice = { stage: ContinueStage; step: Step } | { status: HandoverStatus }
 
@@ -47,17 +47,19 @@ const carriesOn = (step: Step) => step.state === 'running' || step.state === 'do
 export const aiContinue = async (
   ports: ScanPorts & SuggestPorts,
   caller: Caller,
-  ref: HandoverRef,
+  asked: AiHandoverRef,
 ): Promise<ContinueAnswer> => {
-  await stillPrepared(ports.handovers, caller, ref.handoverId)
+  const handover = await preparedAiHandover(ports.handovers, caller, asked)
+  const ref = { handoverId: handover.id }
+  const label = aiLabel(handover.number)
   const started = ports.clock.now()
   for (;;) {
     const slice = await nextSlice(ports, caller, ref)
     if ('status' in slice) {
-      return { handoverId: ref.handoverId, ready: true, status: slice.status, next: readyNext }
+      return { handover: label, ready: true, status: slice.status, next: readyNext }
     }
     if (!carriesOn(slice.step) || ports.clock.now() - started >= continueBudgetMs) {
-      return { handoverId: ref.handoverId, ready: false, ...slice, next: againNext }
+      return { handover: label, ready: false, ...slice, next: againNext }
     }
   }
 }
