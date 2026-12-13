@@ -198,7 +198,7 @@ In `forge logs -e development`, opening the panel logs `{"route":"getRequestPane
 
 ## The Rovo agent
 
-On 2026-12-12, main at `7ffda17` (the Rovo agent, with C6, C7 and Gate B before it) was deployed to development as version 4.9.0. The agent adds a `rovo:agent` module, eight `action` modules and no scope, so it is a minor version and applies to the existing installs without an upgrade. `forge install list` shows the Jira and Confluence installations on version 4, up to date. No Rovo chat had run on 4.9.0 when this was written, so nothing is recorded here yet as observed ([ADR 0014](../adr/0014-rovo-agent.md)).
+On 2026-12-12, main at `7ffda17` (the Rovo agent, with C6, C7 and Gate B before it) was deployed to development as version 4.9.0. The agent adds a `rovo:agent` module, eight `action` modules and no scope, so it is a minor version and applies to the existing installs without an upgrade. `forge install list` shows the Jira and Confluence installations on version 4, up to date. The first Rovo chat on it is below ([ADR 0014](../adr/0014-rovo-agent.md)).
 
 ### Trying it
 
@@ -216,4 +216,29 @@ Each action writes one line to `forge logs -e development`, with no name or titl
 - **Who is asking.** The code reads the person chatting from `context.principal.accountId`. What did I inherit? is open to anyone signed in, so `"outcome":"ok"` on `ai:handover-my-inheritance` shows the account id arrived. `NOT_ALLOWED` there means it did not.
 - **Acting as the person chatting.** Every product call is `asUser`. If Rovo chat asks the person to allow access before the first answer, or the logs show an authentication error, Forge wants consent first. Note which, and whether the answer came after allowing.
 - **Time.** `ai:handover-continue` stops starting slices after 10 seconds and says to call it again. A Forge timeout in the logs, or a continue that never answers, means the action's time limit is shorter than that.
+
+### First Rovo chat, observed
+
+On 2026-12-13, from 07:09 to 07:23 UTC, the site admin went through the steps above in Rovo chat. Every action wrote its line to `forge logs -e development`:
+
+```
+07:10:31 {"route":"ai:handover-my-inheritance","outcome":"ok"}
+07:10:58 {"route":"ai:handover-list-open","outcome":"ok"}
+07:11:19 {"route":"ai:handover-summary","outcome":"ok"}
+07:12:44 {"route":"ai:handover-start","outcome":"AI_WRITES_OFF"}
+07:13:57 {"route":"ai:handover-start","outcome":"ok"}
+07:14:50 {"route":"ai:handover-continue","outcome":"ok"}
+07:15:12 {"route":"ai:handover-continue","outcome":"ok"}
+07:15:37 {"route":"ai:handover-items","outcome":"ok"}  (three calls to 07:16:14)
+07:17:56 {"route":"ai:handover-update-items","outcome":"ok"}
+07:19:20 {"route":"ai:handover-submit","outcome":"ok"}
+07:22:50 {"route":"ai:handover-update-items","outcome":"AI_WRITES_OFF"}
+```
+
+- `ai:handover-my-inheritance` answered `ok`, so Rovo passes the person chatting in `context.principal.accountId`.
+- No consent step and no authentication error.
+- Both continues finished, with no Forge timeout.
+- `AI_WRITES_OFF` appears exactly where the switch was off.
+
+The run left HO-1, for Test Leaver, waiting for approval, with the AI switch off. What the chat showed, and what changed because of it, is in [ADR 0014](../adr/0014-rovo-agent.md#changed-after-the-first-rovo-chat-2026-12-13).
 

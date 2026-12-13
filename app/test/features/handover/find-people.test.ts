@@ -22,6 +22,14 @@ describe('finding the leaver', () => {
     ])
   })
 
+  test('people are found by part of their email too, as the picker says', async () => {
+    const site = await devSite()
+
+    await expect(findPeople(site, { query: 'ANA@EXAMPLE' })).resolves.toEqual([
+      expect.objectContaining({ displayName: 'Ana Silva' }),
+    ])
+  })
+
   test('deactivated people are found too, after active ones', async () => {
     const site = await devSite()
     site.jira.state.users.push({

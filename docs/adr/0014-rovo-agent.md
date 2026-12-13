@@ -27,3 +27,21 @@ Atlassian's docs (rovo-agent, rovo-action and rovo-mcp module pages, read 2026-1
 A preparer can sort a large handover in chat, and a Jira admin still sees every change, and why, before anything moves. A company that does not want AI writes leaves the switch off and still gets the read answers. Two new queries back the tools: a leaver's latest handover, and the items moved to a person. A third lists changes made through AI.
 
 To confirm on the development site: that Rovo passes the asker in `context.principal.accountId`, that `asUser` works from an action without a separate consent step, and that `handover-continue` finishes within the function's time limit. It stops starting slices after 10 seconds.
+
+## Changed after the first Rovo chat (2026-12-13)
+
+The owner tried the agent in Rovo chat on the development site, version 4.9.0. The logs answered the three open questions:
+- Rovo passes the asker in `context.principal.accountId`: What did I inherit?, open to anyone signed in, answered `ok`.
+- No consent step was asked for, and no authentication error was logged.
+- Each `handover-continue` finished within Forge's time limit.
+
+The chat also showed five ways the agent broke this design. Each is changed:
+
+- **A question is answered by reading.** Asked what someone with no handover owns, the agent offered to start one. After Cancel, it said they owned nothing. `handover-summary` now carries `says`, one sentence the agent repeats. A person with no handover is said to have none yet: Handover has not looked at what they own. The prompt says a question is answered only with the four read actions, and that nobody is said to own nothing without a scanned handover. `handover-start`'s description says it never answers a question.
+- **Refused before the card when AI may not change handovers.** Rovo asks the person to confirm every action that is not a GET. So with the switch off, a change got a confirmation card first and was refused only after Confirm. A GET runs without a card, so `handover-list-open`, `handover-summary` and `handover-items` now carry `aiMayChange`. The prompt checks it, calling `handover-list-open` if needed, and refuses before calling a change. The gate still refuses any write that reaches it.
+- **People's names on the card, not ids.** Rovo's card shows each input. So actions now take a handover as its HO number (`handover`, such as HO-1), items by their titles (`items`, one per line), and people by name or email. A title several items share is refused with the choices, before anything changes, and an item id from a Handover answer then picks one. Answers name handovers as HO numbers and people by name and email, and carry no account id or handover row id. People search now matches emails too, as the picker's label always said. Two new queries back this, a handover by number and items by title, each checked through the repository contract on the fakes and on TiDB.
+- **One confirmation, and each change gets its own reason.** The prompt asked for a yes before each change, on top of Rovo's card, so writes were confirmed twice. Rovo's card is now the only confirmation. Submit reused the start's reason, so the prompt and the reason inputs now ask for a reason for each change and never reuse one.
+- **The approver reads each change on one line.** Each change made through AI is now a single line ending in its reason, so a reason no longer reads as the next change's. On the approval page, the AI list, Prepared by and Who gets what name a person by name and email. When Jira hides the email, the name stands alone, and the account id is added only if someone else on the page has the same name. Pickers keep the account id ([ADR 0008](0008-review-and-apply.md)). The duplicate Prepared by line was already removed in [#23](https://github.com/SUMMERxKx/codegeist/pull/23).
+
+Two things seen in the chat are not Handover's to change. The agent picker lists Handover assistant twice: the app is installed on the site twice, in Jira and in Confluence, and both installs are needed. The `/rovo/chat` address is a Jira 404 on this site, so Rovo is opened from Ask Rovo in the top bar.
+

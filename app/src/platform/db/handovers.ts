@@ -96,6 +96,12 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
       )
       return row && toHandover(row)
     },
+    byNumber: async (number) => {
+      const [row] = await sql.select(`SELECT ${columns} FROM handover WHERE number = ? LIMIT 1`, [
+        number,
+      ])
+      return row && toHandover(row)
+    },
     latestForLeaver: async (leaverAccountId) => {
       const [row] = await sql.select(
         `SELECT ${columns} FROM handover WHERE leaver_account_id = ?

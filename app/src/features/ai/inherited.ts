@@ -2,6 +2,7 @@ import type { ItemType } from '../../platform/db/items-port'
 import type { Person } from '../../shared/pipeline'
 import type { HandoverPorts } from '../handover/handover-ports'
 import { labelPeople } from '../handover/people-labels'
+import { aiLabel } from './ai-handover'
 import { fromPeople } from './from-people'
 
 export type InheritedOut = {
@@ -9,7 +10,7 @@ export type InheritedOut = {
   title: string
   url: string | null
   from: string
-  handoverNumber: number | null
+  handover: string | null
 }
 
 export type InheritedAnswer = { notice: string; items: InheritedOut[]; more: boolean }
@@ -43,7 +44,7 @@ export const whatIInherited = async (
           handover === undefined
             ? ''
             : (handover.leaverName ?? leavers[handover.leaverAccountId]?.name ?? ''),
-        handoverNumber: handover?.number ?? null,
+        handover: handover === undefined ? null : aiLabel(handover.number),
       }
     }),
     more: items.length === inheritedLimit,

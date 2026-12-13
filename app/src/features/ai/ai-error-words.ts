@@ -8,7 +8,7 @@ export const aiErrorWords: Record<ErrorCode, string> = {
   INVALID_INPUT:
     'Handover could not use these inputs, or the handover is not at a stage where this can be done. Nothing was changed.',
   NOT_VISIBLE:
-    'Handover found no such handover or item that the person chatting may work on. Nothing was changed.',
+    'Handover found no such handover or item that the person chatting may work on. Name a handover by the HO number a Handover answer gave. Nothing was changed.',
   REFUSED: 'Atlassian turned the request down. Nothing was changed.',
   RATE_LIMITED: 'Atlassian asked Handover to slow down. Try again in a minute.',
   CONFLICT: 'Someone changed this at the same moment. Read it again, then try again.',

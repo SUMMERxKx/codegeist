@@ -11,7 +11,11 @@ export const findPerson = async (
   text: string,
 ): Promise<PersonMatch> => {
   const people = await findPeople(ports, { query: text })
-  const named = people.filter(({ displayName }) => displayName.toLowerCase() === text.toLowerCase())
+  const asked = text.toLowerCase()
+  const named = people.filter(
+    ({ displayName, email }) =>
+      displayName.toLowerCase() === asked || email?.toLowerCase() === asked,
+  )
   const candidates = named.length > 0 ? named : people
   const [only] = candidates
   if (only === undefined) return { found: 'none' }

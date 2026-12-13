@@ -253,6 +253,18 @@ const nameWords = (label: PersonLabel | undefined): string =>
 export const personWords = (accountId: string, label: PersonLabel | undefined): string =>
   `${nameWords(label)} · ${label?.email ?? accountId}`
 
+// For reading, not picking: the email tells people apart, and when Jira hides it the account id
+// is shown only if someone else on the page has the same name. Pickers keep personWords.
+export const shownWords = (accountId: string, people: PeopleLabels): string => {
+  const label = people[accountId]
+  const name = nameWords(label)
+  if (label?.email) return `${name} · ${label.email}`
+  const sameName = Object.entries(people).some(
+    ([other, person]) => other !== accountId && nameWords(person) === name,
+  )
+  return sameName ? `${name} · ${accountId}` : name
+}
+
 export const noSuccessorChosenWords = 'Nobody yet'
 
 export const successorPickerWords = 'Search by name, email or account id'
@@ -278,10 +290,7 @@ export const whoGetsWhatWords = (
   successors.length === 0
     ? 'Nobody has been chosen yet.'
     : successors
-        .map(
-          ({ accountId, count }) =>
-            `${personWords(accountId, people[accountId])}: ${itemsWords(count)}`,
-        )
+        .map(({ accountId, count }) => `${shownWords(accountId, people)}: ${itemsWords(count)}`)
         .join('. ')
 
 export const reviewCountsWords = (states: StateCounts): string => {
@@ -578,7 +587,7 @@ export const linkedElsewhereWords = (number: number, requestKey: string | null):
 export const refreshWords = 'Refresh'
 
 export const preparedByWords = (preparedBy: string, people: PeopleLabels): string =>
-  `Prepared by ${personWords(preparedBy, people[preparedBy])}.`
+  `Prepared by ${shownWords(preparedBy, people)}.`
 
 export const cannotPrepareTitle = 'You cannot prepare handovers yet'
 
@@ -675,9 +684,9 @@ export const aiChangeWords = (
   people: PeopleLabels,
 ): string => {
   const what = title === null ? '' : ` “${title}”`
-  const whom = to === null || action === 'start' ? '' : `: ${personWords(to, people[to])}`
+  const whom = to === null || action === 'start' ? '' : `: ${shownWords(to, people)}`
   return `${nameWords(people[by])} ${aiVerbs[action]}${what}${whom}.`
 }
 
 export const aiReasonWords = (reason: string | null): string =>
-  reason === null ? 'No reason given.' : `Reason given: ${reason}`
+  reason === null ? 'No reason given.' : `Reason given: “${reason}”`

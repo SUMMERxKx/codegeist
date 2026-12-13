@@ -199,6 +199,16 @@ describe('handovers in handover', () => {
     expect(sql.selects).toEqual([['712020:priya'], ['712020:nobody']])
   })
 
+  test('a handover is asked for by its number', async () => {
+    const sql = scriptedSql()
+    sql.answer([{ ...row, number: 7 }], [])
+    const handovers = handoversIn(sql)
+
+    await expect(handovers.byNumber(7)).resolves.toMatchObject({ number: 7 })
+    await expect(handovers.byNumber(8)).resolves.toBeUndefined()
+    expect(sql.selects).toEqual([[7], [8]])
+  })
+
   test('linking a request names the request and the handover, and says whether it took', async () => {
     const sql = scriptedSql()
     sql.changed(1, 0)
