@@ -12,7 +12,12 @@ type Connection<Node> = { edges?: ({ node?: Node | null } | null)[] } | null
 
 type GraphAnswer<Node> = {
   data?: Record<string, Connection<Node> | undefined> | null
-  errors?: { message?: string }[]
+  errors?: unknown[]
+}
+
+// The text of a GraphQL error can quote a person or a team, so only its kind is ever logged.
+const logErrors = (operation: string, errors: number) => {
+  console.warn(JSON.stringify({ productCall: 'failed', operation, kind: 'graphql_errors', errors }))
 }
 
 export const graphPageSize = 25
@@ -61,10 +66,7 @@ export const graphAdapter = (http: GraphHttp): GraphPort => {
   ): Promise<Node[]> => {
     const body = (await readJson(await http(query, variables, operationName))) as GraphAnswer<Node>
     if (body.errors?.length) {
-      console.warn(
-        'Teamwork Graph errors',
-        body.errors.map((error) => error.message),
-      )
+      logErrors(operationName, body.errors.length)
       throw new AppError('PRODUCT_UNAVAILABLE')
     }
     return (body.data?.[field]?.edges ?? []).flatMap((edge) => edge?.node ?? [])

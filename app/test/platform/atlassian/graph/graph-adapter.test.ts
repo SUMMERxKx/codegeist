@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { recordedGraph } from '../../../fakes/recorded-graph'
 import {
   graphAdapter,
@@ -52,6 +52,38 @@ describe('graph adapter', () => {
 
     await expect(graph.listTeamsOf('a')).resolves.toEqual(['t'])
     await expect(graph.listTeamMembers('t')).resolves.toEqual(['a'])
+  })
+
+  test('errors are logged as a fixed kind, the operation and how many, never their text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const graph = graphAdapter(
+      recordedGraph({
+        [teamsOfUserOperation]: {
+          status: 200,
+          body: {
+            errors: [
+              { message: 'Cannot resolve team Project Falcon for Priya Shah' },
+              { message: 'Project Falcon is restricted', extensions: { team: 'Project Falcon' } },
+            ],
+          },
+        },
+        [teamMembersOperation]: { status: 200, body: {} },
+      }),
+    )
+
+    await expect(graph.listTeamsOf('a')).rejects.toMatchObject({ code: 'PRODUCT_UNAVAILABLE' })
+
+    expect(warn.mock.calls).toEqual([
+      [
+        JSON.stringify({
+          productCall: 'failed',
+          operation: teamsOfUserOperation,
+          kind: 'graphql_errors',
+          errors: 2,
+        }),
+      ],
+    ])
+    warn.mockRestore()
   })
 
   test('an answer with no data lists nothing', async () => {
