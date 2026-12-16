@@ -79,7 +79,11 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
           .filter(
             (page) => page.type === 'page' && page.spaceId === spaceId && page.title === title,
           )
-          .map(({ id, title: pageTitle }) => ({ id, title: pageTitle })),
+          .map(({ id, title: pageTitle, body }) => ({
+            id,
+            title: pageTitle,
+            storageBody: body ?? '',
+          })),
       ),
     createPage: (page) =>
       failures.answer('createPage', () => {
@@ -190,14 +194,17 @@ export const confluenceStateFrom = async (
   const [first] = spaces
   const recordedPages = first
     ? await Promise.all(
-        (await confluence.findPages(first.id, recordedPageTitle)).map(async (page) => ({
-          ...page,
-          spaceId: first.id,
-          owner: recordedPageOwner,
-          type: 'page' as const,
-          path: (await confluence.readPage(page.id)).url?.replace(fakeSiteUrl, '') ?? null,
-          editors: await confluence.listPageEditors(page.id),
-        })),
+        (await confluence.findPages(first.id, recordedPageTitle)).map(
+          async ({ storageBody, ...page }) => ({
+            ...page,
+            body: storageBody,
+            spaceId: first.id,
+            owner: recordedPageOwner,
+            type: 'page' as const,
+            path: (await confluence.readPage(page.id)).url?.replace(fakeSiteUrl, '') ?? null,
+            editors: await confluence.listPageEditors(page.id),
+          }),
+        ),
       )
     : []
   const ownedByMe = (await confluence.findContentOwnedBy(me, null)).values.map(

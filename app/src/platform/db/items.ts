@@ -5,6 +5,7 @@ import type {
   ItemRow,
   ItemsPort,
   ItemTally,
+  PendingLog,
   StoredItem,
   SuccessorCount,
 } from './items-port'
@@ -15,6 +16,7 @@ export const itemPageSize = 100
 const kindLimit = 200
 const tallyLimit = 200
 export const successorPageSize = 50
+export const pendingLogLimit = 100
 
 const limits = { refId: 255, title: 512, url: 1024, note: 1000 }
 
@@ -192,15 +194,32 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
           [handoverId, itemType],
         )
       ).map(toItem) as ChosenItem[],
-    record: (handoverId, itemId, { status, reason, previousOwner }) =>
-      change(
-        `status = ?, error_code = ?, previous_owner = COALESCE(?, previous_owner),
-           attempts = attempts + 1,
-           applied_at = IF(? = 'applied', CURRENT_TIMESTAMP(3), applied_at)`,
-        handoverId,
-        itemId,
-        [status, reason, previousOwner, status],
-      ),
+    record: async (handoverId, itemId, { status, reason, previousOwner }, log) =>
+      (await sql.change(
+        `UPDATE item SET status = ?, error_code = ?,
+           previous_owner = COALESCE(?, previous_owner),
+           attempts = attempts + 1, pending_log_json = ?,
+           applied_at = IF(? = 'applied', CURRENT_TIMESTAMP(3), applied_at),
+           updated_at = CURRENT_TIMESTAMP(3)
+         WHERE ${oneItem} AND status = 'planned' AND pending_log_json IS NULL LIMIT 1`,
+        [status, reason, previousOwner, JSON.stringify(log), status, handoverId, itemId],
+      )) > 0,
+    pendingLogs: async (handoverId) =>
+      (
+        await sql.select(
+          `SELECT pending_log_json FROM item
+           WHERE handover_id = ${id} AND pending_log_json IS NOT NULL
+           ORDER BY id LIMIT ${pendingLogLimit}`,
+          [handoverId],
+        )
+      ).map((row) => JSON.parse(sqlText(row['pending_log_json'])) as PendingLog),
+    acknowledgeLog: async (handoverId, itemId, key) => {
+      await sql.change(
+        `UPDATE item SET pending_log_json = NULL
+         WHERE ${oneItem} AND JSON_UNQUOTE(JSON_EXTRACT(pending_log_json, '$.key')) = ? LIMIT 1`,
+        [handoverId, itemId, key],
+      )
+    },
     retryFailed: (handoverId) =>
       sql.change(
         `UPDATE item SET status = 'planned', error_code = NULL, updated_at = CURRENT_TIMESTAMP(3)

@@ -36,7 +36,10 @@ describe('confluence adapter, pages', () => {
 
   test('an answer without results finds no pages', async () => {
     const http = recordedHttp({
-      'GET /wiki/api/v2/pages?space-id=1&title=t&limit=5': { status: 200, body: {} },
+      'GET /wiki/api/v2/pages?space-id=1&title=t&body-format=storage&limit=5': {
+        status: 200,
+        body: {},
+      },
     })
 
     await expect(confluenceAdapter(http).findPages('1', 't')).resolves.toEqual([])

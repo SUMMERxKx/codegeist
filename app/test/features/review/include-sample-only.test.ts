@@ -110,6 +110,7 @@ describe('including only sample rows', () => {
       objectType: 'component',
       parentRef: 'PAY',
       createdBy: approver.accountId,
+      marker: '0a1b2c3d4e5f',
     })
     await expect(includeSampleOnly(site, approver, ref)).rejects.toMatchObject({
       code: 'INVALID_INPUT',

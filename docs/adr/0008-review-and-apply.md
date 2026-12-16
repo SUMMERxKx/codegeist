@@ -1,6 +1,6 @@
 # 0008 Review, a fresh sweep, then apply from the admin's screen as the admin
 
-Status: accepted, 2026-12-11. The Review controls are extended by [ADR 0016](0016-rehearsal-plan-and-page-links.md).
+Status: accepted, 2026-12-11. The Review controls are extended by [ADR 0016](0016-rehearsal-plan-and-page-links.md). Comparing `action_log` counts at approval is replaced by [ADR 0018](0018-one-hold-on-the-plan.md). How bulk changes and log entries are saved is amended by [ADR 0019](0019-writes-that-survive-a-lost-call.md).
 
 ## Context
 

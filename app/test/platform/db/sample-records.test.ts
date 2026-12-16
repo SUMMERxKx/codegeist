@@ -39,6 +39,7 @@ describe('sample records in sample_record', () => {
         ref_id: 10101,
         parent_ref: 'PAY',
         created_by: '712020:a',
+        marker: null,
         status: 'created',
       },
       {
@@ -47,6 +48,7 @@ describe('sample records in sample_record', () => {
         ref_id: null,
         parent_ref: 'PAY',
         created_by: '712020:a',
+        marker: '0a1b2c3d4e5f',
         status: 'creating',
       },
     ])
@@ -58,6 +60,7 @@ describe('sample records in sample_record', () => {
         refId: '10101',
         parentRef: 'PAY',
         createdBy: '712020:a',
+        marker: null,
         status: 'created',
       },
       {
@@ -66,6 +69,7 @@ describe('sample records in sample_record', () => {
         refId: null,
         parentRef: 'PAY',
         createdBy: '712020:a',
+        marker: '0a1b2c3d4e5f',
         status: 'creating',
       },
     ])
@@ -81,14 +85,19 @@ describe('sample records in sample_record', () => {
       seq: 2,
       objectType: 'work_item',
       parentRef: 'PAY',
+      marker: '0a1b2c3d4e5f',
     })
     await records.markCreated(2, '10101')
     await records.close(2, 'removed', Date.parse('2026-12-11T09:00:00.250Z'))
+    await records.leaveUnresolved(3)
+    await records.closeUnresolved('0a1b2c3d4e5f', 'removed', Date.parse('2026-12-11T09:00:00.250Z'))
 
     expect(sql.changes).toEqual([
-      ['712020:a', 2, 'work_item', 'PAY'],
+      ['712020:a', 2, 'work_item', 'PAY', '0a1b2c3d4e5f'],
       ['10101', 2],
       ['removed', '2026-12-11 09:00:00.250', 2],
+      [3],
+      ['removed', '2026-12-11 09:00:00.250', '0a1b2c3d4e5f'],
     ])
   })
 

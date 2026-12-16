@@ -64,6 +64,24 @@ describe('migrations on TiDB, through the Forge migration runner', () => {
     expect(await tableDefinitions()).toEqual(before)
   })
 
+  test('a database already in production is upgraded with its rows kept', async () => {
+    const inProduction = migrations.slice(0, 7)
+    const runner = new MigrationRunner(forgeSqlClient(connection) as unknown as SqlClient)
+    for (const { name, statement } of inProduction) runner.enqueue(name, statement)
+    await runner.run()
+    await connection.query(
+      `INSERT INTO sample_record (created_by, seq, object_type, ref_id, parent_ref, status)
+       VALUES ('admin', 8, 'filter', '10050', 'PAY', 'created')`,
+    )
+
+    await expect(forgeRunner().run()).resolves.toEqual(names.slice(7))
+
+    const [kept] = await connection.query<import('mysql2').RowDataPacket[]>(
+      'SELECT ref_id, marker, status FROM sample_record',
+    )
+    expect(kept).toEqual([{ ref_id: '10050', marker: null, status: 'created' }])
+  })
+
   test('database change 1: a second open handover for one leaver is refused', async () => {
     await forgeRunner().run()
     await openHandover('712020:leaver', 1)

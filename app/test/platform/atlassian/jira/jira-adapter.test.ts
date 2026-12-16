@@ -270,17 +270,19 @@ describe('jira adapter writes', () => {
       'GET /rest/api/3/project/search?typeKey=software&action=create&orderBy=key&maxResults=1':
         empty,
       'GET /rest/api/3/issue/createmeta/1/issuetypes?maxResults=50': empty,
-      [`GET /rest/api/3/search/jql?jql=${encodeURIComponent('project = "P" AND reporter = "a" ORDER BY created DESC')}&fields=summary&maxResults=100`]:
+      [`GET /rest/api/3/search/jql?jql=${encodeURIComponent('project = "P" AND reporter = "a" ORDER BY created DESC')}&fields=summary,labels&maxResults=100`]:
         { status: 200, body: { issues: [{ id: '1', key: 'P-1' }] } },
-      'GET /rest/api/3/filter/search?filterName=x&accountId=a&maxResults=50': empty,
-      'GET /rest/api/3/dashboard/search?dashboardName=x&accountId=a&maxResults=50': empty,
+      'GET /rest/api/3/filter/search?filterName=x&accountId=a&expand=description&maxResults=50':
+        empty,
+      'GET /rest/api/3/dashboard/search?dashboardName=x&accountId=a&expand=description&maxResults=50':
+        empty,
     })
     const jira = jiraAdapter(http)
 
     await expect(jira.findSoftwareProject()).resolves.toBeUndefined()
     await expect(jira.listWorkItemTypes('1')).resolves.toEqual([])
     await expect(jira.listWorkItemsReportedBy('P', 'a')).resolves.toEqual([
-      { id: '1', key: 'P-1', summary: '' },
+      { id: '1', key: 'P-1', summary: '', labels: [] },
     ])
     await expect(jira.findFilters('x', 'a')).resolves.toEqual([])
     await expect(jira.findDashboards('x', 'a')).resolves.toEqual([])
@@ -289,7 +291,7 @@ describe('jira adapter writes', () => {
   test('a search answer without issues lists none', async () => {
     const jql = encodeURIComponent('project = "P" AND reporter = "a" ORDER BY created DESC')
     const http = recordedHttp({
-      [`GET /rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=100`]: {
+      [`GET /rest/api/3/search/jql?jql=${jql}&fields=summary,labels&maxResults=100`]: {
         status: 200,
         body: {},
       },

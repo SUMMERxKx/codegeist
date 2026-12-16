@@ -13,6 +13,8 @@ import type {
   LedObject,
   LedProject,
   Myself,
+  DescribedObject,
+  LabelledWorkItem,
   NamedObject,
   WorkItem,
   WorkItemPermission,
@@ -35,7 +37,7 @@ type Page<Value> = { values?: Value[]; isLast?: boolean }
 
 type TokenPage<Value> = { issues?: Value[]; nextPageToken?: string | null }
 
-type IssueAnswer = { id: string; key: string; fields?: { summary?: string } }
+type IssueAnswer = { id: string; key: string; fields?: { summary?: string; labels?: string[] } }
 
 type LeadAnswer = { accountId?: string }
 
@@ -50,6 +52,8 @@ type ProjectPolicies = {
 }
 
 type NamedAnswer = { id: string | number; name: string }
+
+type DescribedAnswer = NamedAnswer & { description?: string }
 
 type CommentsAnswer = { comments?: { author?: LeadAnswer }[] }
 
@@ -85,6 +89,11 @@ const toJiraUser = (user: UserAnswer): JiraUser => ({
 })
 
 const toNamed = ({ id, name }: NamedAnswer): NamedObject => ({ id: id.toString(), name })
+
+const toDescribed = (answer: DescribedAnswer): DescribedObject => ({
+  ...toNamed(answer),
+  description: answer.description ?? '',
+})
 
 const sharedWithProject = (projectId: string) => [{ type: 'project', project: { id: projectId } }]
 
@@ -179,12 +188,15 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
   const listWorkItemsReportedBy = async (
     projectKey: string,
     accountId: string,
-  ): Promise<WorkItem[]> => {
+  ): Promise<LabelledWorkItem[]> => {
     const jql = `project = "${projectKey}" AND reporter = "${accountId}" ORDER BY created DESC`
     const body = (await get(
-      productPath`/rest/api/3/search/jql?jql=${jql}&fields=summary&maxResults=${workItemLimit}`,
+      productPath`/rest/api/3/search/jql?jql=${jql}&fields=summary,labels&maxResults=${workItemLimit}`,
     )) as TokenPage<IssueAnswer>
-    return (body.issues ?? []).map(toWorkItem)
+    return (body.issues ?? []).map((issue) => ({
+      ...toWorkItem(issue),
+      labels: issue.fields?.labels ?? [],
+    }))
   }
 
   const searchPage = async (jql: string, pageToken: string | null) => {
@@ -241,9 +253,9 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
       ),
     findFilters: async (name, ownerAccountId) => {
       const page = (await get(
-        productPath`/rest/api/3/filter/search?filterName=${name}&accountId=${ownerAccountId}&maxResults=${listLimit}`,
-      )) as Page<NamedAnswer>
-      return (page.values ?? []).map(toNamed)
+        productPath`/rest/api/3/filter/search?filterName=${name}&accountId=${ownerAccountId}&expand=description&maxResults=${listLimit}`,
+      )) as Page<DescribedAnswer>
+      return (page.values ?? []).map(toDescribed)
     },
     deleteFilter: (id) => remove(productPath`/rest/api/3/filter/${id}`),
     createDashboard: async (dashboard) =>
@@ -257,9 +269,9 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
       ),
     findDashboards: async (name, ownerAccountId) => {
       const page = (await get(
-        productPath`/rest/api/3/dashboard/search?dashboardName=${name}&accountId=${ownerAccountId}&maxResults=${listLimit}`,
-      )) as Page<NamedAnswer>
-      return (page.values ?? []).map(toNamed)
+        productPath`/rest/api/3/dashboard/search?dashboardName=${name}&accountId=${ownerAccountId}&expand=description&maxResults=${listLimit}`,
+      )) as Page<DescribedAnswer>
+      return (page.values ?? []).map(toDescribed)
     },
     deleteDashboard: (id) => remove(productPath`/rest/api/3/dashboard/${id}`),
     createComponent: async (component) =>
@@ -273,9 +285,9 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
         })) as NamedAnswer,
       ),
     listComponents: async (projectKey) =>
-      ((await get(productPath`/rest/api/3/project/${projectKey}/components`)) as NamedAnswer[]).map(
-        toNamed,
-      ),
+      (
+        (await get(productPath`/rest/api/3/project/${projectKey}/components`)) as DescribedAnswer[]
+      ).map(toDescribed),
     deleteComponent: (id) => remove(productPath`/rest/api/3/component/${id}`),
     getUser: async (accountId) =>
       toJiraUser((await get(productPath`/rest/api/3/user?accountId=${accountId}`)) as UserAnswer),

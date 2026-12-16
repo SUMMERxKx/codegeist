@@ -212,17 +212,33 @@ describe('items in item', () => {
     const sql = scriptedSql()
     sql.changed(1, 1, 1, 1, 1, 1, 3, 2)
     const items = itemsIn(sql)
+    const log = {
+      key: 'key-1',
+      entry: {
+        handoverId: '9',
+        itemId: '12',
+        actor: '712020:admin',
+        action: 'move' as const,
+        result: 'applied' as const,
+        from: '712020:leaver',
+        to: '712020:sam',
+        detail: null,
+      },
+    }
 
     await items.suggest('9', '12', '712020:sam')
     await items.choose('9', '12', null)
     await items.include('9', '12', false)
     await items.note('9', '12', 'n'.repeat(1200))
     await items.flag('9', '12', 'changed', null)
-    await items.record('9', '12', {
-      status: 'applied',
-      reason: null,
-      previousOwner: '712020:leaver',
-    })
+    await expect(
+      items.record(
+        '9',
+        '12',
+        { status: 'applied', reason: null, previousOwner: '712020:leaver' },
+        log,
+      ),
+    ).resolves.toBe(true)
     await expect(
       items.chooseForAll('9', '712020:sam', ['filter', 'page'], true, 'preparer'),
     ).resolves.toBe(3)
@@ -235,7 +251,7 @@ describe('items in item', () => {
       [false, '9', '12'],
       ['n'.repeat(1000), '9', '12'],
       ['changed', null, '9', '12'],
-      ['applied', null, '712020:leaver', 'applied', '9', '12'],
+      ['applied', null, '712020:leaver', JSON.stringify(log), 'applied', '9', '12'],
       ['712020:sam', '9', 'preparer', 'filter', 'page'],
       ['9'],
     ])

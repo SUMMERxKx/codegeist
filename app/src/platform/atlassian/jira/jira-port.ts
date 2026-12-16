@@ -28,6 +28,10 @@ export type WorkItem = { id: string; key: string; summary: string }
 
 export type NamedObject = { id: string; name: string }
 
+export type DescribedObject = NamedObject & { description: string }
+
+export type LabelledWorkItem = WorkItem & { labels: string[] }
+
 export type NewWorkItem = {
   projectId: string
   typeId: string
@@ -74,16 +78,16 @@ export type JiraPort = {
   findSoftwareProject: () => Promise<JiraProject | undefined>
   listWorkItemTypes: (projectId: string) => Promise<WorkItemType[]>
   createWorkItem: (item: NewWorkItem) => Promise<WorkItem>
-  listWorkItemsReportedBy: (projectKey: string, accountId: string) => Promise<WorkItem[]>
+  listWorkItemsReportedBy: (projectKey: string, accountId: string) => Promise<LabelledWorkItem[]>
   deleteWorkItem: (id: string) => Promise<void>
   createFilter: (filter: NewFilter) => Promise<NamedObject>
-  findFilters: (name: string, ownerAccountId: string) => Promise<NamedObject[]>
+  findFilters: (name: string, ownerAccountId: string) => Promise<DescribedObject[]>
   deleteFilter: (id: string) => Promise<void>
   createDashboard: (dashboard: NewProjectShared) => Promise<NamedObject>
-  findDashboards: (name: string, ownerAccountId: string) => Promise<NamedObject[]>
+  findDashboards: (name: string, ownerAccountId: string) => Promise<DescribedObject[]>
   deleteDashboard: (id: string) => Promise<void>
   createComponent: (component: NewComponent) => Promise<NamedObject>
-  listComponents: (projectKey: string) => Promise<NamedObject[]>
+  listComponents: (projectKey: string) => Promise<DescribedObject[]>
   deleteComponent: (id: string) => Promise<void>
   getUser: (accountId: string) => Promise<JiraUser>
   findOpenWorkItemsAssignedTo: (

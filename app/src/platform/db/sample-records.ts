@@ -20,6 +20,7 @@ const toRecord = (row: SqlRow): SampleRecord => ({
   refId: row['ref_id'] === null ? null : sqlText(row['ref_id']),
   parentRef: sqlText(row['parent_ref']),
   createdBy: sqlText(row['created_by']),
+  marker: row['marker'] === null ? null : sqlText(row['marker']),
   status: row['status'] as SampleRecord['status'],
 })
 
@@ -58,16 +59,17 @@ export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
   listActive: async () =>
     (
       await sql.select(
-        `SELECT seq, object_type, ref_id, parent_ref, created_by, status FROM sample_record
-         WHERE status IN ('creating', 'created') ORDER BY seq LIMIT ${activeLimit}`,
+        `SELECT seq, object_type, ref_id, parent_ref, created_by, marker, status
+         FROM sample_record
+         WHERE status IN ('creating', 'created', 'unresolved') ORDER BY seq, id LIMIT ${activeLimit}`,
         [],
       )
     ).map(toRecord),
   begin: async (record) => {
     await sql.change(
-      `INSERT INTO sample_record (created_by, seq, object_type, parent_ref, status)
-       VALUES (?, ?, ?, ?, 'creating')`,
-      [record.createdBy, record.seq, record.objectType, record.parentRef],
+      `INSERT INTO sample_record (created_by, seq, object_type, parent_ref, marker, status)
+       VALUES (?, ?, ?, ?, ?, 'creating')`,
+      [record.createdBy, record.seq, record.objectType, record.parentRef, record.marker],
     )
   },
   markCreated: async (seq, refId) => {
@@ -84,10 +86,24 @@ export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
       [status, sqlTime(at), seq],
     )
   },
+  leaveUnresolved: async (seq) => {
+    await sql.change(
+      `UPDATE sample_record SET status = 'unresolved'
+       WHERE status = 'creating' AND seq = ? LIMIT 1`,
+      [seq],
+    )
+  },
+  closeUnresolved: async (marker, status, at) => {
+    await sql.change(
+      `UPDATE sample_record SET status = ?, removed_at = ?
+       WHERE status = 'unresolved' AND marker = ? LIMIT 1`,
+      [status, sqlTime(at), marker],
+    )
+  },
   countClosedSince: async (at) => {
     const rows = await sql.select(
       `SELECT status, COUNT(*) AS closed FROM sample_record
-       WHERE removed_at >= ? AND status NOT IN ('creating', 'created') GROUP BY status`,
+       WHERE removed_at >= ? AND status NOT IN ('creating', 'created', 'unresolved') GROUP BY status`,
       [sqlTime(at)],
     )
     return Object.fromEntries(

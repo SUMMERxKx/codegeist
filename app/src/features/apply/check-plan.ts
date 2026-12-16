@@ -1,3 +1,4 @@
+import { holdPlanForSlice } from '../../platform/steps/hold-plan'
 import { assigneeBatch } from '../../platform/atlassian/jira/jira-adapter'
 import type { Assignees } from '../../platform/atlassian/jira/jira-port'
 import type { Handover } from '../../platform/db/handovers-port'
@@ -187,9 +188,10 @@ export const checkPlan = async (
   ports: ApplyPorts,
   caller: Caller,
   { handoverId }: HandoverRef,
-): Promise<Step> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
-  if (handover.status !== 'waiting') throw new AppError('INVALID_INPUT')
-  return runSlice(ports, previewJob(ports, handover, caller))
-}
+): Promise<Step> =>
+  holdPlanForSlice(ports, handoverId, async () => {
+    const handover = await ports.handovers.get(handoverId)
+    if (!handover) throw new AppError('NOT_VISIBLE')
+    if (handover.status !== 'waiting') throw new AppError('INVALID_INPUT')
+    return runSlice(ports, previewJob(ports, handover, caller))
+  })

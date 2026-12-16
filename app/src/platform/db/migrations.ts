@@ -141,6 +141,18 @@ export const migrations: readonly Migration[] = [
   KEY idx_key_value_expires (expires_at)
 )`,
   },
+  {
+    name: 'v008_sample_create_marker',
+    statement: 'ALTER TABLE sample_record ADD COLUMN IF NOT EXISTS marker VARCHAR(36) NULL',
+  },
+  {
+    name: 'v009_item_pending_log',
+    statement: 'ALTER TABLE item ADD COLUMN IF NOT EXISTS pending_log_json TEXT NULL',
+  },
+  {
+    name: 'v010_action_event_key',
+    statement: 'ALTER TABLE action_log ADD COLUMN IF NOT EXISTS event_key VARCHAR(36) NULL',
+  },
 ]
 
 type MigrationQueue<Runner> = { enqueue: (name: string, statement: string) => Runner }

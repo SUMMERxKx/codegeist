@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { sampleLabel } from '../../../src/features/sample/sample-objects'
+import { sampleLabel, sampleObjects } from '../../../src/features/sample/sample-objects'
 import { siteAdmin } from '../../fakes/dev-site'
 import {
   itOperations,
@@ -40,6 +40,7 @@ describe('making the sample', () => {
     expect(site.jira.state.components).toContainEqual({
       id: expect.any(String) as string,
       name: 'Sample Payments API',
+      description: expect.stringMatching(/Reference: handover-sample-[0-9a-f]{12}$/) as string,
       projectKey: 'PAY',
       lead: me,
     })
@@ -62,7 +63,9 @@ describe('making the sample', () => {
     expect(site.jira.state.workItems).toContainEqual(
       expect.objectContaining({
         projectKey: 'ITH',
-        summary: 'Offboarding: Ines Garcia',
+        summary: expect.stringMatching(
+          /^Offboarding: Ines Garcia \(handover-sample-[0-9a-f]{12}\)$/,
+        ) as string,
         reporter: me,
       }),
     )
@@ -202,17 +205,113 @@ describe('making the sample', () => {
     },
   )
 
-  test('a crash before the product made the object makes it on the next slice', async () => {
+  test('an attempt nothing can be proven about stays unresolved, and the object is made once', async () => {
     const site = await readySite()
     site.jira.failNext('createFilter', 'consent-required')
     await expect(makeSlice(site)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' })
 
-    await untilSettled(() => makeSlice(site))
+    expect(lastOf(await untilSettled(() => makeSlice(site)))).toMatchObject({ state: 'done' })
 
     expect(
       site.jira.state.filters.filter(({ name }) => name === 'Sample: team sprint filter'),
     ).toHaveLength(1)
-    expect(recordsOf(site)).toHaveLength(12)
+    expect(
+      recordsOf(site)
+        .filter(({ seq }) => seq === 8)
+        .map(({ status }) => status),
+    ).toEqual(['unresolved', 'created'])
+  })
+
+  test('an object whose making was interrupted is taken back by the reference it carries', async () => {
+    const site = await readySite()
+    for (const { seq } of sampleObjects) {
+      const markCreated = site.sampleRecords.markCreated.bind(site.sampleRecords)
+      const crash = vi
+        .spyOn(site.sampleRecords, 'markCreated')
+        .mockImplementation((at, refId) =>
+          at === seq ? Promise.reject(new Error('timed out')) : markCreated(at, refId),
+        )
+      await expect(untilSettled(() => makeSlice(site))).rejects.toThrow('timed out')
+      crash.mockRestore()
+    }
+
+    await untilSettled(() => makeSlice(site))
+
+    expect(recordsOf(site).map(({ status }) => status)).toEqual(sampleObjects.map(() => 'created'))
+  })
+
+  test('two interrupted attempts at one object leave one unresolved record', async () => {
+    const site = await readySite()
+    site.jira.failNext('createFilter', 'unavailable')
+    await makeSlice(site)
+    site.jira.failNext('createFilter', 'unavailable')
+    await makeSlice(site)
+
+    await untilSettled(() => makeSlice(site))
+
+    expect(
+      recordsOf(site)
+        .filter(({ seq }) => seq === 8)
+        .map(({ status }) => status),
+    ).toEqual(['unresolved', 'created'])
+  })
+
+  test('an answer that turned the object down leaves nothing unresolved', async () => {
+    const site = await readySite()
+    site.jira.failNext('createFilter', 'refused')
+    expect(lastOf(await untilSettled(() => makeSlice(site)))).toEqual({
+      state: 'failed',
+      code: 'REFUSED',
+    })
+
+    await untilSettled(() => makeSlice(site))
+
+    expect(
+      recordsOf(site)
+        .filter(({ seq }) => seq === 8)
+        .map(({ status }) => status),
+    ).toEqual(['not_made', 'created'])
+  })
+
+  test('a begun record from before objects carried a reference is never matched by name', async () => {
+    const site = await readySite()
+    await untilSettled(() => makeSlice(site))
+    const row = site.sampleRecords.state.rows.find(({ seq }) => seq === 8)
+    const theirs = row?.refId
+    Object.assign(row ?? {}, { status: 'creating', refId: null, marker: null })
+
+    await untilSettled(() => makeSlice(site))
+
+    expect(recordsOf(site).filter(({ seq }) => seq === 8)).toEqual([
+      { seq: 8, objectType: 'filter', status: 'unresolved', refId: null },
+      {
+        seq: 8,
+        objectType: 'filter',
+        status: 'created',
+        refId: expect.not.stringMatching(theirs ?? '') as string,
+      },
+    ])
+  })
+
+  test('a page title someone else already uses is left to them', async () => {
+    const site = await readySite()
+    site.confluence.state.pages.push({
+      id: '999',
+      title: 'Sample: payments API runbook',
+      type: 'page',
+      spaceId: itOperations.id,
+      owner: me,
+      path: null,
+      editors: [],
+    })
+
+    await untilSettled(() => makeSlice(site))
+
+    const page = recordsOf(site).find(({ objectType }) => objectType === 'page')
+    expect(page?.refId).not.toBe('999')
+    expect(site.confluence.state.pages.find(({ id }) => id === page?.refId)?.title).toMatch(
+      /^Sample: payments API runbook \(handover-sample-[0-9a-f]{12}\)$/,
+    )
   })
 
   test('a rate limit pauses making until the wait is over, then it carries on', async () => {

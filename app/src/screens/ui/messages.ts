@@ -10,7 +10,7 @@ import type { Handover, HandoverStatus } from '../../features/handover/list-hand
 import type { NoteState } from '../../features/request/get-request-panel'
 import type { SkipReason as ScanSkipReason } from '../../features/item-types/collector'
 import type { SkipReason } from '../../features/sample/plan-sample'
-import type { RefusedCount, SampleCount, SampleSummary } from '../../features/sample/sample-summary'
+import type { NamedCount, SampleCount, SampleSummary } from '../../features/sample/sample-summary'
 import type { CollectorName } from '../../features/scan/collectors'
 import type { Readiness } from '../../features/setup/check-readiness'
 import type { ItemMode, ItemType, Product } from '../../features/item-types/item-kinds'
@@ -51,6 +51,8 @@ const errorWords: Record<ErrorCode, string> = {
     'This person already has an open handover that someone else prepares. Ask them, or a Jira admin, to carry it on.',
   AI_WRITES_OFF:
     'AI may not change handovers on this site. A Jira admin can allow it in Handover’s Get started page.',
+  BULK_UNCONFIRMED:
+    'Jira did not confirm this change, and the work item does not show the new owner. Retry reads it again first, and moves it only if it still needs to move.',
   UNKNOWN: 'Something went wrong. Try again, and check the app logs if it keeps happening.',
 }
 
@@ -141,7 +143,7 @@ export const skippedWords: Record<SkipReason, string> = {
 export const refusedTitle = 'Some of the sample could not be removed'
 
 export const refusedWords = (
-  { type, count, name }: RefusedCount,
+  { type, count, name }: NamedCount,
   places: SampleSummary['places'],
 ): string => {
   const project = places.project ?? 'the sample project'
@@ -161,6 +163,13 @@ export const refusedWords = (
   }
 }
 
+export const unresolvedTitle = 'Handover could not confirm part of the sample'
+
+export const unresolvedWords = ({ type, count, name }: NamedCount): string => {
+  const what = count === 1 ? `1 ${sampleNouns[type][0]}` : `${count} ${sampleNouns[type][1]}`
+  return `Making ${what}, such as "${name}", was interrupted, and nothing carrying Handover’s own reference was found. Nothing was taken over or deleted, because a matching name alone does not prove Handover made it. Remove sample looks again. If one is left over, delete it yourself.`
+}
+
 export const keptPagesWords = (kept: number): string =>
   kept === 1
     ? 'The sample page stays in Confluence. Delete it there when you no longer need it.'
@@ -170,7 +179,7 @@ export const notVisibleWords = (count: number): string =>
   `${count === 1 ? '1 sample object was' : `${count} sample objects were`} already gone, or you cannot see ${count === 1 ? 'it' : 'them'}.`
 
 export const pausedWords = (until: string): string =>
-  `Atlassian asked Handover to slow down. It carries on by itself at ${new Date(until).toISOString().slice(11, 16)} UTC. Keep this page open.`
+  `Handover is waiting for Atlassian. It carries on by itself at ${new Date(until).toISOString().slice(11, 16)} UTC. Keep this page open.`
 
 export const busyWords =
   'Someone else is working on the sample right now. This carries on when they finish.'

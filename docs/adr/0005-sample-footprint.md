@@ -1,6 +1,6 @@
 # 0005 The sample footprint is recorded before it is made
 
-Status: accepted, 2026-12-11. Its last Remove sentence, that a refusal for any other reason stops Remove, is replaced by [ADR 0015](0015-remove-sample-after-a-handover.md).
+Status: accepted, 2026-12-11. Its last Remove sentence, that a refusal for any other reason stops Remove, is replaced by [ADR 0015](0015-remove-sample-after-a-handover.md). Finding an interrupted object by its name is replaced by [ADR 0020](0020-sample-objects-carry-a-reference.md).
 
 ## Context
 

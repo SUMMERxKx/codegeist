@@ -26,24 +26,38 @@ const toEntry = (row: SqlRow): LogEntry => ({
 const detailOf = (entry: NewLogEntry, source: LogSource) =>
   entry.detail ?? (source.via === 'ai' ? source.reason : null)
 
+const written = `handover_id, item_id, actor_account_id, action, result, via,
+  from_account_id, to_account_id, detail`
+
+const values = 'CAST(? AS SIGNED), CAST(? AS SIGNED), ?, ?, ?, ?, ?, ?, ?'
+
+const valuesOf = (entry: NewLogEntry, source: LogSource) => [
+  entry.handoverId,
+  entry.itemId,
+  entry.actor,
+  entry.action,
+  entry.result,
+  source.via,
+  entry.from,
+  entry.to,
+  detailOf(entry, source),
+]
+
 export const actionLogIn = (sql: SqlPort, source: LogSource): ActionLogPort => ({
   add: async (entry) => {
     await sql.change(
-      `INSERT INTO action_log
-         (handover_id, item_id, actor_account_id, action, result, via, from_account_id,
-          to_account_id, detail)
-       VALUES (CAST(? AS SIGNED), CAST(? AS SIGNED), ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        entry.handoverId,
-        entry.itemId,
-        entry.actor,
-        entry.action,
-        entry.result,
-        source.via,
-        entry.from,
-        entry.to,
-        detailOf(entry, source),
-      ],
+      `INSERT INTO action_log (${written}) VALUES (${values})`,
+      valuesOf(entry, source),
+    )
+  },
+  addOnce: async (key, entry) => {
+    await sql.change(
+      `INSERT INTO action_log (${written}, event_key)
+       SELECT ${values}, ? FROM DUAL
+       WHERE NOT EXISTS (
+         SELECT 1 FROM action_log WHERE handover_id = CAST(? AS SIGNED) AND event_key = ?
+       )`,
+      [...valuesOf(entry, source), key, entry.handoverId, key],
     )
   },
   list: async (handoverId) =>

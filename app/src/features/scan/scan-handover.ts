@@ -1,9 +1,11 @@
+import { holdPlanForSlice } from '../../platform/steps/hold-plan'
 import type { Handover } from '../../platform/db/handovers-port'
 import { runSlice, type StepJob } from '../../platform/steps/run-slice'
 import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
 import type { Role } from '../../shared/role'
 import type { Step } from '../../shared/step'
+import { mustBePreparing } from '../handover/being-prepared'
 import { handoverFor } from '../handover/handover-for'
 import type { HandoverRef } from '../handover/handover-ref'
 import { advanceRun, isWaiting } from './advance-run'
@@ -55,8 +57,9 @@ export const scanHandover = async (
   ports: ScanPorts,
   caller: Caller,
   { handoverId }: HandoverRef,
-): Promise<Step> => {
-  const handover = await handoverFor(ports.handovers, caller, handoverId)
-  if (handover.status === 'cancelled') throw new AppError('INVALID_INPUT')
-  return runSlice(ports, scanJob(ports, handover, caller.role))
-}
+): Promise<Step> =>
+  holdPlanForSlice(ports, handoverId, async () => {
+    const handover = await handoverFor(ports.handovers, caller, handoverId)
+    if (handover.status !== 'scanning') mustBePreparing(handover)
+    return runSlice(ports, scanJob(ports, handover, caller.role))
+  })

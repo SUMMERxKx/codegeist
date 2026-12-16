@@ -8,6 +8,7 @@ import type {
   JiraUser,
   LedObject,
   Myself,
+  DescribedObject,
   NamedObject,
   WorkItem,
   WorkItemType,
@@ -39,12 +40,14 @@ export type FakeProject = JiraProject & {
 }
 
 export type FakeShared = NamedObject & {
+  description?: string
   owner: string
   projectId: string | null
   private?: boolean
 }
 
 export type FakeComponent = NamedObject & {
+  description?: string
   projectKey: string
   lead: string | null
 }
@@ -100,6 +103,11 @@ const without = (items: { id: string }[], id: string): void => {
 }
 
 const named = ({ id, name }: NamedObject): NamedObject => ({ id, name })
+
+const described = (object: NamedObject & { description?: string }): DescribedObject => ({
+  ...named(object),
+  description: object.description ?? '',
+})
 
 const nameMatches = (name: string, query: string) =>
   name.toLowerCase().includes(query.toLowerCase())
@@ -235,7 +243,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
         state.workItems
           .filter((item) => item.projectKey === projectKey && item.reporter === accountId)
           .reverse()
-          .map(({ id, key, summary }) => ({ id, key, summary })),
+          .map(({ id, key, summary, labels }) => ({ id, key, summary, labels: [...labels] })),
       ),
     deleteWorkItem: (id) =>
       answer('deleteWorkItem', () => {
@@ -247,6 +255,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
         const created = {
           id: nextId(),
           name: filter.name,
+          description: filter.description,
           owner: state.myself.accountId,
           projectId: filter.projectId,
         }
@@ -257,7 +266,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
       answer('findFilters', () =>
         state.filters
           .filter((filter) => filter.owner === owner && nameMatches(filter.name, name))
-          .map(named),
+          .map(described),
       ),
     deleteFilter: (id) =>
       answer('deleteFilter', () => {
@@ -269,6 +278,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
         const created = {
           id: nextId(),
           name: dashboard.name,
+          description: dashboard.description,
           owner: state.myself.accountId,
           projectId: dashboard.projectId,
         }
@@ -282,7 +292,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
             (dashboard) =>
               !dashboard.private && dashboard.owner === owner && nameMatches(dashboard.name, name),
           )
-          .map(named),
+          .map(described),
       ),
     deleteDashboard: (id) =>
       answer('deleteDashboard', () => {
@@ -295,6 +305,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
         const created = {
           id: nextId(),
           name: component.name,
+          description: component.description,
           projectKey: component.projectKey,
           lead: component.leadAccountId,
         }
@@ -303,7 +314,7 @@ export const fakeJira = (initial: JiraState): FakeJira => {
       }),
     listComponents: (projectKey) =>
       answer('listComponents', () =>
-        state.components.filter((component) => component.projectKey === projectKey).map(named),
+        state.components.filter((component) => component.projectKey === projectKey).map(described),
       ),
     deleteComponent: (id) =>
       answer('deleteComponent', () => {
@@ -575,7 +586,12 @@ export const jiraStateFrom = async (recordings: Recordings): Promise<JiraState> 
     workItemTypes: software ? { [software.id]: await jira.listWorkItemTypes(software.id) } : {},
     workItems: [
       ...reportedInSoftware.flatMap(({ item, commentAuthors }) =>
-        recordedItems([item], keyPrefix, { reporter: me, assignee: me, commentAuthors }),
+        recordedItems([item], keyPrefix, {
+          reporter: me,
+          assignee: me,
+          commentAuthors,
+          labels: item.labels,
+        }),
       ),
       ...recordedItems(requests, keyPrefix, { reporter: me }),
       ...recordedItems(awaiting, keyPrefix, { approvers: [me] }),

@@ -1,3 +1,4 @@
+import { holdPlan, isSettled } from '../../platform/steps/hold-plan'
 import { restartSteps } from '../../platform/steps/restart-steps'
 import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
@@ -15,23 +16,24 @@ export const approvePlan = async (
   ports: ApplyPorts,
   caller: Caller,
   { handoverId, mark }: MarkedRef,
-): Promise<ApproveAnswer> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
-  if (handover.status !== 'waiting') throw new AppError('INVALID_INPUT')
-  const preview = await ports.steps.read(previewStepKey(handoverId))
-  if (preview?.done !== true || readPreviewCursor(preview.cursor)?.by !== caller.accountId) {
-    throw new AppError('INVALID_INPUT')
-  }
-  if (planMark(await ports.actionLog.count(handoverId)) !== mark) throw new AppError('CONFLICT')
-  if (blockers(countStates(await ports.items.tally(handoverId, 'admin'))) > 0) {
-    throw new AppError('INVALID_INPUT')
-  }
-  const approved = await restartSteps(ports, [applyStepKey(handoverId)], async () => {
-    if (!(await ports.handovers.move(handoverId, 'waiting', 'applying'))) {
+): Promise<ApproveAnswer> =>
+  holdPlan(ports, handoverId, async ({ revision }) => {
+    const handover = await ports.handovers.get(handoverId)
+    if (!handover) throw new AppError('NOT_VISIBLE')
+    if (handover.status !== 'waiting') throw new AppError('INVALID_INPUT')
+    const preview = await ports.steps.read(previewStepKey(handoverId))
+    if (preview?.done !== true || readPreviewCursor(preview.cursor)?.by !== caller.accountId) {
       throw new AppError('INVALID_INPUT')
     }
+    if (!isSettled(revision) || planMark(revision) !== mark) throw new AppError('CONFLICT')
+    if (blockers(countStates(await ports.items.tally(handoverId, 'admin'))) > 0) {
+      throw new AppError('INVALID_INPUT')
+    }
+    const approved = await restartSteps(ports, [applyStepKey(handoverId)], async () => {
+      if (!(await ports.handovers.move(handoverId, 'waiting', 'applying'))) {
+        throw new AppError('INVALID_INPUT')
+      }
+    })
+    if (approved) await logAction(ports, handoverId, caller.accountId, 'approve')
+    return { approved }
   })
-  if (approved) await logAction(ports, handoverId, caller.accountId, 'approve')
-  return { approved }
-}

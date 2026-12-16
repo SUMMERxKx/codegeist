@@ -126,7 +126,7 @@
       "self": "https://example.atlassian.net/rest/api/3/issue/10101"
     }
   },
-  "GET /rest/api/3/search/jql?jql=project%20%3D%20%22PAY%22%20AND%20reporter%20%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22%20ORDER%20BY%20created%20DESC&fields=summary&maxResults=100": {
+  "GET /rest/api/3/search/jql?jql=project%20%3D%20%22PAY%22%20AND%20reporter%20%3D%20%22712020%3Aaaaaaaaa-0000-4000-8000-000000000001%22%20ORDER%20BY%20created%20DESC&fields=summary,labels&maxResults=100": {
     "status": 200,
     "body": {
       "isLast": true,
@@ -135,7 +135,8 @@
           "id": "10021",
           "key": "PAY-2",
           "fields": {
-            "summary": "Card form rejects valid postcodes"
+            "summary": "Card form rejects valid postcodes",
+            "labels": ["checkout"]
           }
         },
         {
@@ -170,7 +171,7 @@
       ]
     }
   },
-  "GET /rest/api/3/filter/search?filterName=Sample%3A%20team%20sprint%20filter&accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&maxResults=50": {
+  "GET /rest/api/3/filter/search?filterName=Sample%3A%20team%20sprint%20filter&accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&expand=description&maxResults=50": {
     "status": 200,
     "body": {
       "maxResults": 50,
@@ -181,6 +182,7 @@
         {
           "id": "10050",
           "name": "Sample: team sprint filter (copy)",
+          "description": "Copied by hand",
           "self": "https://example.atlassian.net/rest/api/3/filter/10050"
         }
       ]
@@ -207,7 +209,7 @@
       "editPermissions": []
     }
   },
-  "GET /rest/api/3/dashboard/search?dashboardName=Sample%3A%20team%20dashboard&accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&maxResults=50": {
+  "GET /rest/api/3/dashboard/search?dashboardName=Sample%3A%20team%20dashboard&accountId=712020%3Aaaaaaaaa-0000-4000-8000-000000000001&expand=description&maxResults=50": {
     "status": 200,
     "body": {
       "maxResults": 50,
@@ -388,6 +390,7 @@
         {
           "id": "10050",
           "name": "Sample: team sprint filter (copy)",
+          "description": "Copied by hand",
           "self": "https://example.atlassian.net/rest/api/3/filter/10050"
         }
       ]
@@ -618,6 +621,7 @@
     "body": {
       "id": "10050",
       "name": "Sample: team sprint filter (copy)",
+      "description": "Copied by hand",
       "owner": {
         "accountId": "712020:aaaaaaaa-0000-4000-8000-000000000001",
         "active": true

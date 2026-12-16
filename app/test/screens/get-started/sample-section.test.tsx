@@ -27,6 +27,7 @@ const madeSample: SampleSummary = {
   kept: 0,
   notVisible: 0,
   refused: [],
+  unresolved: [],
 }
 
 const removedSample: SampleSummary = {
@@ -279,6 +280,23 @@ describe('Try it on yourself', () => {
     )
     expect(textOf(doc())).not.toContain('The sample is removed.')
     expect(textOf(doc())).toContain('The 2 sample pages stay in Confluence.')
+    expect(enabled(doc(), 'Remove sample')).toBe(true)
+  })
+
+  test('what could not be confirmed is said in words, and Remove can look again', async () => {
+    backendWith({
+      ...removedSample,
+      unresolved: [{ type: 'filter', count: 1, name: 'Sample: team sprint filter' }],
+    })
+    const doc = await renderScreen(<SampleSection />)
+
+    expect(titlesOf(doc(), 'SectionMessage')).toContain(
+      'Handover could not confirm part of the sample',
+    )
+    expect(textOf(doc())).toContain(
+      'Making 1 filter, such as "Sample: team sprint filter", was interrupted',
+    )
+    expect(textOf(doc())).not.toContain('The sample is removed.')
     expect(enabled(doc(), 'Remove sample')).toBe(true)
   })
 

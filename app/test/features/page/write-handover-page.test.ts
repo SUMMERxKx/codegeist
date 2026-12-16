@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { recordOutcome } from '../../../src/features/apply/record-outcome'
 import { writeHandoverPage } from '../../../src/features/page/write-handover-page'
 import { AppError } from '../../../src/shared/errors'
 import { cannotMove } from '../../../src/shared/cannot-move'
@@ -421,21 +422,12 @@ describe('a plan with more people than one section holds', () => {
     await slice(prepared)
     site.clock.tickMs = 0
     const item = site.items.state.rows.find(({ successor }) => successor === personId(70))
-    await site.items.record(ref.handoverId, item?.id ?? '', {
-      status: 'applied',
-      reason: null,
-      previousOwner: null,
-    })
-    await site.actionLog.add({
-      handoverId: ref.handoverId,
-      itemId: item?.id ?? null,
-      actor: approver.accountId,
-      action: 'move',
-      result: 'applied',
-      from: null,
-      to: personId(70),
-      detail: null,
-    })
+    await recordOutcome(
+      site,
+      { handoverId: ref.handoverId, actor: approver.accountId },
+      { id: item?.id ?? '', successor: personId(70) },
+      { status: 'applied', reason: null, previousOwner: null },
+    )
 
     await write(prepared)
 

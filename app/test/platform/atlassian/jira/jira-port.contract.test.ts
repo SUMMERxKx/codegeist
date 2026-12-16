@@ -47,13 +47,13 @@ const routes: Record<keyof JiraPort, string> = {
     'GET /rest/api/3/project/search?typeKey=software&action=create&orderBy=key&maxResults=1',
   listWorkItemTypes: 'GET /rest/api/3/issue/createmeta/10000/issuetypes?maxResults=50',
   createWorkItem: 'POST /rest/api/3/issue',
-  listWorkItemsReportedBy: `GET ${productPath`/rest/api/3/search/jql?jql=${reportedByMe}&fields=summary&maxResults=${100}`}`,
+  listWorkItemsReportedBy: `GET ${productPath`/rest/api/3/search/jql?jql=${reportedByMe}&fields=summary,labels&maxResults=${100}`}`,
   deleteWorkItem: 'DELETE /rest/api/3/issue/10101',
   createFilter: 'POST /rest/api/3/filter',
-  findFilters: `GET ${productPath`/rest/api/3/filter/search?filterName=${filterName}&accountId=${me}&maxResults=${50}`}`,
+  findFilters: `GET ${productPath`/rest/api/3/filter/search?filterName=${filterName}&accountId=${me}&expand=description&maxResults=${50}`}`,
   deleteFilter: 'DELETE /rest/api/3/filter/10200',
   createDashboard: 'POST /rest/api/3/dashboard',
-  findDashboards: `GET ${productPath`/rest/api/3/dashboard/search?dashboardName=${dashboardName}&accountId=${me}&maxResults=${50}`}`,
+  findDashboards: `GET ${productPath`/rest/api/3/dashboard/search?dashboardName=${dashboardName}&accountId=${me}&expand=description&maxResults=${50}`}`,
   deleteDashboard: 'DELETE /rest/api/3/dashboard/10300',
   createComponent: 'POST /rest/api/3/component',
   listComponents: 'GET /rest/api/3/project/PAY/components',
@@ -266,8 +266,18 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     const { port } = await make()
 
     await expect(port.listWorkItemsReportedBy('PAY', me)).resolves.toEqual([
-      { id: '10021', key: 'PAY-2', summary: 'Card form rejects valid postcodes' },
-      { id: '10020', key: 'PAY-1', summary: 'Payments retry job drops failed webhooks (old)' },
+      {
+        id: '10021',
+        key: 'PAY-2',
+        summary: 'Card form rejects valid postcodes',
+        labels: ['checkout'],
+      },
+      {
+        id: '10020',
+        key: 'PAY-1',
+        summary: 'Payments retry job drops failed webhooks (old)',
+        labels: [],
+      },
     ])
   })
 
@@ -288,17 +298,23 @@ describe.each(subjects)('JiraPort contract, %s', (_, make) => {
     const { port } = await make()
 
     await expect(port.findFilters(filterName, me)).resolves.toEqual([
-      { id: '10050', name: 'Sample: team sprint filter (copy)' },
+      {
+        id: '10050',
+        name: 'Sample: team sprint filter (copy)',
+        description: 'Copied by hand',
+      },
     ])
     await expect(port.findDashboards(dashboardName, me)).resolves.toEqual([
-      { id: '10060', name: 'Sample: team dashboard v1' },
+      { id: '10060', name: 'Sample: team dashboard v1', description: '' },
     ])
   })
 
   test('lists a project’s components', async () => {
     const { port } = await make()
 
-    await expect(port.listComponents('PAY')).resolves.toEqual([{ id: '10001', name: 'Billing' }])
+    await expect(port.listComponents('PAY')).resolves.toEqual([
+      { id: '10001', name: 'Billing', description: '' },
+    ])
   })
 
   test('reads one person, deactivated or not, with their name', async () => {
@@ -608,10 +624,15 @@ describe('Jira fake keeps state', () => {
     const jira = fakeJira(await jiraStateFrom(site))
 
     const created = await jira.createWorkItem(newWorkItem)
-    expect((await jira.listWorkItemsReportedBy('PAY', me))[0]).toEqual(created)
+    expect((await jira.listWorkItemsReportedBy('PAY', me))[0]).toEqual({
+      ...created,
+      labels: newWorkItem.labels,
+    })
     await jira.deleteWorkItem(created.id)
 
-    expect(await jira.listWorkItemsReportedBy('PAY', me)).not.toContainEqual(created)
+    expect(await jira.listWorkItemsReportedBy('PAY', me)).not.toContainEqual(
+      expect.objectContaining({ id: created.id }),
+    )
   })
 
   test('deleting something that is not there is not visible, as in Jira', async () => {

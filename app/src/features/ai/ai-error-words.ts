@@ -23,5 +23,7 @@ export const aiErrorWords: Record<ErrorCode, string> = {
     'This person already has an open handover that someone else prepares. Only they, or a Jira admin, can carry it on.',
   AI_WRITES_OFF:
     'This company has not allowed AI to change handovers. Nothing was changed. A Jira admin can allow it in Handover’s Get started page, or the person can make the change on the Handover page.',
+  BULK_UNCONFIRMED:
+    'Jira did not confirm this change. A Jira admin can retry it on the Handover page, which reads the work item again first.',
   UNKNOWN: 'Something went wrong in Handover. Nothing more is known; try again.',
 }

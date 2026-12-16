@@ -14,6 +14,7 @@ describe('sample summary for Get started', () => {
       kept: 0,
       notVisible: 0,
       refused: [],
+      unresolved: [],
     })
   })
 
@@ -41,6 +42,7 @@ describe('sample summary for Get started', () => {
       kept: 0,
       notVisible: 0,
       refused: [],
+      unresolved: [],
     })
   })
 
@@ -129,6 +131,7 @@ describe('sample summary for Get started', () => {
       kept: 2,
       notVisible: 0,
       refused: [{ type: 'work_item', count: 6, name: 'Payments retry job drops failed webhooks' }],
+      unresolved: [],
     })
   })
 })

@@ -1,3 +1,4 @@
+import { planRevision } from '../../platform/steps/hold-plan'
 import type { LogAction, LogEntry } from '../../platform/db/action-log-port'
 import type { Handover } from '../../platform/db/handovers-port'
 import type { ItemCount, Product, SuccessorCount } from '../../platform/db/items-port'
@@ -177,6 +178,9 @@ export const getPlan = async (
   caller: Caller,
   { handoverId }: HandoverRef,
 ): Promise<Plan> => {
+  // Read before the plan itself: a change that lands while the plan is read then leaves this
+  // mark behind, and the plan has to be looked at again before it can be approved.
+  const revision = await planRevision(ports.steps, handoverId)
   const handover = await handoverFor(ports.handovers, caller, handoverId)
   const [
     scanned,
@@ -187,7 +191,6 @@ export const getPlan = async (
     tally,
     successors,
     successorTotal,
-    logged,
     page,
     space,
     throughAi,
@@ -200,7 +203,6 @@ export const getPlan = async (
     ports.items.tally(handoverId, caller.role),
     ports.items.successors(handoverId, caller.role, null),
     ports.items.countSuccessors(handoverId, caller.role),
-    ports.actionLog.count(handoverId),
     ports.handovers.pageOf(handoverId),
     readPageSpace(ports.settings),
     throughAiIn(ports, caller, handoverId),
@@ -232,7 +234,7 @@ export const getPlan = async (
       successors,
       successorTotal,
       people,
-      mark: planMark(logged),
+      mark: planMark(revision),
       throughAi,
     },
     preview: previewProgress(previewed),

@@ -13,6 +13,7 @@ export type ErrorCode =
   | 'OWN_HANDOVER'
   | 'OTHER_PREPARER'
   | 'AI_WRITES_OFF'
+  | 'BULK_UNCONFIRMED'
   | 'UNKNOWN'
 
 export class AppError extends Error {

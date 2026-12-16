@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { aiItems } from '../../../src/features/ai/ai-items'
 import { aiUpdateItems } from '../../../src/features/ai/ai-update-items'
 import { whatIInherited } from '../../../src/features/ai/inherited'
+import { recordOutcome } from '../../../src/features/apply/record-outcome'
 import { getPlan } from '../../../src/features/handover/get-plan'
 import { listItems } from '../../../src/features/handover/list-items'
 import type { Product } from '../../../src/platform/db/items-port'
@@ -58,11 +59,12 @@ const planWithFilterMadePrivate = async () => {
   const inherited = async () => {
     await site.handovers.move(handover.id, 'scanning', 'applying')
     await site.items.choose(handover.id, item.id, sam)
-    await site.items.record(handover.id, item.id, {
-      status: 'applied',
-      reason: null,
-      previousOwner: siteAdmin.accountId,
-    })
+    await recordOutcome(
+      site,
+      { handoverId: handover.id, actor: approver.accountId },
+      { id: item.id, successor: sam },
+      { status: 'applied', reason: null, previousOwner: siteAdmin.accountId },
+    )
   }
   return { site, handover, item, jiraPage, inherited }
 }

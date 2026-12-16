@@ -1,3 +1,4 @@
+import { holdPlan } from '../../platform/steps/hold-plan'
 import { restartSteps } from '../../platform/steps/restart-steps'
 import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
@@ -24,26 +25,27 @@ export const sendBack = async (
   ports: ApplyPorts,
   caller: Caller,
   { handoverId, note }: SendBack,
-): Promise<SendBackAnswer> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
-  if (handover.status !== 'waiting') throw new AppError('INVALID_INPUT')
-  const sentBack = await restartSteps(ports, [previewStepKey(handoverId)], async () => {
-    if (!(await ports.handovers.move(handoverId, 'waiting', 'sent_back'))) {
-      throw new AppError('INVALID_INPUT')
-    }
-  })
-  if (sentBack) {
-    await ports.actionLog.add({
-      handoverId,
-      itemId: null,
-      actor: caller.accountId,
-      action: 'send_back',
-      result: 'ok',
-      from: null,
-      to: null,
-      detail: note,
+): Promise<SendBackAnswer> =>
+  holdPlan(ports, handoverId, async () => {
+    const handover = await ports.handovers.get(handoverId)
+    if (!handover) throw new AppError('NOT_VISIBLE')
+    if (handover.status !== 'waiting') throw new AppError('INVALID_INPUT')
+    const sentBack = await restartSteps(ports, [previewStepKey(handoverId)], async () => {
+      if (!(await ports.handovers.move(handoverId, 'waiting', 'sent_back'))) {
+        throw new AppError('INVALID_INPUT')
+      }
     })
-  }
-  return { sentBack }
-}
+    if (sentBack) {
+      await ports.actionLog.add({
+        handoverId,
+        itemId: null,
+        actor: caller.accountId,
+        action: 'send_back',
+        result: 'ok',
+        from: null,
+        to: null,
+        detail: note,
+      })
+    }
+    return { sentBack }
+  })

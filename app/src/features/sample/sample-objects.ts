@@ -4,6 +4,10 @@ export type SampleObject = { seq: number; type: SampleObjectType; name: string }
 
 export const sampleLabel = 'handover-sample'
 
+// A name or label alone never proves Handover made an object. This reference, stored with the
+// record before the object is made and written into the object itself, does.
+export const sampleReference = (marker: string): string => `${sampleLabel}-${marker}`
+
 export const requestPrefix = 'Offboarding: '
 
 const workItems = [

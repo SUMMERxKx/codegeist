@@ -1,3 +1,4 @@
+import { holdPlan, type PlanHold } from '../../platform/steps/hold-plan'
 import type { LogEntry } from '../../platform/db/action-log-port'
 import type { Handover } from '../../platform/db/handovers-port'
 import type { Refusal, StoredItem } from '../../platform/db/items-port'
@@ -55,9 +56,10 @@ const write = ({ items }: Pick<ApplyPorts, 'items'>, ref: ItemEdit) => {
   }
 }
 
-export const editItem = async (
+export const editHeldItem = async (
   ports: ApplyPorts,
   caller: Caller,
+  plan: PlanHold,
   { handoverId, itemId, edit }: ItemEdit,
 ): Promise<EditAnswer> => {
   const handover = await handoverFor(ports.handovers, caller, handoverId)
@@ -68,14 +70,16 @@ export const editItem = async (
     const refusal = await refusalFor(successorChecksFor(ports, handover), item, edit.accountId)
     if (refusal !== null) return { saved: false, refusal }
   }
-  await write(ports, { handoverId, itemId, edit })
-  await ports.actionLog.add({
-    handoverId,
-    itemId,
-    actor: caller.accountId,
-    result: 'ok',
-    detail: null,
-    ...logged(item, edit),
+  await plan.change(async () => {
+    await write(ports, { handoverId, itemId, edit })
+    await ports.actionLog.add({
+      handoverId,
+      itemId,
+      actor: caller.accountId,
+      result: 'ok',
+      detail: null,
+      ...logged(item, edit),
+    })
   })
   const saved = await ports.items.get(handoverId, itemId, caller.role)
   if (!saved) throw new AppError('NOT_VISIBLE')
@@ -85,3 +89,10 @@ export const editItem = async (
     people: await labelPeople(ports.jira, [saved.successor]),
   }
 }
+
+export const editItem = (
+  ports: ApplyPorts,
+  caller: Caller,
+  change: ItemEdit,
+): Promise<EditAnswer> =>
+  holdPlan(ports, change.handoverId, (plan) => editHeldItem(ports, caller, plan, change))

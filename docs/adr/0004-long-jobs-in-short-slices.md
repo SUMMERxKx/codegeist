@@ -1,6 +1,6 @@
 # 0004 Long jobs run in short slices from the admin's screen
 
-Status: accepted, 2026-12-11
+Status: accepted, 2026-12-11. [ADR 0019](0019-writes-that-survive-a-lost-call.md) adds saving the place in the middle of a slice.
 
 ## Context
 

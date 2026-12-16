@@ -23,6 +23,8 @@ import {
   pausedWords,
   placesWords,
   skippedWords,
+  unresolvedTitle,
+  unresolvedWords,
   wordsForError,
 } from '../ui/messages'
 import { useSteps, type StepsView } from '../ui/use-steps'
@@ -74,6 +76,9 @@ const Progress = ({ view, job, onRetry }: { view: StepsView; job: Job; onRetry: 
   }
 }
 
+const nothingLeft = ({ refused, unresolved }: SampleSummary) =>
+  refused.length === 0 && unresolved.length === 0
+
 const SummaryLines = ({ summary }: { summary: SampleSummary }) => (
   <Stack space="space.050">
     {summary.made.length > 0 && (
@@ -88,7 +93,7 @@ const SummaryLines = ({ summary }: { summary: SampleSummary }) => (
     {summary.job === 'remove' && !summary.finished && (
       <Text>Removing the sample stopped part way. Remove sample carries on from there.</Text>
     )}
-    {summary.job === 'remove' && summary.finished && summary.refused.length === 0 && (
+    {summary.job === 'remove' && summary.finished && nothingLeft(summary) && (
       <Text>The sample is removed.</Text>
     )}
     {summary.kept > 0 && <Text>{keptPagesWords(summary.kept)}</Text>}
@@ -97,6 +102,13 @@ const SummaryLines = ({ summary }: { summary: SampleSummary }) => (
       <SectionMessage appearance="warning" title={refusedTitle}>
         {summary.refused.map((count) => (
           <Text key={count.type}>{refusedWords(count, summary.places)}</Text>
+        ))}
+      </SectionMessage>
+    )}
+    {summary.unresolved.length > 0 && (
+      <SectionMessage appearance="warning" title={unresolvedTitle}>
+        {summary.unresolved.map((count) => (
+          <Text key={count.type}>{unresolvedWords(count)}</Text>
         ))}
       </SectionMessage>
     )}
@@ -133,7 +145,10 @@ export const SampleSection = () => {
   const known = summary?.ok === true ? summary.value : undefined
   const made = known !== undefined && known.job === 'make' && known.finished
   const somethingToRemove =
-    known !== undefined && (known.made.length > 0 || (known.job !== 'none' && !known.finished))
+    known !== undefined &&
+    (known.made.length > 0 ||
+      known.unresolved.length > 0 ||
+      (known.job !== 'none' && !known.finished))
 
   return (
     <Stack space="space.100">

@@ -11,7 +11,9 @@ export const applyOrder: readonly ItemType[] = [
 ]
 
 export type BulkRun = {
-  taskId: string
+  taskId: string | null
+  // Not in a cursor saved before bulk changes were saved ahead of asking for them.
+  askedAt?: number
   successor: string
   previousOwner: string
   items: { id: string; refId: string }[]
