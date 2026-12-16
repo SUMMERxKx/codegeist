@@ -18,6 +18,6 @@ Handover consumes Teamwork Graph through Forge's `requestTeamworkGraph`. The que
 
 Product calls run through `asUser()`. An admin approves and applies with their own product permissions. A preparer can only prepare the handovers they are allowed to work on. The assistant uses the same feature functions and permission checks as the screens. It has no tool for approval or apply.
 
-Handover saves progress between short steps. Rate limits pause a step rather than discard it. Transfers recheck ownership and read back the result. The migration queue sets up the database. Transfers run from the admin's open screen, with saved progress available after reopening it.
+Handover saves progress between short steps. Rate limits pause a step rather than discard it. Transfers recheck ownership and read back the result. The migration queue sets up the database. Transfers run from the admin's open screen. If it closes, the finished steps are saved and reopening the plan continues after them.
 
 I kept hosting and storage on Atlassian, without Forge Remote, an external application server or calls to an outside model service. The assistant uses Rovo inside Atlassian. I have not implemented `rovo:mcp` or a Bitbucket integration.

@@ -14,7 +14,7 @@ A preparer can review suggested successors and the evidence behind them. Comment
 
 A preparer can change a successor, set a default, leave an item out and add a note. The Prepare handovers permission lets someone prepare a plan for an admin. A Jira admin checks it again, approves it and applies it with their own permissions. Handover reads each result back and records what moved, what changed elsewhere and what could not move.
 
-The Confluence handover page gives each successor their links and notes, with a checklist for work still needing a person. Handover writes it before transfers and updates it afterwards. Notes outside Handover's section stay in place. On a linked service request, Handover can also add the page link as an internal comment when the admin is an agent there.
+The Confluence handover page gives each successor their links and notes, up to 100 links each, with a checklist for work still needing a person. Once an admin has chosen a space for it, Handover writes the page before transfers and updates it afterwards. If the page cannot be written, the plan says so and the transfers still go ahead. Notes outside Handover's section stay in place. On a linked service request, Handover can also add the page link as an internal comment when the admin is an agent there.
 
 Handover cannot find or transfer everything. Private dashboards, automation rules, board administration, filter subscriptions and hidden Confluence content need manual checks. Release drivers, space ownership, pending approvals and requests stay on the checklist too. Some have no supported transfer call available to Handover. Others are hidden by product permissions. Handover does not deactivate accounts or undo transfers.
 
@@ -22,7 +22,7 @@ Handover cannot find or transfer everything. Private dashboards, automation rule
 
 I used Atlassian Forge, TypeScript, UI Kit and Forge SQL. The app calls Jira, Confluence, Jira Service Management and Teamwork Graph as the signed-in person. I kept the workflow and its records on Atlassian, without an external application server.
 
-I split scans, suggestions and transfers into short steps with saved progress. Closing a tab does not discard that progress. An admin can reopen the plan and continue. I also built a sample that a judge can create on their own site to try the workflow.
+I split scans, suggestions and transfers into short steps with saved progress. Finished steps are saved, so closing a tab interrupts only the step that is running. An admin can reopen the plan and continue from there. I also built a sample that a judge can create on their own site to try the workflow.
 
 ## Challenges I ran into
 
