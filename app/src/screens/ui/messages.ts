@@ -293,6 +293,11 @@ export const whoGetsWhatWords = (
         .map(({ accountId, count }) => `${shownWords(accountId, people)}: ${itemsWords(count)}`)
         .join('. ')
 
+export const shownOfAllWords = (shown: number, total: number): string =>
+  `Showing ${shown} of ${total} people who take items.`
+
+export const showMorePeopleWords = 'Show more people'
+
 export const reviewCountsWords = (states: StateCounts): string => {
   const fix = states.choose + states.refused + states.failed
   const checklist = states.by_hand + states.gone + states.not_allowed

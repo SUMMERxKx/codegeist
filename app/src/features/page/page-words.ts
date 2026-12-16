@@ -62,6 +62,14 @@ export const updatedWords = (at: number): string =>
 
 export const whoTakesWhatHeading = 'Who takes what'
 
+export const whoTakesWhatContinuedHeading = 'Who takes what, continued'
+
+export const alsoBelowWords = (shown: number, total: number): string =>
+  `${total} people take items. The first ${shown} are here, and the rest follow below the result log.`
+
+export const peopleRangeWords = (from: number, to: number, total: number): string =>
+  `${from === to ? `Person ${from}` : `People ${from} to ${to}`} of ${total}.`
+
 export const nobodyChosenWords = 'No successor has been chosen yet.'
 
 export const moreItemsWords = (more: number): string =>

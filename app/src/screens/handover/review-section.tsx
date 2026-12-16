@@ -4,15 +4,10 @@ import type { Plan } from '../../features/handover/get-plan'
 import type { SubmitAnswer } from '../../features/review/submit-plan'
 import type { ErrorCode } from '../../shared/errors'
 import { callBackend } from '../ui/call-backend'
-import {
-  reviewCountsWords,
-  submitWords,
-  suggestBusyWords,
-  whoGetsWhatWords,
-  wordsForError,
-} from '../ui/messages'
+import { reviewCountsWords, submitWords, suggestBusyWords, wordsForError } from '../ui/messages'
 import { SampleOnly } from './sample-only'
 import { DefaultSuccessor } from './default-successor'
+import { WhoGetsWhat } from './who-gets-what'
 
 type Props = { plan: Plan; onChosen: () => void; onSubmitted: () => void }
 
@@ -37,7 +32,7 @@ export const ReviewSection = ({ plan, onChosen, onSubmitted }: Props) => {
       {plan.hasSampleRows && <SampleOnly handoverId={plan.handover.id} onChosen={onChosen} />}
       <DefaultSuccessor plan={plan} onChosen={onChosen} />
       <Text>{reviewCountsWords(plan.review.states)}.</Text>
-      <Text>Who gets what: {whoGetsWhatWords(plan.review.successors, plan.review.people)}</Text>
+      <WhoGetsWhat plan={plan} />
       <Text>{submitWords}</Text>
       <LoadingButton appearance="primary" isLoading={submitting} onClick={submit}>
         Submit for approval

@@ -1,9 +1,11 @@
+import { successorPageSize } from '../../src/platform/db/items'
 import type {
   ItemCount,
   ItemRow,
   ItemsPort,
   ItemTally,
   StoredItem,
+  SuccessorCount,
 } from '../../src/platform/db/items-port'
 import type { Role } from '../../src/shared/role'
 import { failureQueue, type FailureQueue } from './failures'
@@ -46,6 +48,19 @@ const byPlace = (a: StoredItem, b: StoredItem) =>
   a.itemType.localeCompare(b.itemType) || Number(BigInt(a.id) - BigInt(b.id))
 
 const byId = (a: StoredItem, b: StoredItem) => Number(BigInt(a.id) - BigInt(b.id))
+
+const mostFirst = (a: SuccessorCount, b: SuccessorCount) =>
+  b.count - a.count || a.accountId.localeCompare(b.accountId)
+
+const successorsIn = (rows: FakeItemRow[]): SuccessorCount[] => {
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    if (row.included && row.mode === 'auto' && row.successor !== null) {
+      counts.set(row.successor, (counts.get(row.successor) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()].map(([accountId, count]) => ({ accountId, count })).sort(mostFirst)
+}
 
 const freshPlan = {
   included: true,
@@ -246,18 +261,17 @@ export const fakeItems = (): FakeItems => {
         }
         return [...tally.values()]
       }),
-    successors: (handoverId, role) =>
-      failures.answer('successors', () => {
-        const counts = new Map<string, number>()
-        for (const row of rowsOf(handoverId).filter(seenBy(role))) {
-          if (row.included && row.mode === 'auto' && row.successor !== null) {
-            counts.set(row.successor, (counts.get(row.successor) ?? 0) + 1)
-          }
-        }
-        return [...counts.entries()]
-          .map(([accountId, count]) => ({ accountId, count }))
-          .sort((a, b) => b.count - a.count || a.accountId.localeCompare(b.accountId))
-      }),
+    successors: (handoverId, role, after) =>
+      failures.answer('successors', () =>
+        successorsIn(rowsOf(handoverId).filter(seenBy(role)))
+          .filter((row) => after === null || mostFirst(row, after) > 0)
+          .slice(0, successorPageSize),
+      ),
+    countSuccessors: (handoverId, role) =>
+      failures.answer(
+        'countSuccessors',
+        () => successorsIn(rowsOf(handoverId).filter(seenBy(role))).length,
+      ),
     forSuccessor: (handoverId, accountId, limit) =>
       failures.answer('forSuccessor', () =>
         rowsOf(handoverId)

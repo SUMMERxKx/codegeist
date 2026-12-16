@@ -50,6 +50,7 @@ export type ThroughAi = { count: number; latest: AiChange[] }
 export type Review = {
   states: StateCounts
   successors: SuccessorCount[]
+  successorTotal: number
   people: PeopleLabels
   mark: string
   throughAi: ThroughAi
@@ -174,6 +175,7 @@ export const getPlan = async (
     everything,
     tally,
     successors,
+    successorTotal,
     logged,
     page,
     space,
@@ -185,7 +187,8 @@ export const getPlan = async (
     ports.items.count(handoverId, caller.role),
     caller.role === 'admin' ? undefined : ports.items.count(handoverId, 'admin'),
     ports.items.tally(handoverId, caller.role),
-    ports.items.successors(handoverId, caller.role),
+    ports.items.successors(handoverId, caller.role, null),
+    ports.items.countSuccessors(handoverId, caller.role),
     ports.actionLog.count(handoverId),
     ports.handovers.pageOf(handoverId),
     readPageSpace(ports.settings),
@@ -216,6 +219,7 @@ export const getPlan = async (
     review: {
       states: countStates(tally),
       successors,
+      successorTotal,
       people,
       mark: planMark(logged),
       throughAi,

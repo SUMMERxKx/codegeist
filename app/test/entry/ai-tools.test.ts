@@ -830,8 +830,37 @@ describe('reading through AI', () => {
     expect(answer.handover.successors).toEqual([
       { name: 'Ana Silva', email: 'ana@example.com', items: expect.any(Number) as number },
     ])
+    expect(answer.handover).toMatchObject({ moreSuccessors: 0 })
     expect(JSON.stringify(answer)).not.toContain(leaver)
     expect(JSON.stringify(answer)).not.toContain(ana)
+  })
+
+  test('more people than one answer names are counted, so the list is never taken as complete', async () => {
+    const { site, ref } = prepared
+    const extra = Array.from({ length: 53 }, (_, index) => `extra-${index}`)
+    await site.items.save(
+      ref.handoverId,
+      'preparer',
+      extra.map((refId) => ({
+        itemType: 'filter',
+        product: 'jira',
+        mode: 'auto',
+        refId,
+        title: refId,
+        url: null,
+        context: {},
+      })),
+    )
+    for (const row of site.items.state.rows.filter(({ refId }) => extra.includes(refId))) {
+      await site.items.choose(ref.handoverId, row.id, `712020:${row.refId}`)
+    }
+
+    const answer = valueOf(await prepared.ask('handover-summary', { person: 'Ines Garcia' })) as {
+      handover: { successors: unknown[] }
+    }
+
+    expect(answer.handover.successors).toHaveLength(50)
+    expect(answer.handover).toMatchObject({ moreSuccessors: 4 })
   })
 
   test('a handover still scanning says it found only part of what the leaver owns', async () => {

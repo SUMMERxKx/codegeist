@@ -1,4 +1,3 @@
-import type { LivePage } from '../../platform/atlassian/confluence/confluence-port'
 import type { Handover } from '../../platform/db/handovers-port'
 import { runSlice, type StepJob } from '../../platform/steps/run-slice'
 import { AppError } from '../../shared/errors'
@@ -6,43 +5,10 @@ import type { Caller } from '../../shared/pipeline'
 import type { Step } from '../../shared/step'
 import type { HandoverRef } from '../handover/handover-ref'
 import { addPageNote } from '../request/add-page-note'
-import { pageContent } from './page-content'
-import {
-  freshPageCursor,
-  pageStepKey,
-  readPageCursor,
-  type PageCursor,
-  type PageStage,
-} from './page-cursor'
+import { freshPageCursor, pageStepKey, readPageCursor, type PageCursor } from './page-cursor'
 import type { PagePorts } from './page-ports'
-import { replaceSection, tickedIn } from './page-section'
 import { placePage } from './place-page'
-import { renderSection } from './render-section'
-
-export const updateMessage = 'Updated by Handover'
-
-const siteOf = (url: string | null) => (url === null ? null : new URL(url).origin)
-
-const writeSection = async (ports: PagePorts, handover: Handover, page: LivePage) => {
-  const content = await pageContent(ports, handover, siteOf(page.url))
-  const section = renderSection(content, tickedIn(page.storageBody))
-  await ports.confluence.writePageBody(
-    page,
-    replaceSection(page.storageBody, section),
-    updateMessage,
-  )
-}
-
-// A 409 means someone saved the page meanwhile. Their version is read and Handover's section
-// written into it once more; a second clash is reported.
-const writeKeepingTheirs = async (ports: PagePorts, handover: Handover, page: LivePage) => {
-  try {
-    await writeSection(ports, handover, page)
-  } catch (error) {
-    if (!(error instanceof AppError) || error.code !== 'CONFLICT') throw error
-    await writeSection(ports, handover, await ports.confluence.readPage(page.id))
-  }
-}
+import { writeSections } from './write-sections'
 
 export const pageJob = (
   ports: PagePorts,
@@ -54,24 +20,34 @@ export const pageJob = (
     Promise.resolve(
       (saved?.done === true ? undefined : readPageCursor(saved?.cursor)) ?? freshPageCursor(),
     ),
-  slice: async (cursor, hasTime) => {
+  slice: async (saved, hasTime) => {
     const page = await placePage(ports, handover, caller)
     const noting = handover.requestKey !== null
-    const at = (stage: PageStage, done: number, finished: boolean) => ({
-      cursor: { version: 1, stage } satisfies PageCursor,
+    let cursor = saved
+    const at = (stage: PageCursor['stage'], done: number, later: number, finished = false) => ({
+      cursor: { ...cursor, stage },
       done,
-      total: noting ? 3 : 2,
+      total: later + (noting ? 3 : 2),
       finished,
     })
-    if (cursor.stage === 'place' && !hasTime()) return at('write', 1, false)
+    if (cursor.stage === 'place' && !hasTime()) return at('write', 1, 0)
     if (cursor.stage !== 'note') {
-      await writeKeepingTheirs(ports, handover, page)
-      if (!noting) return at('write', 2, true)
-      if (!hasTime()) return at('note', 2, false)
+      const { written, later, finished } = await writeSections(
+        ports,
+        handover,
+        page,
+        cursor.written,
+        hasTime,
+      )
+      cursor = { ...cursor, written }
+      if (!finished) return at('write', 1 + written.count, later)
+      if (!noting) return at('write', 2 + later, later, true)
+      if (!hasTime()) return at('note', 2 + later, later)
     }
-    const saved = await ports.handovers.pageOf(handover.id)
-    await addPageNote(ports, handover, caller, saved?.url ?? null)
-    return at('note', 3, true)
+    const later = cursor.written?.count ?? 0
+    const link = await ports.handovers.pageOf(handover.id)
+    await addPageNote(ports, handover, caller, link?.url ?? null)
+    return at('note', 3 + later, later, true)
   },
 })
 

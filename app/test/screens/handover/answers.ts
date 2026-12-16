@@ -89,6 +89,7 @@ export const scannedPlan: Plan = {
       { accountId: sam, count: 6 },
       { accountId: ana, count: 4 },
     ],
+    successorTotal: 2,
     people,
     mark: '3',
     throughAi: { count: 0, latest: [] },
@@ -110,6 +111,7 @@ export const unscannedPlan: Plan = {
   review: {
     states: states({}),
     successors: [],
+    successorTotal: 0,
     people: {},
     mark: '0',
     throughAi: { count: 0, latest: [] },

@@ -1,6 +1,6 @@
 # 0010 The handover page: written before apply, kept current, and only Handover's own section is replaced
 
-Status: accepted, 2026-12-12. The “Links, not titles” decision is replaced by [ADR 0016](0016-rehearsal-plan-and-page-links.md); its other decisions stand.
+Status: accepted, 2026-12-12. The “Links, not titles” decision is replaced by [ADR 0016](0016-rehearsal-plan-and-page-links.md); its other decisions stand. Amended 2026-12-16 for plans with more than 50 successors, at the end.
 
 ## Context
 
@@ -41,3 +41,13 @@ C5 writes the Confluence handover page (backend v3, Picture 6, and frontend v2, 
 ## Consequences
 
 The page exists before anything moves and is kept current, so an uninstall or a lapsed license mid apply still leaves a record. People can add to it without losing their notes or ticks, and pressing Update never makes a second page.
+
+## Changed for plans with more than 50 successors (2026-12-16)
+
+The independent audit found that the successor query stopped at 50. A plan with more people lost the rest from the page and from the review summary, and neither said so.
+
+- **Every successor is read.** The query answers one page of 50 at a time, most items first, and says where the next one starts. The page writer reads all of them. The review and approval screens show the first 50 with the total, and **Show more people** adds the next 50. The assistant names up to 50 and counts the rest in `moreSuccessors`.
+- **Sections of 50.** The first 50 people stay in Handover's section. Each further 50 get a section of their own, a named excerpt called `handover-2`, `handover-3` and so on, placed after the one before it and above the team's notes. The first section says how many people there are and that the rest follow. Each is found and replaced by its name, so notes between them stay and people can move them. Sections a smaller plan no longer needs are removed.
+- **Still resumable.** A slice writes as many of the further sections as it has time for, in one page version, and the next slice carries on. Handover's first section is written last, so it never points to people who are not on the page yet. The saved place holds the page id, a fingerprint of the plan and how many sections are written. If the plan, its log or the page changed since, the sections are written again from the start, so a finished page never keeps a section written from an older plan.
+- **Nothing new is stored.** The parts already written are on the page itself, so no draft is kept in the database. A plan with up to 50 successors is written exactly as before, in one version.
+- **What is still bounded.** 100 links per successor and 300 checklist rows. Both are named on the page with where the rest is. There is no bound on successors, but Confluence limits how large a page may be. A page it refuses fails the step, the plan says so, and applying does not depend on it. That limit, and several named excerpts on one page in the Confluence editor, have not been tried on a live site.

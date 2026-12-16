@@ -28,8 +28,10 @@ import {
   preparer,
   rows,
   screen,
+  slicesOf,
   start,
   successor,
+  successors,
 } from './journey'
 
 let close: () => Promise<void>
@@ -610,6 +612,66 @@ describe('one site and real TiDB, through Forge entry functions', () => {
       await assertApplied(handoverId)
     },
   )
+
+  test('a plan with more than a hundred successors shows every one in the review and on the page, written over several slices', async () => {
+    const people = Array.from(
+      { length: 120 },
+      (_, index) => `712020:bbbbbbbb-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    )
+    const [example] = site().jira.state.workItems
+    if (!example) throw new Error('No work item to copy')
+    for (const [index, accountId] of people.entries()) {
+      site().jira.state.users.push({
+        accountId,
+        displayName: `Successor ${index}`,
+        email: null,
+        active: true,
+        accountType: 'atlassian',
+      })
+      site().jira.state.workItems.push({
+        ...structuredClone(example),
+        id: String(50_000 + index),
+        key: `PAY-${50_000 + index}`,
+        assignee: admin,
+        open: true,
+      })
+    }
+    const { spaces } = await call<{ spaces: { id: string }[] }>('getPageSpaces')
+    await call('choosePageSpace', { spaceId: spaces[0]?.id })
+    const handoverId = await ready()
+    const added = (await items(handoverId)).filter(
+      ({ itemType, refId }) => itemType === 'work_item' && Number(refId) >= 50_000,
+    )
+    expect(added).toHaveLength(people.length)
+    for (const [index, item] of added.entries()) {
+      await edit(handoverId, item.id, 'successor', people[index] ?? '')
+    }
+
+    const shown = await successors(handoverId)
+    expect(shown.map(({ accountId }) => accountId).sort()).toEqual([successor, ...people].sort())
+    expect((await plan(handoverId)).review.successorTotal).toBe(people.length + 1)
+
+    await submitAndApprove(handoverId)
+    site().clock.tickMs = 4_000
+    const slices = await slicesOf('writeHandoverPage', { handoverId })
+    expect(slices).toBeGreaterThan(1)
+    const pageBody = () =>
+      site().confluence.state.pages.find(({ title }) => title.startsWith('Handover HO-'))?.body ??
+      ''
+    const headings = () =>
+      [...pageBody().matchAll(/<h3>For <ac:link><ri:user ri:account-id="([^"]+)"/g)].map(
+        ([, accountId]) => accountId,
+      )
+    expect(headings().sort()).toEqual([successor, ...people].sort())
+    site().clock.tickMs = 0
+    await drain('applyHandover', { handoverId })
+    await drain('writeHandoverPage', { handoverId })
+    await assertApplied(handoverId)
+    expect(headings().sort()).toEqual([successor, ...people].sort())
+    expect(pageBody().match(/· moved/g)?.length).toBe(
+      (await items(handoverId)).filter(({ status }) => status === 'applied').length,
+    )
+  })
 
   test('cancel changes no ownership, a partial failure retries, and the same leaver gets a second handover', async () => {
     const before = structuredClone(ownership())

@@ -39,6 +39,7 @@ describe('the handover plan', () => {
       review: {
         states: expect.objectContaining({ ready: 0, choose: 0, moved: 0 }) as unknown,
         successors: [],
+        successorTotal: 0,
         people: { [siteAdmin.accountId]: expect.objectContaining({}) as unknown },
         mark: '0',
         throughAi: { count: 0, latest: [] },
