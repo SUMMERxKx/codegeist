@@ -34,7 +34,7 @@ Planned edit: about 3:45, including screen pauses. The timings are recording tar
 
 ## Scene 4: Review evidence and choices, 1:05 to 1:35
 
-**On screen:** A sample work item's Jira comment chip and the runbook's Confluence edit chip. I choose Test Leaver, set the default for sample rows, leave unrelated rows out and add the runbook note. For team evidence, I show the recorded “Same team as the leaver · Teamwork Graph” chip beside the named suggested successor. If this insert comes from the separate graph test, I label it “Rehearsal site: team evidence”.
+**On screen:** A sample work item's Jira comment chip and the runbook's Confluence edit chip. I press **Include sample rows only**, show its included/excluded counts, choose Test Leaver, set the default for sample rows and add the runbook note. For team evidence, I show the recorded “Same team as the leaver · Teamwork Graph” chip beside the named suggested successor. If this insert comes from the separate graph test, I label it “Rehearsal site: team evidence”.
 
 **Spoken:** “I can see why someone is suggested. These reasons come from a Jira comment and a Confluence edit. Here, Teamwork Graph shows a possible successor on the same team as the leaver. That adds evidence to the choice. I still decide who takes each item, leave unrelated work out and add a note.”
 
@@ -42,7 +42,7 @@ Planned edit: about 3:45, including screen pauses. The timings are recording tar
 
 **Alternative spoken lines when the graph request fails:** “I can see why someone is suggested. These reasons come from a Jira comment and a Confluence edit. Shared teams can add evidence from Teamwork Graph. On this site, the graph has not answered, so the other evidence still works. I choose who takes each item, leave unrelated work out and add a note.”
 
-**Set up first:** The comment and edit are present, suggesting has finished and the chips match the spoken version. The team insert shows the actual candidate and item from the graph test. I capture the exclusions without showing unrelated records.
+**Set up first:** The comment and edit are present, suggesting has finished and the chips match the spoken version. The team insert shows the actual candidate and item from the graph test. I capture the sample selection’s counts without showing unrelated records. On Get started, the readiness badge sits above its explanation so the full “Check” stays readable.
 
 **Judging focus:** Innovation/Idea and Design. I connect evidence to a decision a person can change.
 
@@ -86,7 +86,7 @@ Planned edit: about 3:45, including screen pauses. The timings are recording tar
 
 **Spoken:** “The page gives each successor their links and notes, alongside the results. This checklist is the work still needing a person. I can add team notes outside Handover's section and keep them when I update it. The linked request also keeps the page link as an internal comment when I am an agent there.”
 
-**Set up first:** The page has finished updating. I have rehearsed note preservation and verified the internal comment. If the comment is unavailable, I omit that footage and its sentence. I keep the actual identifiers the generated page uses rather than replacing them with made-up titles.
+**Set up first:** The page has finished updating. I have rehearsed note preservation and verified the internal comment. If the comment is unavailable, I omit that footage and its sentence. I show dashboard Smart Links as rendered for this reader. Filter and component links keep descriptive words and IDs, with a project key for components; names that this reader cannot see in Jira must not appear. I keep the actual identifiers rather than replacing them with made-up titles.
 
 **Judging focus:** Potential Impact and Design. I show what the successor and offboarding team can use afterwards.
 

@@ -15,6 +15,21 @@ const toRecord = (row: SqlRow): SampleRecord => ({
 })
 
 export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
+  known: async (refs) => {
+    if (refs.length === 0) return []
+    return (
+      await sql.select(
+        `SELECT DISTINCT object_type, ref_id FROM sample_record
+         WHERE status IN ('created', 'kept', 'removed', 'not_visible')
+           AND (object_type, ref_id) IN (${refs.map(() => '(?, ?)').join(', ')})
+         LIMIT ${refs.length}`,
+        refs.flatMap(({ objectType, refId }) => [objectType, refId]),
+      )
+    ).map((row) => ({
+      objectType: row['object_type'] as SampleRecord['objectType'],
+      refId: sqlText(row['ref_id']),
+    }))
+  },
   listActive: async () =>
     (
       await sql.select(

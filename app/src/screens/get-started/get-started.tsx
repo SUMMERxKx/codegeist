@@ -1,13 +1,4 @@
-import {
-  Button,
-  Heading,
-  Inline,
-  Lozenge,
-  SectionMessage,
-  Spinner,
-  Stack,
-  Text,
-} from '@forge/react'
+import { Button, Heading, Lozenge, SectionMessage, Spinner, Stack, Text } from '@forge/react'
 import React, { useCallback, useEffect, useState } from 'react'
 import type { Readiness } from '../../features/setup/check-readiness'
 import type { Envelope } from '../../shared/pipeline'
@@ -32,14 +23,14 @@ const linesFor = (readiness: Readiness): LineView[] => [
 ]
 
 const ReadinessRow = ({ line }: { line: LineView }) => (
-  <Inline space="space.100" alignBlock="center">
+  <Stack space="space.050" alignInline="start">
     <Lozenge appearance={line.ready ? 'success' : 'moved'}>
       {line.ready ? 'Ready' : 'Check'}
     </Lozenge>
     <Text>
       {line.label}. {line.words}
     </Text>
-  </Inline>
+  </Stack>
 )
 
 export const GetStarted = () => {

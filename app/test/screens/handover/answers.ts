@@ -54,6 +54,7 @@ export const people = {
 }
 
 export const scannedPlan: Plan = {
+  hasSampleRows: false,
   handover,
   role: 'admin',
   hidden: 0,
@@ -98,6 +99,7 @@ export const scannedPlan: Plan = {
 }
 
 export const unscannedPlan: Plan = {
+  hasSampleRows: false,
   handover: { ...handover, status: 'scanning' },
   role: 'admin',
   hidden: 0,

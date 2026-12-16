@@ -1,6 +1,6 @@
 # 0008 Review, a fresh sweep, then apply from the admin's screen as the admin
 
-Status: accepted, 2026-12-11
+Status: accepted, 2026-12-11. The Review controls are extended by [ADR 0016](0016-rehearsal-plan-and-page-links.md).
 
 ## Context
 

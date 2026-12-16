@@ -16,7 +16,10 @@ export type SampleRecord = {
 
 export type NewSampleRecord = Pick<SampleRecord, 'seq' | 'objectType' | 'parentRef' | 'createdBy'>
 
+export type SampleRef = { objectType: SampleObjectType; refId: string }
+
 export type SampleRecordsPort = {
+  known: (refs: SampleRef[]) => Promise<SampleRef[]>
   listActive: () => Promise<SampleRecord[]>
   begin: (record: NewSampleRecord) => Promise<void>
   markCreated: (seq: number, refId: string) => Promise<void>

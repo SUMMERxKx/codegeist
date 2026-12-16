@@ -1,6 +1,6 @@
 # 0010 The handover page: written before apply, kept current, and only Handover's own section is replaced
 
-Status: accepted, 2026-12-12
+Status: accepted, 2026-12-12. The “Links, not titles” decision is replaced by [ADR 0016](0016-rehearsal-plan-and-page-links.md); its other decisions stand.
 
 ## Context
 

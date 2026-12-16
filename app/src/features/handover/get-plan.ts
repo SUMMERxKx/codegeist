@@ -14,6 +14,8 @@ import { applyProgress, type Progress } from '../apply/apply-progress'
 import { planMark } from '../apply/plan-mark'
 import { previewStepKey, readPreviewCursor } from '../apply/preview-cursor'
 import { readPageSpace } from '../settings/page-space'
+import { samplePlan } from '../review/sample-plan'
+import { isBeingPrepared } from './being-prepared'
 import { handoverFor } from './handover-for'
 import type { HandoverPorts } from './handover-ports'
 import type { HandoverRef } from './handover-ref'
@@ -67,6 +69,7 @@ export type SentBack = { by: string; note: string | null }
 export type Plan = {
   handover: Handover
   role: Role
+  hasSampleRows: boolean
   hidden: number
   sentBack: SentBack | null
   scan: ScanProgress
@@ -155,7 +158,10 @@ const throughAiIn = async (
 }
 
 export const getPlan = async (
-  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings'>,
+  ports: Pick<
+    HandoverPorts,
+    'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings' | 'sampleRecords'
+  >,
   caller: Caller,
   { handoverId }: HandoverRef,
 ): Promise<Plan> => {
@@ -196,6 +202,9 @@ export const getPlan = async (
   return {
     handover,
     role: caller.role,
+    hasSampleRows:
+      isBeingPrepared(handover.status) &&
+      (await samplePlan(ports, handoverId, caller.role)).sampleIds.size > 0,
     hidden: everything === undefined ? 0 : totalOf(everything) - totalOf(counts),
     sentBack,
     scan: scanProgress(handover, scanned?.cursor),

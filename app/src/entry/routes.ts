@@ -22,6 +22,7 @@ import type { SamplePorts } from '../features/sample/sample-ports'
 import { chooseAiWrites, readAiWrites, readAiWritesChoice } from '../features/settings/ai-writes'
 import { choosePageSpace, readSpaceChoice } from '../features/settings/choose-page-space'
 import { listPageSpaces } from '../features/settings/list-page-spaces'
+import { includeSampleOnly } from '../features/review/include-sample-only'
 import { editItem } from '../features/review/edit-item'
 import { readItemEdit } from '../features/review/item-edit'
 import { cancelHandover } from '../features/review/cancel-handover'
@@ -247,6 +248,16 @@ export const handlers = (ports: () => RoutePorts): [string, Handler][] => {
       readInput: readItemEdit,
       run: (caller, edit) => editItem(ports(), caller, edit),
       summarize: (answer) => ({ saved: answer.saved }),
+    }),
+  )
+
+  serve(
+    'includeSampleOnly',
+    defineRoute({
+      access: 'preparer',
+      readInput: readHandoverRef,
+      run: (caller, ref) => includeSampleOnly(ports(), caller, ref),
+      summarize: ({ included, excluded, changed }) => ({ included, excluded, changed }),
     }),
   )
 

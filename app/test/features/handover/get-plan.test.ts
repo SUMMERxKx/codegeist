@@ -26,6 +26,7 @@ describe('the handover plan', () => {
     await expect(getPlan(site, siteAdmin, { handoverId: handover.id })).resolves.toEqual({
       handover,
       role: 'admin',
+      hasSampleRows: false,
       hidden: 0,
       sentBack: null,
       scan: { finished: false, searched: 0, total: collectorNames.length, notSearched: [] },

@@ -3,6 +3,21 @@ import { sampleRecordsIn } from '../../../src/platform/db/sample-records'
 import { scriptedSql } from './scripted-sql'
 
 describe('sample records in sample_record', () => {
+  test('known sample refs bind object types and ids, read ids as text and skip an empty lookup', async () => {
+    const sql = scriptedSql()
+    const records = sampleRecordsIn(sql)
+    await expect(records.known([])).resolves.toEqual([])
+    expect(sql.selects).toHaveLength(0)
+    sql.answer([{ object_type: 'page', ref_id: 200001 }])
+    await expect(
+      records.known([
+        { objectType: 'page', refId: '200001' },
+        { objectType: 'filter', refId: '10' },
+      ]),
+    ).resolves.toEqual([{ objectType: 'page', refId: '200001' }])
+    expect(sql.selects).toEqual([['page', '200001', 'filter', '10']])
+  })
+
   test('rows are read with ids as text and numbers as numbers', async () => {
     const sql = scriptedSql()
     sql.answer([

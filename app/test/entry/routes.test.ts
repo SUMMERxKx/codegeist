@@ -24,6 +24,7 @@ const preparerActions = [
   'scanAgain',
   'suggestHandover',
   'editItem',
+  'includeSampleOnly',
   'setDefaultSuccessor',
   'submitPlan',
 ]

@@ -51,7 +51,10 @@ const ownedWords = (name: string, number: number, scanFinished: boolean): string
     : `${aiLabel(number)} has not finished scanning what ${name} owns, so this is only part of it.`
 
 export const whoOwns = async (
-  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings'>,
+  ports: Pick<
+    HandoverPorts,
+    'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings' | 'sampleRecords'
+  >,
   caller: Caller,
   { person }: OwnerQuestion,
 ): Promise<OwnerAnswer> => {

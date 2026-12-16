@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { samplePlan } from '../../../src/features/review/sample-plan'
 import type {
   ActionLogPort,
   LogSource,
@@ -484,6 +485,31 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
   })
 
   describe('items', () => {
+    test('sample selection reads all pages and products by recorded id while respecting the reader role', async () => {
+      const repositories = await make()
+      const { handover } = await repositories.handovers.start(leaver('712020:leaver'))
+      await repositories.items.save(handover.id, 'admin', [
+        ...Array.from({ length: 105 }, (_, i) => workItem(String(i + 1), 'Sample look-alike')),
+        page('105'),
+      ])
+      await repositories.items.save(handover.id, 'preparer', [workItem('106', 'Renamed sample')])
+      await repositories.sampleRecords.begin(begin(2))
+      await repositories.sampleRecords.markCreated(2, '105')
+      await repositories.sampleRecords.begin(begin(3))
+      await repositories.sampleRecords.markCreated(3, '106')
+      const admin = await samplePlan(repositories, handover.id, 'admin')
+      expect(admin.items).toHaveLength(107)
+      expect(
+        admin.items
+          .filter(({ id }) => admin.sampleIds.has(id))
+          .map(({ refId }) => refId)
+          .sort(),
+      ).toEqual(['105', '106'])
+      const preparer = await samplePlan(repositories, handover.id, 'preparer')
+      expect(preparer.items).toHaveLength(1)
+      expect(preparer.sampleIds.size).toBe(1)
+    })
+
     test('a saved item lists back as it was found', async () => {
       const { handovers, items } = await make()
       const { handover } = await handovers.start(leaver('712020:leaver'))
@@ -1185,6 +1211,43 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
   })
 
   describe('sample records', () => {
+    test('recorded refs survive removal, kept pages and another sample; kind and id both match', async () => {
+      const { sampleRecords } = await make()
+      await sampleRecords.begin(begin(2))
+      await sampleRecords.markCreated(2, '10')
+      await sampleRecords.close(2, 'removed', at)
+      await sampleRecords.begin(begin(2))
+      await sampleRecords.markCreated(2, '11')
+      await sampleRecords.close(2, 'not_visible', at)
+      await sampleRecords.begin(begin(2))
+      await sampleRecords.markCreated(2, '12')
+      await sampleRecords.begin(begin(10, 'page'))
+      await sampleRecords.markCreated(10, '20')
+      await sampleRecords.close(10, 'kept', at)
+      await sampleRecords.begin(begin(10, 'page'))
+      await sampleRecords.markCreated(10, '20')
+      await sampleRecords.begin(begin(3))
+      await sampleRecords.close(3, 'not_made', at)
+      await sampleRecords.begin(begin(4))
+      const refs = [
+        { objectType: 'work_item' as const, refId: '10' },
+        { objectType: 'work_item' as const, refId: '11' },
+        { objectType: 'work_item' as const, refId: '12' },
+        { objectType: 'page' as const, refId: '20' },
+      ]
+      expect(
+        (
+          await sampleRecords.known([
+            ...refs,
+            { objectType: 'work_item', refId: '10' },
+            { objectType: 'filter', refId: '10' },
+            { objectType: 'page', refId: 'missing' },
+          ])
+        ).sort((x, y) => x.refId.localeCompare(y.refId)),
+      ).toEqual(refs)
+      await expect(sampleRecords.known([])).resolves.toEqual([])
+    })
+
     test('a record begins as being created, with no product id yet', async () => {
       const { sampleRecords } = await make()
 
