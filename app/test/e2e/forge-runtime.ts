@@ -8,6 +8,7 @@ import { forgeSqlClient } from '../platform/db/tidb'
 const state = vi.hoisted(() => ({
   connection: null as Connection | null,
   site: null as DevSite | null,
+  queued: 0,
 }))
 
 export const runtime = state
@@ -24,9 +25,30 @@ export const connection = (): Connection => {
 
 vi.mock('@forge/sql', async (actual) => {
   const real = await actual<typeof import('@forge/sql')>()
+  // Forge answers a statement the database refuses with its own error, such as for a missing table.
+  const asForge = async <Answer>(answer: Promise<Answer>): Promise<Answer> => {
+    try {
+      return await answer
+    } catch (error) {
+      throw new real.ForgeSQLAPIError(
+        { status: 400, statusText: 'Bad Request', traceId: null },
+        { code: 'SQL_EXECUTION_ERROR', message: String(error), suggestion: '' },
+      )
+    }
+  }
   const client = {
-    executeDDL: (query: string) => forgeSqlClient(connection()).executeDDL(query),
-    prepare: (query: string) => forgeSqlClient(connection()).prepare(query),
+    executeDDL: (query: string) => asForge(forgeSqlClient(connection()).executeDDL(query)),
+    prepare: (query: string) => ({
+      bindParams: (...params: unknown[]) => ({
+        execute: () =>
+          asForge(
+            forgeSqlClient(connection())
+              .prepare(query)
+              .bindParams(...params)
+              .execute(),
+          ),
+      }),
+    }),
   }
   return {
     ...real,
@@ -34,6 +56,15 @@ vi.mock('@forge/sql', async (actual) => {
     migrationRunner: new MigrationRunner(client as unknown as SqlClient),
   }
 })
+
+vi.mock('@forge/events', () => ({
+  Queue: class {
+    push() {
+      runtime.queued += 1
+      return Promise.resolve({ jobId: 'job' })
+    }
+  },
+}))
 
 vi.mock('../../src/platform/atlassian/product-ports-as-user', () => ({
   productPortsAsUser: () => {

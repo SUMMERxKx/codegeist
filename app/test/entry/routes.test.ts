@@ -120,6 +120,30 @@ describe('who may call each backend action', () => {
     },
   )
 
+  test.each([...preparerActions, ...adminActions])(
+    '%s waits for the database of a new version, and starts setting it up',
+    async (name) => {
+      site.schema.state.applied.pop()
+      const before = structuredClone(site.jira.state)
+
+      const answer = await call(name, jiraAdmin)
+
+      expect(site.jira.state).toEqual(before)
+      if (name === 'getViewer') expect(site.schema.state.starts).toBe(0)
+      else expect(site.schema.state.starts).toBe(1)
+      if (name === 'getViewer' || name === 'getReadiness')
+        expect(answer).toMatchObject({ ok: true })
+      else expect(answer).toEqual({ ok: false, code: 'SCHEMA_NOT_READY' })
+    },
+  )
+
+  test('someone without permission does not start setting up the database', async () => {
+    site.schema.state.applied.pop()
+
+    await expect(call('getPlan', nobody)).resolves.toEqual({ ok: false, code: 'NOT_ALLOWED' })
+    expect(site.schema.state.starts).toBe(0)
+  })
+
   test('the viewer answer says which role the caller has', async () => {
     await expect(call('getViewer', preparer)).resolves.toEqual({
       ok: true,

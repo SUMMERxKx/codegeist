@@ -9,8 +9,15 @@ const forge = vi.hoisted(() => {
       runner.enqueued.push(name)
       return runner
     },
-    list: vi.fn(),
     run: vi.fn(),
+  }
+  const recorded = vi.fn()
+  const queries: string[] = []
+  const sql = {
+    prepare: (query: string) => {
+      queries.push(query)
+      return { bindParams: () => ({ execute: recorded }) }
+    },
   }
   const pushed: { key: string; events: unknown }[] = []
   class Queue {
@@ -20,11 +27,12 @@ const forge = vi.hoisted(() => {
       return Promise.resolve({ jobId: 'job-1' })
     }
   }
-  return { ForgeSQLAPIError, runner, pushed, Queue }
+  return { ForgeSQLAPIError, runner, recorded, queries, sql, pushed, Queue }
 })
 
 vi.mock('@forge/sql', () => ({
   migrationRunner: forge.runner,
+  sql: forge.sql,
   ForgeSQLAPIError: forge.ForgeSQLAPIError,
 }))
 vi.mock('@forge/events', () => ({ Queue: forge.Queue }))
@@ -32,11 +40,12 @@ vi.mock('@forge/events', () => ({ Queue: forge.Queue }))
 const { schema } = await import('../../../src/platform/db/schema')
 
 const names = migrations.map(({ name }) => name)
-const appliedRows = (count: number) =>
-  names.slice(0, count).map((name, index) => ({ id: index + 1, name, migratedAt: new Date() }))
+const appliedRows = (count: number) => ({
+  rows: names.slice(0, count).map((name) => ({ name })),
+})
 
 beforeEach(() => {
-  forge.runner.list.mockReset()
+  forge.recorded.mockReset().mockResolvedValue({ rows: [] })
   forge.runner.run.mockReset()
   forge.pushed.length = 0
 })
@@ -51,20 +60,34 @@ describe('schema', () => {
   })
 
   test('pending migrations are those the runner has not recorded', async () => {
-    forge.runner.list.mockResolvedValue(appliedRows(7))
+    forge.recorded.mockResolvedValue(appliedRows(7))
 
     await expect(schema.pendingMigrations()).resolves.toEqual(names.slice(7))
   })
 
+  test('reading the record is an ordinary query, since DDL calls are limited to 25 a minute', async () => {
+    forge.queries.length = 0
+    await schema.pendingMigrations()
+
+    expect(forge.queries).toEqual(['SELECT name FROM __migrations'])
+  })
+
+  test('a run queued twice does nothing once the other one is done', async () => {
+    forge.recorded.mockResolvedValue(appliedRows(names.length))
+
+    await expect(schema.runMigrations()).resolves.toEqual([])
+    expect(forge.runner.run).not.toHaveBeenCalled()
+  })
+
   test('an unreadable migration record means nothing is applied yet', async () => {
-    forge.runner.list.mockRejectedValue(new forge.ForgeSQLAPIError('no __migrations table'))
+    forge.recorded.mockRejectedValue(new forge.ForgeSQLAPIError('no __migrations table'))
 
     await expect(schema.pendingMigrations()).resolves.toEqual(names)
   })
 
   test('other errors reading the record are not hidden', async () => {
     const outage = new Error('network')
-    forge.runner.list.mockRejectedValue(outage)
+    forge.recorded.mockRejectedValue(outage)
 
     await expect(schema.pendingMigrations()).rejects.toBe(outage)
   })

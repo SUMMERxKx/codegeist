@@ -37,6 +37,7 @@ import type { ScanPorts } from '../features/scan/scan-ports'
 import { suggestHandover } from '../features/suggest/suggest-handover'
 import type { SuggestPorts } from '../features/suggest/suggest-ports'
 import { checkReadiness } from '../features/setup/check-readiness'
+import { databaseGate } from '../features/setup/database-gate'
 import { summarizeReadiness } from '../features/setup/summarize-readiness'
 import { runSlice } from '../platform/steps/run-slice'
 import { summarizeStep } from '../platform/steps/summarize-step'
@@ -53,6 +54,9 @@ import { routeLog } from '../shared/route-log'
 
 export type RoutePorts = SamplePorts & ScanPorts & SuggestPorts & ApplyPorts & ReadinessPorts
 
+// The first says itself how the database is doing, and the second never reads it.
+const withoutDatabase = new Set(['getReadiness', 'getViewer'])
+
 export type Handler = (
   accountId: string | undefined,
   check: AccessCheck,
@@ -66,7 +70,8 @@ export const handlers = (ports: () => RoutePorts): [string, Handler][] => {
     served.push([
       name,
       async (accountId, check, payload) => {
-        const envelope = await runRoute(route, accountId, check, payload)
+        const gate = withoutDatabase.has(name) ? undefined : databaseGate(ports().schema)
+        const envelope = await runRoute(route, accountId, check, payload, gate)
         console.info(JSON.stringify(routeLog(name, route, envelope)))
         return envelope
       },

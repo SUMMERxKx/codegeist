@@ -32,21 +32,24 @@ export const as = (accountId: string): void => {
   site().confluence.state.me = accountId
 }
 
-export const openJourney = async (
-  beforeUpgrade?: () => Promise<void>,
-): Promise<() => Promise<void>> => {
+export const openSite = async (): Promise<() => Promise<void>> => {
   const database = await emptyDatabase()
   runtime.connection = database.connection
   runtime.site = await devSite()
+  runtime.queued = 0
   as(admin)
-  await beforeUpgrade?.()
-  await migrate()
-  await migrate()
   return async () => {
     await database.drop()
     runtime.connection = null
     runtime.site = null
   }
+}
+
+export const openJourney = async (): Promise<() => Promise<void>> => {
+  const close = await openSite()
+  await migrate()
+  await migrate()
+  return close
 }
 
 export const screen = async <T = unknown>(

@@ -1,6 +1,7 @@
 import { MigrationRunner } from '@forge/sql/out/migration'
 import type { SqlClient } from '@forge/sql/out/sql'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { migrate } from '../../src/entry/jobs'
 import { unconfirmedWaitMs } from '../../src/features/apply/move-work-items'
 import type { ItemsAnswer, PlannedItem } from '../../src/features/handover/list-items'
 import type { SampleOnlyAnswer } from '../../src/features/review/include-sample-only'
@@ -14,9 +15,10 @@ import { planWaitMs } from '../../src/platform/steps/hold-plan'
 import { leaseMs } from '../../src/platform/steps/run-slice'
 import type { Step } from '../../src/shared/step'
 import { forgeSqlClient } from '../platform/db/tidb'
-import { connection, site } from './forge-runtime'
+import { connection, runtime, site } from './forge-runtime'
 import {
   admin,
+  ai,
   aiValue,
   approve,
   as,
@@ -26,6 +28,8 @@ import {
   edit,
   items,
   openJourney,
+  openSite,
+  ownership,
   plan,
   prepare,
   preparer,
@@ -469,9 +473,36 @@ const interruptedOnProductionVersion = async (): Promise<void> => {
   )
 }
 
+// Forge puts a minor version on every installed site by itself, and sends no upgrade event for it.
+describe('a site that got this version without an upgrade event', () => {
+  test('says the database is being set up and starts it on the first call, then works', async () => {
+    close = await openSite()
+    await interruptedOnProductionVersion()
+    expect(await screen('getViewer')).toMatchObject({ ok: true })
+    const notReady = { ok: false, code: 'SCHEMA_NOT_READY' }
+    expect(await screen('listHandovers')).toEqual(notReady)
+    expect(runtime.queued).toBe(1)
+    const before = structuredClone(ownership())
+    for (const name of ['getSample', 'makeSample', 'removeSample']) {
+      expect(await screen(name), name).toEqual(notReady)
+    }
+    expect(await screen('applyHandover', { handoverId: '1' })).toEqual(notReady)
+    expect(await ai('handover-my-inheritance')).toMatchObject(notReady)
+    expect(ownership()).toEqual(before)
+
+    await migrate()
+    const queued = runtime.queued
+    expect(await screen('listHandovers')).toMatchObject({ ok: true })
+    expect(await screen('getSample')).toMatchObject({ ok: true })
+    expect(runtime.queued).toBe(queued)
+  })
+})
+
 describe('a sample begun by the version in production', () => {
   test('is finished, handed over and removed after the upgrade, without taking what Handover cannot prove it made', async () => {
-    close = await openJourney(interruptedOnProductionVersion)
+    close = await openSite()
+    await interruptedOnProductionVersion()
+    await migrate()
     const { jira, confluence } = site()
     const filterName = 'Sample: team sprint filter'
     const [unproven] = jira.state.filters.filter(({ name }) => name === filterName)
