@@ -28,7 +28,7 @@ jobs:
       - run: npm test
 
   database:
-    name: migrations and end-to-end journeys on TiDB
+    name: migrations on TiDB
     runs-on: ubuntu-latest
     services:
       tidb:
