@@ -1,6 +1,6 @@
 # 0016 Sample selection and readable page links after the install rehearsal
 
-Status: accepted, 2026-12-16. Amends the Review controls in [ADR 0008](0008-review-and-apply.md) and replaces the “Links, not titles” decision in [ADR 0010](0010-handover-page.md). Its other decisions stand.
+Status: accepted, 2026-12-16. How the button writes its rows was [changed the same day](#changed-rows-are-written-in-batches-2026-12-16). Amends the Review controls in [ADR 0008](0008-review-and-apply.md) and replaces the “Links, not titles” decision in [ADR 0010](0010-handover-page.md). Its other decisions stand.
 
 ## Context
 
@@ -21,3 +21,9 @@ Docs consulted on 2026-12-16. Atlassian’s [resolver guidance](https://support.
 The sample control changes only the plan, not product objects. A preparer never changes admin-only rows. A later scan can add unrelated rows, so the approval sweep still requires review. Each lookup is bounded to one item page, so sample history and item pagination have no single-page cutoff. The existing edit path can report an error after some rows changed, so the screen asks the user to reload before retrying; a retry skips already-correct Include values.
 
 Dashboard name resolution is performed by Atlassian, not Handover. A live site must confirm the saved dashboard URL resolves to its title for a permitted reader and hides it from a reader without Jira access, including after permissions change. It must also confirm storage-generated inline links survive Confluence’s editor. Filter-name support remains unproven and therefore unused. Automated tests prove storage has no copied names and requests the intended link appearance, not how Atlassian’s resolver paints the links. No live site data was changed for this decision.
+
+## Changed: rows are written in batches, 2026-12-16
+
+The button reused `editItem` for each row. On a plan of 2,300 rows that was 16,145 SQL statements and 1,900 Jira reads in one screen call. Forge stops a screen call after 25 seconds and allows an installation 150 SQL requests a second, so a plan of a few hundred rows could stop part way and stay held for up to a minute.
+
+Now the rows to change are written 200 at a time, each batch followed by its log entries in one statement: 79 statements for the same plan. The access check, the stage check and the hold on the plan are the same, checked once for the whole press because the hold keeps the stage from changing. Each changed row still has its own log entry. A press that stops between batches can be pressed again, and skips the rows that are already right.

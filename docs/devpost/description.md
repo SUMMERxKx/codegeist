@@ -40,4 +40,4 @@ I also learned that the checklist is part of the result. Showing what Handover c
 
 ## What's next for Handover
 
-I want to make sample review less repetitive and test larger handovers. I would explore background processing only if it preserves the approving person's permissions and the record of each result.
+I want to test larger handovers with real teams. I would explore background processing only if it preserves the approving person's permissions and the record of each result.
