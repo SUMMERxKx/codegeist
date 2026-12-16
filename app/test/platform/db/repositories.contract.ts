@@ -730,6 +730,22 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await expect(get(itemId)).resolves.toMatchObject({ included: true, note: null })
     })
 
+    test('many items are left out and taken back in one write, for their handover only', async () => {
+      const repositories = await make()
+      const { handoverId, itemIds, get } = await plannedItems(repositories, ['1', '2', '3'])
+      const [first = '', second = '', third = ''] = itemIds
+
+      await repositories.items.includeMany(handoverId, [first, second], false)
+      await repositories.items.includeMany(handoverId, [], false)
+      await repositories.items.includeMany('999', [third], false)
+      await expect(get(first)).resolves.toMatchObject({ included: false })
+      await expect(get(second)).resolves.toMatchObject({ included: false })
+      await expect(get(third)).resolves.toMatchObject({ included: true })
+
+      await repositories.items.includeMany(handoverId, [first], true)
+      await expect(get(first)).resolves.toMatchObject({ included: true })
+    })
+
     test('a flag sets status and reason, a new choice clears a refusal, and moved items stay moved', async () => {
       const repositories = await make()
       const { handoverId, itemIds, get } = await plannedItems(repositories, ['1', '2'])
@@ -1111,6 +1127,22 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
 
       await actionLog.addOnce(second, entry)
       await expect(actionLog.count(handover.id)).resolves.toBe(2)
+    })
+
+    test('many entries are written together, and none for an empty list', async () => {
+      const { handovers, actionLog } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const entries = [
+        logged(handover.id, { action: 'exclude', itemId: '12' }),
+        logged(handover.id, { action: 'exclude', itemId: '13' }),
+      ]
+
+      await actionLog.addMany([])
+      await actionLog.addMany(entries)
+
+      const listed = await actionLog.list(handover.id)
+      expect(listed.map(({ itemId }) => itemId).sort()).toEqual(['12', '13'])
+      expect(listed.every(({ action, via }) => action === 'exclude' && via === 'screen')).toBe(true)
     })
 
     test('entries list back for their handover only, and are counted', async () => {

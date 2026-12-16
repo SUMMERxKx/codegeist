@@ -43,13 +43,19 @@ const valuesOf = (entry: NewLogEntry, source: LogSource) => [
   detailOf(entry, source),
 ]
 
-export const actionLogIn = (sql: SqlPort, source: LogSource): ActionLogPort => ({
-  add: async (entry) => {
+const addIn =
+  (sql: SqlPort, source: LogSource) =>
+  async (entries: NewLogEntry[]): Promise<void> => {
+    if (entries.length === 0) return
     await sql.change(
-      `INSERT INTO action_log (${written}) VALUES (${values})`,
-      valuesOf(entry, source),
+      `INSERT INTO action_log (${written}) VALUES ${entries.map(() => `(${values})`).join(', ')}`,
+      entries.flatMap((entry) => valuesOf(entry, source)),
     )
-  },
+  }
+
+export const actionLogIn = (sql: SqlPort, source: LogSource): ActionLogPort => ({
+  add: (entry) => addIn(sql, source)([entry]),
+  addMany: addIn(sql, source),
   addOnce: async (key, entry) => {
     await sql.change(
       `INSERT INTO action_log (${written}, event_key)

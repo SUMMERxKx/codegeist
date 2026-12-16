@@ -42,6 +42,7 @@ export type LogTally = { action: LogAction; result: LogResult; count: number }
 
 export type ActionLogPort = {
   add: (entry: NewLogEntry) => Promise<void>
+  addMany: (entries: NewLogEntry[]) => Promise<void>
   addOnce: (key: string, entry: NewLogEntry) => Promise<void>
   list: (handoverId: string) => Promise<LogEntry[]>
   count: (handoverId: string) => Promise<number>
