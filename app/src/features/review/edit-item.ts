@@ -56,7 +56,7 @@ const write = ({ items }: Pick<ApplyPorts, 'items'>, ref: ItemEdit) => {
   }
 }
 
-export const editHeldItem = async (
+const editHeldItem = async (
   ports: ApplyPorts,
   caller: Caller,
   plan: PlanHold,

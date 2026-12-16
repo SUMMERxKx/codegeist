@@ -47,7 +47,7 @@ Example: every product answer goes through `errorForAnswer` in `platform/atlassi
 | Run long work | A `StepJob` run by `runSlice` in `platform/steps`, driven from the screen by `useSteps` ([ADR 0004](adr/0004-long-jobs-in-short-slices.md)) |
 | Change a plan, or move it between stages | Inside `holdPlan`, or `holdPlanForSlice` for a slice, in `platform/steps/hold-plan.ts` ([ADR 0018](adr/0018-one-hold-on-the-plan.md)) |
 | Record what happened to an item | `recordOutcome` in `features/apply/record-outcome.ts`, which stores the log entry with it ([ADR 0019](adr/0019-writes-that-survive-a-lost-call.md)) |
-| Change the schema | A new numbered step at the end of `platform/db/migrations.ts` |
+| Change the schema | A new numbered step at the end of `platform/db/migrations.ts`. `databaseGate` starts it on the first call of the new version ([ADR 0021](adr/0021-migrations-on-the-first-call.md)) |
 | Check who may call | The access check in `shared/pipeline.ts` |
 | Show a stored item's title, note, link or reasons | `visibleItems` in `features/handover`, as the person reading ([ADR 0017](adr/0017-show-items-only-to-who-sees-them-now.md)) |
 | Fail a call | One error type and one list of codes in `shared/errors.ts` |

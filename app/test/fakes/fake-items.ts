@@ -196,6 +196,10 @@ export const fakeItems = (): FakeItems => {
       failures.answer('include', () => {
         change(handoverId, itemId, { included })
       }),
+    includeMany: (handoverId, itemIds, included) =>
+      failures.answer('includeMany', () => {
+        for (const itemId of itemIds) change(handoverId, itemId, { included })
+      }),
     note: (handoverId, itemId, note) =>
       failures.answer('note', () => {
         change(handoverId, itemId, { note: note === null ? null : note.slice(0, 1000) })

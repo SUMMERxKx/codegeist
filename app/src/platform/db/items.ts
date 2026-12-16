@@ -175,6 +175,15 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
           ),
     include: (handoverId, itemId, included) =>
       change('included = ?', handoverId, itemId, [included]),
+    includeMany: async (handoverId, itemIds, included) => {
+      if (itemIds.length === 0) return
+      await sql.change(
+        `UPDATE item SET included = ?, updated_at = CURRENT_TIMESTAMP(3)
+         WHERE handover_id = ${id} AND id IN (${placeholders(itemIds.length, id)})
+         LIMIT ${itemIds.length}`,
+        [included, handoverId, ...itemIds],
+      )
+    },
     note: (handoverId, itemId, note) =>
       change('note = ?', handoverId, itemId, [note === null ? null : clip(note, limits.note)]),
     flag: async (handoverId, itemId, status, reason) => {

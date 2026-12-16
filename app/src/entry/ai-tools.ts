@@ -6,6 +6,7 @@ import { aiStart, readAiStart } from '../features/ai/ai-start'
 import { aiSubmit, readAiSubmit } from '../features/ai/ai-submit'
 import { aiUpdateItems, readAiItemsChange } from '../features/ai/ai-update-items'
 import { aiWritesGate } from '../features/ai/ai-writes-gate'
+import { databaseGate } from '../features/setup/database-gate'
 import { whatIInherited } from '../features/ai/inherited'
 import { openHandovers } from '../features/ai/open-handovers'
 import { readOwnerQuestion, whoOwns } from '../features/ai/who-owns'
@@ -65,7 +66,11 @@ export const aiHandlers = (
   const handle =
     <Value, Input>(name: AiToolName, route: Route<Value, Input>): AiHandler =>
     async (accountId, check, payload) => {
-      const gate = aiToolInfo[name].writes ? aiWritesGate(portsFor(noReason).settings) : undefined
+      const { schema, settings } = portsFor(noReason)
+      const gate = async () => {
+        await databaseGate(schema)()
+        if (aiToolInfo[name].writes) await aiWritesGate(settings)()
+      }
       const envelope = await runRoute(route, accountId, check, payload, gate)
       console.info(JSON.stringify(routeLog(`ai:${name}`, route, envelope)))
       return aiAnswer(envelope)

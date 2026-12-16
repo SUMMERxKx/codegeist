@@ -7,7 +7,7 @@ Handover's development install, and what was observed on it. Facts here come fro
 | | |
 |---|---|
 | App | Handover, `ari:cloud:ecosystem::app/2668b3ed-7b2c-48f9-8da0-f56cb001535b` |
-| Environment | development, app version 4 (4.9.0 since the Rovo agent) |
+| Environment | development, app version 4 (4.10.0 since the fixes after the first Rovo chat) |
 | Site | `one-atlas-fjho.atlassian.net` |
 | Installed in | Jira (installation `89c89ee1-d03d-4156-808a-01bf4c996547`) and Confluence (installation `40f79fd1-c994-490f-a496-b9e52d4b609c`) |
 | Installed on | 2026-12-11 |
@@ -117,7 +117,7 @@ Then:
 
 1. Open **Jira settings → Apps → Handover → Get started**. If **Create sample** can be pressed, press it and wait until the sample line lists the component, 6 work items, the filter, the dashboard and 2 pages. If it is greyed out, the sample is already made.
 2. Open **Apps → Handover**. Under "Who is leaving?", pick yourself and press **Start a handover**. If you already have one, it opens instead. Wait until the scan and the suggestions finish and each tab shows its count.
-3. The plan lists everything you own on the site, not only the sample, and every included row will move to Test Leaver. In each tab, untick **Include** on every row that is not part of the sample, including any project you lead. The sample rows are:
+3. The plan lists everything you own on the site, not only the sample, and every included row will move to Test Leaver. On a version after 4.10.0, press **Include sample rows only**, then check the rows still ticked. Before that, untick **Include** in each tab on every row that is not part of the sample, including any project you lead. The sample rows are:
    - in Jira: the component "Sample Payments API" (as component lead), the work items labelled `handover-sample`, the filter "Sample: team sprint filter" and the dashboard "Sample: team dashboard";
    - in Confluence: the pages "Sample: payments API runbook" and "Sample: team onboarding notes".
 
@@ -179,7 +179,7 @@ C6 had not been deployed to development when this was written. It adds a `jira:i
 
 ### Which request to use
 
-- If Create sample made the offboarding request, use it: "Offboarding: (your name)" in the service project the sample summary names.
+- If Create sample made the offboarding request, use it: "Offboarding: (your name)" in the service project the sample summary names. A request made by a version after 4.10.0 has a reference at the end of its name, such as "(handover-sample-…)".
 - If the sample's request was refused (Get started says "No offboarding request"), use any open request in a service project where you are an agent. Raise one yourself if needed: in the service project, **Create**, any request type, summary "Offboarding: Test Leaver". The panel works on any request in a service project you can open.
 - The internal comment needs you to be an agent in that service project (**Project settings → People**, the Service Desk Team role). Without it the page is still written, and the panel says the link was not added because you are not an agent.
 

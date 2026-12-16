@@ -39,6 +39,10 @@ export const fakeActionLog = (
       failures.answer('add', () => {
         write(entry)
       }),
+    addMany: (entries) =>
+      failures.answer('addMany', () => {
+        entries.forEach(write)
+      }),
     addOnce: (key, entry) =>
       failures.answer('addOnce', () => {
         if (state.keys.has(key)) return

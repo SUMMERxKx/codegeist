@@ -119,6 +119,7 @@ export type ItemsPort = {
     seenBy: Role,
   ) => Promise<number>
   include: (handoverId: string, itemId: string, included: boolean) => Promise<void>
+  includeMany: (handoverId: string, itemIds: string[], included: boolean) => Promise<void>
   note: (handoverId: string, itemId: string, note: string | null) => Promise<void>
   flag: (
     handoverId: string,
