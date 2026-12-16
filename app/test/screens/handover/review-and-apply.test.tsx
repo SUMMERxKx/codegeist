@@ -21,6 +21,7 @@ import {
 import { openAt } from '../ui-kit-bridge'
 import {
   ana,
+  bo,
   confluenceItems,
   handover,
   itemsFor,
@@ -180,6 +181,42 @@ describe('reviewing the plan', () => {
       'That person cannot be assigned work in this project.',
     )
     expect(pickerIn(successorCell(doc(), pay1))?.props['value']).toMatchObject({ value: sam })
+  })
+
+  test('who gets what shows how many people there are, and the rest a page at a time', async () => {
+    const backend = openPlan({
+      getPlan: ok({ ...scannedPlan, review: { ...scannedPlan.review, successorTotal: 3 } }),
+      listSuccessors: ok({
+        successors: [{ accountId: bo, count: 1 }],
+        people: { [bo]: { name: 'Bo Chen', email: 'bo@example.com' } },
+      }),
+    })
+    const doc = await renderScreen(<HandoverApp />)
+    expect(textOf(doc())).toContain('Showing 2 of 3 people who take items.')
+    expect(textOf(doc())).not.toContain('Bo Chen · bo@example.com: 1 item')
+
+    await press(withText(doc(), 'Button', 'Show more people'))
+
+    expect(backend.calls('listSuccessors')).toEqual([
+      ['listSuccessors', { handoverId: handover.id, afterCount: '4', afterAccountId: ana }],
+    ])
+    expect(textOf(doc())).toContain('Ana Silva: 4 items. Bo Chen · bo@example.com: 1 item')
+    expect(textOf(doc())).not.toContain('people who take items')
+  })
+
+  test('when the rest cannot be listed, the screen says why and keeps who it showed', async () => {
+    openPlan({
+      getPlan: ok({ ...scannedPlan, review: { ...scannedPlan.review, successorTotal: 3 } }),
+      listSuccessors: refused('RATE_LIMITED'),
+    })
+    const doc = await renderScreen(<HandoverApp />)
+
+    await press(withText(doc(), 'Button', 'Show more people'))
+
+    expect(textOf(doc())).toContain('Showing 2 of 3 people who take items.')
+    expect(ofType(doc(), 'SectionMessage').map((message) => message.props['title'])).toContain(
+      'Handover could not list more people',
+    )
   })
 
   test('a save that fails says why', async () => {

@@ -1,9 +1,10 @@
 import type { ItemType, StoredItem } from '../../platform/db/items-port'
 import { cannotMove } from '../../shared/cannot-move'
-import { checklistLimit, type PageContent, type SuccessorPart } from './page-content'
+import { checklistLimit, type PageContent } from './page-content'
 import { taskKey, wrapSection } from './page-section'
 import {
   administrationLink,
+  alsoBelowWords,
   checklistHeading,
   checklistIntroWords,
   forWords,
@@ -19,15 +20,18 @@ import {
   nothingLoggedWords,
   notMovedWords,
   outcomeWords,
+  peopleRangeWords,
   resultLogHeading,
   sectionNoteWords,
   statusWords,
   updatedWords,
   usesAdministration,
   whereWords,
+  whoTakesWhatContinuedHeading,
   whoTakesWhatHeading,
 } from './page-words'
 import { escaped, mention, plainLink, smartLink } from './storage'
+import type { SuccessorPart } from './successor-parts'
 
 type Context = StoredItem['context']
 
@@ -119,9 +123,12 @@ const successorPart = ({ accountId, count, items }: SuccessorPart, siteUrl: stri
     count > items.length ? paragraph(escaped(moreItemsWords(count - items.length))) : '',
   ].join('')
 
-const whoTakesWhat = ({ successors, siteUrl }: PageContent) =>
+const whoTakesWhat = ({ successors, successorTotal, siteUrl }: PageContent) =>
   [
     `<h2>${whoTakesWhatHeading}</h2>`,
+    successorTotal > successors.length
+      ? paragraph(escaped(alsoBelowWords(successors.length, successorTotal)))
+      : '',
     successors.length === 0
       ? paragraph(escaped(nobodyChosenWords))
       : successors.map((part) => successorPart(part, siteUrl)).join(''),
@@ -174,6 +181,26 @@ const resultLog = ({ log }: PageContent) =>
           .join('')}</tbody></table>`,
     paragraph(escaped(logKeptWords)),
   ].join('')
+
+export type LaterSuccessors = {
+  number: number
+  parts: SuccessorPart[]
+  from: number
+  total: number
+  siteUrl: string | null
+}
+
+export const renderLaterSection = ({ number, parts, from, total, siteUrl }: LaterSuccessors) =>
+  wrapSection(
+    [
+      `<h2>${whoTakesWhatContinuedHeading}</h2>`,
+      paragraph(
+        `<em>${escaped(`${peopleRangeWords(from, from + parts.length - 1, total)} ${sectionNoteWords}`)}</em>`,
+      ),
+      parts.map((part) => successorPart(part, siteUrl)).join(''),
+    ].join(''),
+    number,
+  )
 
 export const renderSection = (content: PageContent, ticked: Set<string>): string =>
   wrapSection(

@@ -20,6 +20,7 @@ const preparerActions = [
   'listHandovers',
   'getPlan',
   'listItems',
+  'listSuccessors',
   'scanHandover',
   'scanAgain',
   'suggestHandover',
@@ -56,6 +57,7 @@ const payloads: Record<string, unknown> = {
   choosePageSpace: { spaceId: '1' },
   chooseAiWrites: { allowed: 'true' },
   listItems: { handoverId: '1', product: 'jira' },
+  listSuccessors: { handoverId: '1', afterCount: '1', afterAccountId: '712020:sam' },
   editItem: { handoverId: '1', itemId: '1', field: 'note', value: 'x' },
   setDefaultSuccessor: {
     handoverId: '1',

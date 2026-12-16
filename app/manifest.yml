@@ -95,7 +95,7 @@ modules:
       name: What a leaver owns
       function: ai-summary
       actionVerb: GET
-      description: Says what a person owns as found by their latest handover's scan, counted by kind, with who takes what. When they have no handover, says so; Handover has then not looked. Use for questions like "What does Priya Shah own?". It never starts anything.
+      description: Says what a person owns as found by their latest handover's scan, counted by kind, with who takes what. Up to 50 people are named; moreSuccessors counts the rest, who are on the Handover page. When they have no handover, says so; Handover has then not looked. Use for questions like "What does Priya Shah own?". It never starts anything.
       inputs:
         person:
           title: Person
@@ -127,7 +127,7 @@ modules:
       name: What I inherited
       function: ai-my-inheritance
       actionVerb: GET
-      description: Lists the items moved to the person chatting by finished handovers, newest first, with whom each came from. Use for "What did I inherit?".
+      description: Lists the items handovers have moved to the person chatting, newest first, with whom each came from. Use for "What did I inherit?".
       inputs: {}
     - key: handover-start
       name: Start a handover

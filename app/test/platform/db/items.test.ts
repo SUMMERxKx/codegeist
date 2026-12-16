@@ -195,15 +195,17 @@ describe('items in item', () => {
     sql.answer(
       [{ mode: 'auto', included: 1, status: 'planned', chosen: 1, flagged: 0, found: '4' }],
       [{ chosen_account_id: '712020:sam', found: 4n }],
+      [{ found: '51' }],
     )
     const items = itemsIn(sql)
 
     await expect(items.tally('9', 'admin')).resolves.toEqual([
       { mode: 'auto', included: true, status: 'planned', chosen: true, flagged: false, count: 4 },
     ])
-    await expect(items.successors('9', 'admin')).resolves.toEqual([
+    await expect(items.successors('9', 'admin', null)).resolves.toEqual([
       { accountId: '712020:sam', count: 4 },
     ])
+    await expect(items.countSuccessors('9', 'admin')).resolves.toBe(51)
   })
 
   test('each change names the handover and the item, after the values it sets', async () => {

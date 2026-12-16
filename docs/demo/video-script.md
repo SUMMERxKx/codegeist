@@ -74,9 +74,9 @@ Planned edit: about 3:45, including screen pauses. The timings are recording tar
 
 **On screen:** The handover page is written and apply progresses. I show actual result labels, then open the sample filter and runbook in their products to show Test Leaver as owner. I label any time cut “Apply continued”.
 
-**Spoken:** “Handover writes the record, then applies the approved transfers as me. It checks ownership before each change and reads the result back. Here is the filter's new owner in Jira. Here is the runbook's new owner in Confluence. Anything refused stays visible with its reason.”
+**Spoken:** “Handover writes the page first, then applies the approved transfers as me. It checks ownership before each change and reads the result back. Here is the filter's new owner in Jira. Here is the runbook's new owner in Confluence. Anything refused stays visible with its reason.”
 
-**Set up first:** I have rehearsed these transfers with the required product permissions. I show the real outcome, including any failure. I do not imply that elapsed time equals the edited scene length.
+**Set up first:** A space for handover pages is chosen and the page write has succeeded in this take. A failed page write does not stop the transfers, so I check the page before using the first spoken sentence. I have rehearsed these transfers with the required product permissions. I show the real outcome, including any failure. I do not imply that elapsed time equals the edited scene length.
 
 **Judging focus:** Technological Implementation and Presentation. I show the result in the source products.
 

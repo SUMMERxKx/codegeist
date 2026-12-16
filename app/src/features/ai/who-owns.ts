@@ -24,6 +24,7 @@ export type OwnedHandover = {
   kinds: KindCount[]
   states: StateCounts
   successors: (PersonOut & { items: number })[]
+  moreSuccessors: number
   hiddenFromYou: number
 }
 
@@ -105,6 +106,7 @@ export const whoOwns = async (
         ...labelled(people, accountId),
         items: count,
       })),
+      moreSuccessors: plan.review.successorTotal - plan.review.successors.length,
       hiddenFromYou: plan.hidden,
     },
   }

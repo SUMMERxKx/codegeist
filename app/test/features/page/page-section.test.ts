@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import {
+  dropSectionsAfter,
   findSection,
-  replaceSection,
+  putSection,
   taskKey,
   tickedIn,
   wrapSection,
@@ -43,7 +44,7 @@ describe('Handover’s own section of the page', () => {
     const edited =
       '<ac:structured-macro ac:name="excerpt" ac:schema-version="1" ac:macro-id="abc"><ac:parameter ac:name="hidden">false</ac:parameter><ac:parameter ac:name="name">handover</ac:parameter><ac:rich-text-body><p>old</p></ac:rich-text-body></ac:structured-macro>'
 
-    expect(replaceSection(`<p>a</p>${edited}`, section)).toBe(`<p>a</p>${section}`)
+    expect(putSection(`<p>a</p>${edited}`, 1, section)).toBe(`<p>a</p>${section}`)
   })
 
   test('another excerpt, or one only mentioning the name in its body, is not Handover’s', () => {
@@ -58,13 +59,13 @@ describe('Handover’s own section of the page', () => {
   test('replacing keeps everything outside the section exactly as it was', () => {
     const body = `<p>Above &amp; beyond</p>${wrapSection('<p>old</p>')}<h2>Notes</h2><p>Below</p>`
 
-    expect(replaceSection(body, section)).toBe(
+    expect(putSection(body, 1, section)).toBe(
       `<p>Above &amp; beyond</p>${section}<h2>Notes</h2><p>Below</p>`,
     )
   })
 
   test('a page without the section gets it at the top, with the rest kept', () => {
-    expect(replaceSection('<p>Only notes</p>', section)).toBe(`${section}<p>Only notes</p>`)
+    expect(putSection('<p>Only notes</p>', 1, section)).toBe(`${section}<p>Only notes</p>`)
   })
 
   test('a stray closing tag is ignored', () => {
@@ -72,6 +73,51 @@ describe('Handover’s own section of the page', () => {
       start: 22,
       end: 22 + section.length,
     })
+  })
+})
+
+describe('the further sections of a large plan', () => {
+  const second = wrapSection('<p>second</p>', 2)
+  const third = wrapSection('<p>third</p>', 3)
+
+  test('each is a named excerpt of its own, never taken for the summary', () => {
+    expect(second).toContain('<ac:parameter ac:name="name">handover-2</ac:parameter>')
+    expect(findSection(second)).toBeUndefined()
+    expect(findSection(`${section}${second}`, 2)).toEqual({
+      start: section.length,
+      end: section.length + second.length,
+    })
+  })
+
+  test('a new one goes after the one before it, above what people wrote below', () => {
+    const body = `<p>Above</p>${section}<p>Notes</p>`
+
+    const withSecond = putSection(body, 2, second)
+
+    expect(withSecond).toBe(`<p>Above</p>${section}${second}<p>Notes</p>`)
+    expect(putSection(withSecond, 3, third)).toBe(
+      `<p>Above</p>${section}${second}${third}<p>Notes</p>`,
+    )
+  })
+
+  test('one already there is replaced where people moved it', () => {
+    const body = `${section}<p>Notes</p>${second}<p>End</p>`
+    const updated = wrapSection('<p>new</p>', 2)
+
+    expect(putSection(body, 2, updated)).toBe(`${section}<p>Notes</p>${updated}<p>End</p>`)
+  })
+
+  test('without the one before it, it goes after the closest earlier one, or at the top', () => {
+    expect(putSection(`${section}<p>Notes</p>`, 3, third)).toBe(`${section}${third}<p>Notes</p>`)
+    expect(putSection('<p>Notes</p>', 2, second)).toBe(`${second}<p>Notes</p>`)
+  })
+
+  test('those a smaller plan no longer needs are removed, and nothing else', () => {
+    const body = `${section}${second}<p>Notes</p>${third}<p>End</p>`
+
+    expect(dropSectionsAfter(body, 2)).toBe(`${section}${second}<p>Notes</p><p>End</p>`)
+    expect(dropSectionsAfter(body, 1)).toBe(`${section}<p>Notes</p><p>End</p>`)
+    expect(dropSectionsAfter(body, 3)).toBe(body)
   })
 })
 

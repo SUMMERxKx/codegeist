@@ -21,12 +21,12 @@ import {
   searchWords,
   throughAiMoreWords,
   throughAiTitle,
-  whoGetsWhatWords,
   wordsForError,
 } from '../ui/messages'
 import { useSteps } from '../ui/use-steps'
 import { SendBackDialog } from './send-back-dialog'
 import { StepBanner } from './step-banner'
+import { WhoGetsWhat } from './who-gets-what'
 
 type Props = { plan: Plan; onChecked: () => void; onApproved: () => void; onSentBack: () => void }
 
@@ -125,7 +125,7 @@ export const ApproveSection = ({ plan, onChecked, onApproved, onSentBack }: Prop
               <Text>{blockersWords(plan.review.states)}</Text>
             </SectionMessage>
           )}
-          <Text>Who gets what: {whoGetsWhatWords(plan.review.successors, plan.review.people)}</Text>
+          <WhoGetsWhat plan={plan} />
           <Text>{approveWords}</Text>
           <Text>{pageVersionNoteWords}</Text>
           <Inline space="space.100">

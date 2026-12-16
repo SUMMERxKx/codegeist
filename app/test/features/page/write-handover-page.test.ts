@@ -322,6 +322,170 @@ describe('updating the handover page', () => {
   })
 })
 
+describe('a plan with more people than one section holds', () => {
+  const personId = (index: number) => `712020:person-${String(index).padStart(3, '0')}`
+
+  const largeSite = async (people: number) => {
+    const prepared = await pageSite()
+    const { site, ref } = prepared
+    const refIds = Array.from({ length: people }, (_, index) => `large-${index}`)
+    await site.items.save(
+      ref.handoverId,
+      'admin',
+      refIds.map((refId) => ({
+        itemType: 'filter',
+        product: 'jira',
+        mode: 'auto',
+        refId,
+        title: refId,
+        url: null,
+        context: {},
+      })),
+    )
+    for (const [index, refId] of refIds.entries()) {
+      const row = site.items.state.rows.find((item) => item.refId === refId)
+      await site.items.choose(ref.handoverId, row?.id ?? '', personId(index))
+    }
+    return prepared
+  }
+
+  const peopleOn = (site: DevSite) =>
+    [...bodyOf(site).matchAll(/<h3>For <ac:link><ri:user ri:account-id="([^"]+)"/g)].map(
+      ([, accountId]) => accountId,
+    )
+
+  const everyone = (people: number) => [
+    ana,
+    ...Array.from({ length: people }, (_, index) => personId(index)),
+  ]
+
+  const slice = ({ site, ref }: ApplySite) => writeHandoverPage(site, approver, ref)
+
+  const sliceCuttingTime = 4_000
+
+  test('mentions every one of them once, most items first, above the team’s notes', async () => {
+    const prepared = await largeSite(120)
+
+    expect(lastOf(await write(prepared))).toEqual({ state: 'done', done: 4, total: 4 })
+
+    const body = bodyOf(prepared.site)
+    expect(peopleOn(prepared.site)).toEqual(everyone(120))
+    expect(body).toContain('121 people take items. The first 50 are here')
+    expect(body).toContain('People 51 to 100 of 121.')
+    expect(body).toContain('People 101 to 121 of 121.')
+    expect(body.endsWith('outside its own section.</p>')).toBe(true)
+  })
+
+  test('is written over several slices, the summary last, and each slice carries on', async () => {
+    const prepared = await largeSite(120)
+    prepared.site.clock.tickMs = sliceCuttingTime
+
+    expect(await slice(prepared)).toEqual({ state: 'running', done: 2, total: 4 })
+    expect(peopleOn(prepared.site)).toEqual(everyone(120).slice(50, 100))
+    expect(bodyOf(prepared.site)).toContain('Handover is writing this section.')
+    expect(lastOf(await write(prepared))).toEqual({ state: 'done', done: 4, total: 4 })
+    expect(peopleOn(prepared.site)).toEqual(everyone(120))
+  })
+
+  test('adds the request’s internal note after the last section', async () => {
+    const prepared = await largeSite(60)
+    await prepared.site.handovers.linkRequest(prepared.ref.handoverId, 'ITH-1')
+    prepared.site.clock.tickMs = sliceCuttingTime
+
+    const steps = await write(prepared)
+
+    expect(steps.at(-1)).toEqual({ state: 'done', done: 4, total: 4 })
+    expect(peopleOn(prepared.site)).toEqual(everyone(60))
+  })
+
+  test('starts its sections again when the plan changed between slices', async () => {
+    const prepared = await largeSite(120)
+    const { site, ref } = prepared
+    site.clock.tickMs = sliceCuttingTime
+    await slice(prepared)
+    const moved = site.items.state.rows.find(({ successor }) => successor === personId(70))
+    await site.items.choose(ref.handoverId, moved?.id ?? '', personId(5))
+
+    await write(prepared)
+
+    expect(peopleOn(site)).toHaveLength(120)
+    expect(new Set(peopleOn(site))).toEqual(
+      new Set(everyone(120).filter((accountId) => accountId !== personId(70))),
+    )
+  })
+
+  test('starts its sections again when an unfinished write is picked up after items moved', async () => {
+    const prepared = await largeSite(120)
+    const { site, ref } = prepared
+    site.clock.tickMs = sliceCuttingTime
+    await slice(prepared)
+    site.clock.tickMs = 0
+    const item = site.items.state.rows.find(({ successor }) => successor === personId(70))
+    await site.items.record(ref.handoverId, item?.id ?? '', {
+      status: 'applied',
+      reason: null,
+      previousOwner: null,
+    })
+    await site.actionLog.add({
+      handoverId: ref.handoverId,
+      itemId: item?.id ?? null,
+      actor: approver.accountId,
+      action: 'move',
+      result: 'applied',
+      from: null,
+      to: personId(70),
+      detail: null,
+    })
+
+    await write(prepared)
+
+    expect(bodyOf(site).match(/· moved/g)).toHaveLength(1)
+  })
+
+  test('starts again on the new page when the page was deleted between slices', async () => {
+    const prepared = await largeSite(120)
+    const { site } = prepared
+    site.clock.tickMs = sliceCuttingTime
+    await slice(prepared)
+    site.confluence.state.pages = site.confluence.state.pages.filter(
+      (page) => !page.title.startsWith('Handover HO-'),
+    )
+
+    await write(prepared)
+
+    expect(peopleOn(site)).toEqual(everyone(120))
+  })
+
+  test('a later plan with fewer people drops the sections it no longer needs', async () => {
+    const prepared = await largeSite(120)
+    const { site } = prepared
+    await write(prepared)
+    for (const row of site.items.state.rows) {
+      if (row.successor?.startsWith('712020:person-')) row.included = false
+    }
+
+    await write(prepared)
+
+    expect(peopleOn(site)).toEqual([ana])
+    expect(bodyOf(site).match(/ac:name="excerpt"/g)).toHaveLength(1)
+    expect(bodyOf(site)).not.toContain('people take items')
+    expect(bodyOf(site)).toContain('<h2>Notes from the team</h2>')
+  })
+
+  test('someone saving the page meanwhile keeps their edit', async () => {
+    const prepared = await largeSite(120)
+    const { site } = prepared
+    await write(prepared)
+    const page = theOnlyPage(site)
+    page.body = `${page.body ?? ''}<p>Ours.</p>`
+    site.confluence.failNext('writePageBody', 'conflict')
+
+    expect(lastOf(await write(prepared))).toMatchObject({ state: 'done' })
+    expect(peopleOn(site)).toEqual(everyone(120))
+    expect(bodyOf(site).endsWith('<p>Ours.</p>')).toBe(true)
+  })
+})
+
 describe('when the page cannot be written', () => {
   test('with no space chosen, nothing is written and the step says to choose one', async () => {
     const prepared = await pageSite()

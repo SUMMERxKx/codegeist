@@ -6,9 +6,10 @@ import { migrate } from '../../src/entry/jobs'
 import { handler } from '../../src/entry/resolvers'
 import type { Plan } from '../../src/features/handover/get-plan'
 import type { ItemsAnswer, PlannedItem } from '../../src/features/handover/list-items'
+import type { SuccessorsAnswer } from '../../src/features/handover/list-successors'
 import type { StartAnswer } from '../../src/features/handover/start-handover'
 import { prepareHandoversKey } from '../../src/platform/atlassian/app-permission'
-import type { Product } from '../../src/platform/db/items-port'
+import type { Product, SuccessorCount } from '../../src/platform/db/items-port'
 import type { Envelope } from '../../src/shared/pipeline'
 import type { Step } from '../../src/shared/step'
 import { devSite, siteAdmin } from '../fakes/dev-site'
@@ -81,13 +82,17 @@ export const ai = (name: AiToolName, payload: unknown = {}): Promise<AiAnswer> =
 export const aiValue = async <T>(name: AiToolName, payload: unknown = {}): Promise<T> =>
   value(ai(name, payload) as Promise<Envelope<T>>)
 
-export const drain = async (name: string, payload: unknown = {}): Promise<Step> => {
-  for (let slice = 0; slice < 300; slice += 1) {
+export const slicesOf = async (name: string, payload: unknown = {}): Promise<number> => {
+  for (let slice = 1; slice <= 300; slice += 1) {
     const step = await call<Step>(name, payload)
-    if (step.state === 'done') return step
+    if (step.state === 'done') return slice
     expect(step.state).toBe('running')
   }
   throw new Error(`${name} did not finish`)
+}
+
+export const drain = async (name: string, payload: unknown = {}): Promise<void> => {
+  await slicesOf(name, payload)
 }
 
 export const start = (leaverAccountId = admin, requestKey?: string): Promise<StartAnswer> =>
@@ -108,6 +113,22 @@ export const items = async (handoverId: string): Promise<PlannedItem[]> => {
       all.push(...page.items)
       after = page.next
     } while (after)
+  }
+  return all
+}
+
+export const successors = async (handoverId: string): Promise<SuccessorCount[]> => {
+  const { review } = await plan(handoverId)
+  const all = [...review.successors]
+  while (all.length < review.successorTotal) {
+    const last = all.at(-1)
+    const page: SuccessorsAnswer = await call('listSuccessors', {
+      handoverId,
+      afterCount: String(last?.count),
+      afterAccountId: last?.accountId,
+    })
+    if (page.successors.length === 0) throw new Error('The successor list ended early')
+    all.push(...page.successors)
   }
   return all
 }

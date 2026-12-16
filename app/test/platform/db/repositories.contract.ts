@@ -6,7 +6,8 @@ import type {
   NewLogEntry,
 } from '../../../src/platform/db/action-log-port'
 import type { HandoversPort, NewHandover } from '../../../src/platform/db/handovers-port'
-import type { ItemRow, ItemsPort } from '../../../src/platform/db/items-port'
+import { successorPageSize } from '../../../src/platform/db/items'
+import type { ItemRow, ItemsPort, SuccessorCount } from '../../../src/platform/db/items-port'
 import type { SampleRecordsPort } from '../../../src/platform/db/sample-records-port'
 import type { SettingsPort } from '../../../src/platform/db/settings-port'
 import type { StepKey, StepStatesPort } from '../../../src/platform/db/step-states-port'
@@ -426,7 +427,7 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await expect(items.get(handoverId, idOf('3'), 'admin')).resolves.toMatchObject({
         successor: null,
       })
-      await expect(items.successors(handoverId, 'preparer')).resolves.toEqual([
+      await expect(items.successors(handoverId, 'preparer', null)).resolves.toEqual([
         { accountId: '712020:sam', count: 2 },
       ])
       const counted = async (seenBy: 'admin' | 'preparer') =>
@@ -867,10 +868,58 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await repositories.items.choose(handoverId, d, '712020:bo')
       await repositories.items.include(handoverId, d, false)
 
-      await expect(repositories.items.successors(handoverId, 'admin')).resolves.toEqual([
+      await expect(repositories.items.successors(handoverId, 'admin', null)).resolves.toEqual([
         { accountId: '712020:sam', count: 2 },
         { accountId: '712020:ana', count: 1 },
       ])
+      await expect(repositories.items.countSuccessors(handoverId, 'admin')).resolves.toBe(2)
+    })
+
+    test('who gets what is read a page at a time, and reaches every successor once', async () => {
+      const repositories = await make()
+      const people = Array.from(
+        { length: 2 * successorPageSize + 3 },
+        (_, index) => `712020:person-${String(index).padStart(3, '0')}`,
+      )
+      const { handoverId, itemIds } = await savedItems(
+        repositories,
+        people.slice(0, 100).map((_, index) => String(index)),
+      )
+      await repositories.items.save(
+        handoverId,
+        'admin',
+        people.slice(0, 5).map((_, index) => page(String(index))),
+      )
+      const pages = await repositories.items.list(handoverId, 'confluence', null, 'admin')
+      const all = [...itemIds, ...pages.map(({ id }) => id)]
+      for (const [index, itemId] of all.entries()) {
+        await repositories.items.choose(handoverId, itemId, people[index % people.length] ?? '')
+      }
+
+      const read: SuccessorCount[] = []
+      const sizes: number[] = []
+      let after: SuccessorCount | null = null
+      do {
+        const found: SuccessorCount[] = await repositories.items.successors(
+          handoverId,
+          'admin',
+          after,
+        )
+        read.push(...found)
+        sizes.push(found.length)
+        after = found.length === successorPageSize ? (found.at(-1) ?? null) : null
+      } while (after)
+
+      expect(sizes).toEqual([successorPageSize, successorPageSize, 3])
+      expect(read.slice(0, 3)).toEqual([
+        { accountId: people[0], count: 2 },
+        { accountId: people[1], count: 2 },
+        { accountId: people[2], count: 1 },
+      ])
+      expect(read.map(({ accountId }) => accountId)).toEqual(people)
+      await expect(repositories.items.countSuccessors(handoverId, 'admin')).resolves.toBe(
+        people.length,
+      )
     })
 
     test('a successor’s items are their included automatic items, by kind then id, up to the limit', async () => {

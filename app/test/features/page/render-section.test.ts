@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { checklistLimit, type PageContent } from '../../../src/features/page/page-content'
 import { pageTitle } from '../../../src/features/page/page-words'
-import { renderSection } from '../../../src/features/page/render-section'
+import { renderLaterSection, renderSection } from '../../../src/features/page/render-section'
 import { taskKey } from '../../../src/features/page/page-section'
 import type { LogAction, LogResult } from '../../../src/platform/db/action-log-port'
 import type { ItemType, StoredItem } from '../../../src/platform/db/items-port'
@@ -42,6 +42,7 @@ const content = (changes: Partial<PageContent> = {}): PageContent => ({
   progress: { done: 0, total: 0 },
   approvedBy: null,
   successors: [],
+  successorTotal: changes.successors?.length ?? 0,
   checklist: [],
   log: [],
   siteUrl: site,
@@ -161,6 +162,35 @@ describe('who takes what', () => {
       '<p>And 100 items more, listed on this handover&#39;s plan in Handover.</p>',
     )
     expect(body).not.toContain('Secret title')
+  })
+
+  test('a plan with more people than the section holds says how many there are and where the rest is', () => {
+    const body = render({
+      successors: [{ accountId: 'a', count: 1, items: [item('filter')] }],
+      successorTotal: 51,
+    })
+
+    expect(body).toContain(
+      '<p>51 people take items. The first 1 are here, and the rest follow below the result log.</p>',
+    )
+    expect(render({ successors: [{ accountId: 'a', count: 1, items: [] }] })).not.toContain(
+      'people take items',
+    )
+  })
+
+  test('a further section names its people and which of them they are', () => {
+    const part = (accountId: string) => ({ accountId, count: 1, items: [item('filter')] })
+    const later = { number: 2, from: 51, siteUrl: site }
+
+    const body = renderLaterSection({ ...later, parts: [part('a'), part('b')], total: 120 })
+
+    expect(body).toContain('<ac:parameter ac:name="name">handover-2</ac:parameter>')
+    expect(body).toContain('<h2>Who takes what, continued</h2>')
+    expect(body).toContain('People 51 to 52 of 120.')
+    expect(body.match(/<h3>For /g)).toHaveLength(2)
+    expect(renderLaterSection({ ...later, parts: [part('a')], total: 51 })).toContain(
+      'Person 51 of 51.',
+    )
   })
 
   test('without the site address, links stay relative and plain', () => {

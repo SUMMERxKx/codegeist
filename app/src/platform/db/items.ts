@@ -14,7 +14,7 @@ import { sqlText } from './sql-text'
 export const itemPageSize = 100
 const kindLimit = 200
 const tallyLimit = 200
-export const successorLimit = 50
+export const successorPageSize = 50
 
 const limits = { refId: 255, title: 512, url: 1024, note: 1000 }
 
@@ -63,6 +63,9 @@ const placeholders = (count: number, each: string) =>
 const id = 'CAST(? AS SIGNED)'
 
 const oneItem = `handover_id = ${id} AND id = ${id}`
+
+const handedOver = `handover_id = ${id} AND included = 1 AND mode = 'auto'
+             AND chosen_account_id IS NOT NULL`
 
 const clearedRefusal = "error_code = IF(status = 'planned', NULL, error_code)"
 
@@ -228,19 +231,35 @@ export const itemsIn = (sql: SqlPort): ItemsPort => {
         flagged: Number(row['flagged']) === 1,
         count: Number(row['found']),
       })),
-    successors: async (handoverId, seenBy) =>
+    successors: async (handoverId, seenBy, after) =>
       (
         await sql.select(
           `SELECT chosen_account_id, COUNT(*) AS found FROM item
-           WHERE handover_id = ${id} AND included = 1 AND mode = 'auto'
-             AND chosen_account_id IS NOT NULL AND ${seen}
-           GROUP BY chosen_account_id ORDER BY found DESC, chosen_account_id LIMIT ${successorLimit}`,
-          [handoverId, seenBy],
+           WHERE ${handedOver} AND ${seen}
+           GROUP BY chosen_account_id
+           HAVING found < CAST(? AS SIGNED)
+             OR (found = CAST(? AS SIGNED) AND chosen_account_id > ?)
+           ORDER BY found DESC, chosen_account_id LIMIT ${successorPageSize}`,
+          [
+            handoverId,
+            seenBy,
+            String(after?.count ?? Number.MAX_SAFE_INTEGER),
+            String(after?.count ?? Number.MAX_SAFE_INTEGER),
+            after?.accountId ?? '',
+          ],
         )
       ).map((row): SuccessorCount => ({
         accountId: sqlText(row['chosen_account_id']),
         count: Number(row['found']),
       })),
+    countSuccessors: async (handoverId, seenBy) => {
+      const [row] = await sql.select(
+        `SELECT COUNT(DISTINCT chosen_account_id) AS found FROM item
+         WHERE ${handedOver} AND ${seen} LIMIT 1`,
+        [handoverId, seenBy],
+      )
+      return Number(row?.['found'] ?? 0)
+    },
     forSuccessor: async (handoverId, accountId, limit) =>
       (
         await sql.select(

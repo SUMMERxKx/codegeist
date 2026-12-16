@@ -11,6 +11,7 @@ import { getPlan } from '../features/handover/get-plan'
 import { readHandoverRef } from '../features/handover/handover-ref'
 import { listHandovers } from '../features/handover/list-handovers'
 import { listItems, readItemsPage } from '../features/handover/list-items'
+import { listSuccessors, readSuccessorsPage } from '../features/handover/list-successors'
 import { readLeaverChoice, startHandover } from '../features/handover/start-handover'
 import { writeHandoverPage } from '../features/page/write-handover-page'
 import { getRequestPanel } from '../features/request/get-request-panel'
@@ -208,6 +209,16 @@ export const handlers = (ports: () => RoutePorts): [string, Handler][] => {
       readInput: readItemsPage,
       run: (caller, page) => listItems(ports(), caller, page),
       summarize: ({ items }) => ({ listed: items.length }),
+    }),
+  )
+
+  serve(
+    'listSuccessors',
+    defineRoute({
+      access: 'preparer',
+      readInput: readSuccessorsPage,
+      run: (caller, page) => listSuccessors(ports(), caller, page),
+      summarize: ({ successors }) => ({ listed: successors.length }),
     }),
   )
 
