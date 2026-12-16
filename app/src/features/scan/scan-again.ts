@@ -1,3 +1,4 @@
+import { holdPlan } from '../../platform/steps/hold-plan'
 import type { StepDeps } from '../../platform/steps/run-slice'
 import { restartSteps } from '../../platform/steps/restart-steps'
 import type { HandoversPort } from '../../platform/db/handovers-port'
@@ -14,13 +15,14 @@ export const scanAgain = async (
   ports: StepDeps & { handovers: HandoversPort },
   caller: Caller,
   { handoverId }: HandoverRef,
-): Promise<ScanAgainAnswer> => {
-  const handover = await handoverFor(ports.handovers, caller, handoverId)
-  mustBePreparing(handover)
-  const keys = [scanStepKey(handoverId), suggestStepKey(handoverId)]
-  return {
-    restarted: await restartSteps(ports, keys, async () => {
-      await ports.handovers.move(handoverId, handover.status, 'scanning')
-    }),
-  }
-}
+): Promise<ScanAgainAnswer> =>
+  holdPlan(ports, handoverId, async () => {
+    const handover = await handoverFor(ports.handovers, caller, handoverId)
+    mustBePreparing(handover)
+    const keys = [scanStepKey(handoverId), suggestStepKey(handoverId)]
+    return {
+      restarted: await restartSteps(ports, keys, async () => {
+        await ports.handovers.move(handoverId, handover.status, 'scanning')
+      }),
+    }
+  })

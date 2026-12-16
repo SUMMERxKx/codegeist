@@ -42,7 +42,7 @@
       "_links": {}
     }
   },
-  "GET /wiki/api/v2/pages?space-id=98305&title=Runbook%3A%20payments&limit=5": {
+  "GET /wiki/api/v2/pages?space-id=98305&title=Runbook%3A%20payments&body-format=storage&limit=5": {
     "status": 200,
     "body": {
       "results": [
@@ -51,7 +51,10 @@
           "title": "Runbook: payments",
           "spaceId": "98305",
           "status": "current",
-          "ownerId": "712020:aaaaaaaa-0000-4000-8000-000000000002"
+          "ownerId": "712020:aaaaaaaa-0000-4000-8000-000000000002",
+          "body": {
+            "storage": { "representation": "storage", "value": "<p>How payments run.</p>" }
+          }
         }
       ],
       "_links": {}

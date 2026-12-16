@@ -35,13 +35,12 @@ export const stepStatesIn = (sql: SqlPort): StepStatesPort => ({
       processed: Number(row['processed']),
     }
   },
-  save: async (key, owner, saved) => {
-    await sql.change(
+  save: async (key, owner, saved) =>
+    (await sql.change(
       `UPDATE step_state SET cursor_json = ?, done = ?, processed = ?, updated_at = CURRENT_TIMESTAMP(3)
        WHERE ${byKey} AND lease_owner = ? LIMIT 1`,
       [JSON.stringify(saved.cursor), saved.done, saved.processed, ...keyOf(key), owner],
-    )
-  },
+    )) > 0,
   release: async (key, owner) => {
     await sql.change(
       `UPDATE step_state SET lease_owner = NULL, lease_until = NULL

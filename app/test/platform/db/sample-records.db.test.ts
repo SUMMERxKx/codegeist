@@ -57,7 +57,13 @@ test('asking whether a plan holds sample rows reads no item on a site that never
 test('with a sample, only the items it recorded are read, not the whole plan', async () => {
   const samples = sampleRecordsIn(tidbSql(database.connection))
   for (const [seq, refId] of ['3', '4', '90001'].entries()) {
-    await samples.begin({ seq, objectType: 'work_item', parentRef: 'PAY', createdBy: 'me' })
+    await samples.begin({
+      seq,
+      objectType: 'work_item',
+      parentRef: 'PAY',
+      createdBy: 'me',
+      marker: '0a1b2c3d4e5f',
+    })
     await samples.markCreated(seq, refId)
   }
 

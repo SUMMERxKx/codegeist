@@ -43,7 +43,10 @@ vi.mock('../../src/platform/atlassian/product-ports-as-user', () => ({
 }))
 
 vi.mock('../../src/shared/clock', () => ({
-  systemClock: { now: () => site().clock.now() },
+  systemClock: {
+    now: () => site().clock.now(),
+    pause: (ms: number) => site().clock.pause(ms),
+  },
 }))
 
 vi.stubGlobal('__forge_runtime__', {

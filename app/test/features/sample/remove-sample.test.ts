@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { sampleLabel } from '../../../src/features/sample/sample-objects'
 import { getSampleSummary } from '../../../src/features/sample/sample-summary'
 import type { DevSite } from '../../fakes/dev-site'
 import { siteAdmin } from '../../fakes/dev-site'
@@ -137,7 +138,9 @@ describe('removing the sample', () => {
 
     expect(first).toMatchObject({ state: 'running', total: 12 })
     expect(lastOf(rest)).toEqual({ state: 'done', done: 12, total: 12 })
-    expect(productObjects(site).workItems.filter(({ labels }) => labels.length > 0)).toEqual([])
+    expect(
+      productObjects(site).workItems.filter(({ labels }) => labels.includes(sampleLabel)),
+    ).toEqual([])
   })
 
   test('a crash after a delete, before its record closed, finishes on the next slice', async () => {
@@ -309,10 +312,13 @@ describe('removing the sample', () => {
   test('an object whose making crashed is found and removed', async () => {
     const site = await readySite()
     const markCreated = site.sampleRecords.markCreated.bind(site.sampleRecords)
-    vi.spyOn(site.sampleRecords, 'markCreated').mockImplementation((seq, refId) =>
-      seq === 8 ? Promise.reject(new Error('Forge function timed out')) : markCreated(seq, refId),
-    )
+    const crash = vi
+      .spyOn(site.sampleRecords, 'markCreated')
+      .mockImplementation((seq, refId) =>
+        seq === 8 ? Promise.reject(new Error('Forge function timed out')) : markCreated(seq, refId),
+      )
     await expect(untilSettled(() => makeSlice(site))).rejects.toThrow('timed out')
+    crash.mockRestore()
 
     await untilSettled(() => removeSlice(site))
 
@@ -322,7 +328,52 @@ describe('removing the sample', () => {
     expect(recordsOf(site).find(({ seq }) => seq === 8)?.status).toBe('removed')
   })
 
-  test('a record begun but never made is closed with nothing to delete', async () => {
+  test('what an interrupted attempt made is found later by its reference and removed', async () => {
+    const site = await readySite()
+    const findFilters = vi.spyOn(site.jira, 'findFilters').mockResolvedValue([])
+    const markCreated = site.sampleRecords.markCreated.bind(site.sampleRecords)
+    const crash = vi
+      .spyOn(site.sampleRecords, 'markCreated')
+      .mockImplementation((seq, refId) =>
+        seq === 8 ? Promise.reject(new Error('timed out')) : markCreated(seq, refId),
+      )
+    await expect(untilSettled(() => makeSlice(site))).rejects.toThrow('timed out')
+    crash.mockRestore()
+    await untilSettled(() => removeSlice(site))
+    await expect(getSampleSummary(site)).resolves.toMatchObject({
+      unresolved: [{ type: 'filter', count: 1 }],
+    })
+    findFilters.mockRestore()
+
+    site.jira.failNext('deleteFilter', 'not-allowed')
+    await untilSettled(() => removeSlice(site))
+    await expect(getSampleSummary(site)).resolves.toMatchObject({
+      unresolved: [{ type: 'filter', count: 1 }],
+    })
+    await untilSettled(() => removeSlice(site))
+
+    await expect(getSampleSummary(site)).resolves.toMatchObject({ made: [], unresolved: [] })
+    expect(site.jira.state.filters.map(({ name }) => name)).not.toContain(
+      'Sample: team sprint filter',
+    )
+  })
+
+  test('a sample made before objects carried a reference is removed by its recorded ids', async () => {
+    const site = await readySite()
+    await untilSettled(() => makeSlice(site))
+    for (const row of site.sampleRecords.state.rows) row.marker = null
+    for (const item of site.jira.state.workItems) item.labels = []
+
+    await untilSettled(() => removeSlice(site))
+
+    await expect(getSampleSummary(site)).resolves.toMatchObject({
+      made: [],
+      refused: [],
+      unresolved: [],
+    })
+  })
+
+  test('a record nothing was found for stays unresolved and deletes nothing', async () => {
     const site = await readySite()
     site.jira.failNext('createComponent', 'consent-required')
     await expect(makeSlice(site)).rejects.toMatchObject({ name: 'NEEDS_AUTHENTICATION_ERR' })
@@ -331,8 +382,12 @@ describe('removing the sample', () => {
     await expect(removeSlice(site)).resolves.toEqual({ state: 'done', done: 1, total: 1 })
     expect(order).toEqual([])
     expect(recordsOf(site)).toEqual([
-      { seq: 1, objectType: 'component', status: 'removed', refId: null },
+      { seq: 1, objectType: 'component', status: 'unresolved', refId: null },
     ])
+    await expect(getSampleSummary(site)).resolves.toMatchObject({
+      finished: true,
+      unresolved: [{ type: 'component', count: 1, name: 'Sample Payments API' }],
+    })
   })
 
   test('records left without a saved plan are still removed by their ids', async () => {

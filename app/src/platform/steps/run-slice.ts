@@ -9,12 +9,21 @@ export type SliceResult<Cursor> = {
   done: number
   total: number
   finished: boolean
+  pauseSeconds?: number
 }
+
+// Saves the place in the middle of a slice. It throws when the place could not be saved, so a
+// product call that must be remembered is never made after it fails.
+export type Checkpoint<Cursor> = (cursor: Cursor) => Promise<void>
 
 export type StepJob<Cursor> = {
   key: StepKey
   begin: (saved: SavedStep | undefined) => Promise<Cursor>
-  slice: (cursor: Cursor, hasTime: () => boolean) => Promise<SliceResult<Cursor>>
+  slice: (
+    cursor: Cursor,
+    hasTime: () => boolean,
+    checkpoint: Checkpoint<Cursor>,
+  ) => Promise<SliceResult<Cursor>>
 }
 
 export type StepDeps = { steps: StepStatesPort; clock: Clock }
@@ -29,11 +38,16 @@ const pauseSecondsFor = (error: AppError): number | undefined => {
   return undefined
 }
 
+const pausedFor = (seconds: number, now: number): Step => ({
+  state: 'paused',
+  until: new Date(now + seconds * 1000).toISOString(),
+})
+
 const outcomeOf = (error: unknown, now: number): Step => {
   if (!(error instanceof AppError)) throw error
   const pause = pauseSecondsFor(error)
   if (pause === undefined) return { state: 'failed', code: error.code }
-  return { state: 'paused', until: new Date(now + pause * 1000).toISOString() }
+  return pausedFor(pause, now)
 }
 
 export const runSlice = async <Cursor>(
@@ -49,12 +63,17 @@ export const runSlice = async <Cursor>(
     const saved = await steps.read(job.key)
     const cursor = await job.begin(saved)
     await steps.save(job.key, owner, { cursor, done: false, processed: saved?.processed ?? 0 })
-    const result = await job.slice(cursor, () => clock.now() - started < sliceBudgetMs)
+    const checkpoint: Checkpoint<Cursor> = async (next) => {
+      const place = { cursor: next, done: false, processed: saved?.processed ?? 0 }
+      if (!(await steps.save(job.key, owner, place))) throw new AppError('CONFLICT')
+    }
+    const result = await job.slice(cursor, () => clock.now() - started < sliceBudgetMs, checkpoint)
     await steps.save(job.key, owner, {
       cursor: result.cursor,
       done: result.finished,
       processed: result.done,
     })
+    if (result.pauseSeconds !== undefined) return pausedFor(result.pauseSeconds, clock.now())
     const progress = { done: result.done, total: result.total }
     return result.finished ? { state: 'done', ...progress } : { state: 'running', ...progress }
   } catch (error) {

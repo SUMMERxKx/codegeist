@@ -1,8 +1,14 @@
-import type { Myself, NamedObject } from '../../platform/atlassian/jira/jira-port'
+import type { DescribedObject, Myself } from '../../platform/atlassian/jira/jira-port'
 import type { SampleObjectType } from '../../platform/db/sample-records-port'
 import type { PageSpace } from '../settings/page-space'
 import type { SampleDesk, SamplePlan, SampleProject } from './plan-sample'
-import { requestPrefix, sampleLabel, sampleObjects, type SampleObject } from './sample-objects'
+import {
+  requestPrefix,
+  sampleLabel,
+  sampleObjects,
+  sampleReference,
+  type SampleObject,
+} from './sample-objects'
 import type { SamplePorts } from './sample-ports'
 
 type Parents = { project: SampleProject; space: PageSpace; desk: SampleDesk }
@@ -11,11 +17,16 @@ type Prerequisite = keyof Parents
 
 type Made<P extends Prerequisite> = { ports: SamplePorts; me: Myself; parent: Parents[P] }
 
+// What an object is called, and the text in it that can carry Handover's reference.
+type Candidate = { id: string; name: string; carries: string }
+
 type Kind<P extends Prerequisite> = {
   needs: P
+  // Jira and Confluence refuse a second one of these with the same name.
+  namedOnce: boolean
   parentRef: (parent: Parents[P]) => string
-  create: (made: Made<P>, name: string) => Promise<string>
-  candidates: (made: Made<P>, name: string) => Promise<NamedObject[]>
+  create: (made: Made<P>, name: string, reference: string) => Promise<string>
+  candidates: (made: Made<P>, name: string) => Promise<Candidate[]>
   remove: ((ports: SamplePorts, refId: string) => Promise<void>) | 'kept'
 }
 
@@ -23,23 +34,29 @@ type AnyKind = { [P in Prerequisite]: Kind<P> }[Prerequisite]
 
 export type BoundKind = {
   parentRef: string
-  create: (object: SampleObject) => Promise<string>
-  find: (object: SampleObject, taken: ReadonlySet<string>) => Promise<string | undefined>
+  create: (object: SampleObject, marker: string, nameTaken: boolean) => Promise<string>
+  findMade: (object: SampleObject, marker: string) => Promise<string[]>
+  // What already has the name this object needs to itself.
+  nameHolders: (object: SampleObject) => Promise<string[]>
 }
 
 export type SampleContext = { ports: SamplePorts; plan: SamplePlan }
 
-const description = 'Made by Handover for Try it on yourself. Remove sample data deletes it.'
+const description = (reference: string) =>
+  `Made by Handover for Try it on yourself. Remove sample data deletes it. Reference: ${reference}`
 
-const pageBody =
+const pageBody = (reference: string) =>
   '<p>Made by Handover for Try it on yourself, owned by you so a handover can move it.</p>' +
-  '<p>Remove sample data leaves this page in place. Delete it when you no longer need it.</p>'
+  '<p>Remove sample data leaves this page in place. Delete it when you no longer need it.</p>' +
+  `<p>Reference: ${reference}</p>`
 
-const summariesAsNames = (items: { id: string; summary: string }[]): NamedObject[] =>
-  items.map(({ id, summary }) => ({ id, name: summary }))
+const byDescription = (objects: DescribedObject[]): Candidate[] =>
+  objects.map(({ id, name, description: carries }) => ({ id, name, carries }))
 
 const nameOf = (object: SampleObject, me: Myself) =>
   object.type === 'request' ? `${requestPrefix}${me.displayName}` : object.name
+
+const withReference = (name: string, reference: string) => `${name} (${reference})`
 
 const projectKind = (kind: Omit<Kind<'project'>, 'needs' | 'parentRef'>): Kind<'project'> => ({
   needs: 'project',
@@ -49,83 +66,104 @@ const projectKind = (kind: Omit<Kind<'project'>, 'needs' | 'parentRef'>): Kind<'
 
 export const sampleKinds: Record<SampleObjectType, AnyKind> = {
   component: projectKind({
-    create: async ({ ports, me, parent }, name) =>
+    namedOnce: true,
+    create: async ({ ports, me, parent }, name, reference) =>
       (
         await ports.jira.createComponent({
           name,
-          description,
+          description: description(reference),
           projectKey: parent.key,
           leadAccountId: me.accountId,
         })
       ).id,
-    candidates: ({ ports, parent }) => ports.jira.listComponents(parent.key),
+    candidates: async ({ ports, parent }) =>
+      byDescription(await ports.jira.listComponents(parent.key)),
     remove: (ports, id) => ports.jira.deleteComponent(id),
   }),
   work_item: projectKind({
-    create: async ({ ports, me, parent }, name) =>
+    namedOnce: false,
+    create: async ({ ports, me, parent }, name, reference) =>
       (
         await ports.jira.createWorkItem({
           projectId: parent.id,
           typeId: parent.workItemTypeId,
           summary: name,
           assigneeAccountId: me.accountId,
-          labels: [sampleLabel],
+          labels: [sampleLabel, reference],
         })
       ).id,
     candidates: async ({ ports, me, parent }) =>
-      summariesAsNames(await ports.jira.listWorkItemsReportedBy(parent.key, me.accountId)),
+      (await ports.jira.listWorkItemsReportedBy(parent.key, me.accountId)).map(
+        ({ id, summary, labels }) => ({ id, name: summary, carries: labels.join(' ') }),
+      ),
     remove: (ports, id) => ports.jira.deleteWorkItem(id),
   }),
   filter: projectKind({
-    create: async ({ ports, parent }, name) =>
+    namedOnce: true,
+    create: async ({ ports, parent }, name, reference) =>
       (
         await ports.jira.createFilter({
           name,
-          description,
+          description: description(reference),
           jql: `project = "${parent.key}" AND labels = "${sampleLabel}" ORDER BY created DESC`,
           projectId: parent.id,
         })
       ).id,
-    candidates: ({ ports, me }, name) => ports.jira.findFilters(name, me.accountId),
+    candidates: async ({ ports, me }, name) =>
+      byDescription(await ports.jira.findFilters(name, me.accountId)),
     remove: (ports, id) => ports.jira.deleteFilter(id),
   }),
   dashboard: projectKind({
-    create: async ({ ports, parent }, name) =>
-      (await ports.jira.createDashboard({ name, description, projectId: parent.id })).id,
-    candidates: ({ ports, me }, name) => ports.jira.findDashboards(name, me.accountId),
+    namedOnce: true,
+    create: async ({ ports, parent }, name, reference) =>
+      (
+        await ports.jira.createDashboard({
+          name,
+          description: description(reference),
+          projectId: parent.id,
+        })
+      ).id,
+    candidates: async ({ ports, me }, name) =>
+      byDescription(await ports.jira.findDashboards(name, me.accountId)),
     remove: (ports, id) => ports.jira.deleteDashboard(id),
   }),
   page: {
     needs: 'space',
+    namedOnce: true,
     parentRef: (space) => space.id,
-    create: async ({ ports, parent }, name) =>
+    create: async ({ ports, parent }, name, reference) =>
       (
         await ports.confluence.createPage({
           spaceId: parent.id,
           title: name,
-          storageBody: pageBody,
+          storageBody: pageBody(reference),
         })
       ).id,
     candidates: async ({ ports, parent }, name) =>
-      (await ports.confluence.findPages(parent.id, name)).map(({ id, title }) => ({
+      (await ports.confluence.findPages(parent.id, name)).map(({ id, title, storageBody }) => ({
         id,
         name: title,
+        carries: storageBody,
       })),
     remove: 'kept',
   },
+  // A request type is only known to take a summary, so the summary carries the reference.
   request: {
     needs: 'desk',
+    namedOnce: false,
     parentRef: (desk) => desk.projectKey,
-    create: async ({ ports, parent }, name) =>
+    create: async ({ ports, parent }, name, reference) =>
       (
         await ports.jsm.createRequest({
           serviceDeskId: parent.id,
           requestTypeId: parent.requestTypeId,
-          summary: name,
+          summary: withReference(name, reference),
         })
       ).issueId,
     candidates: async ({ ports, me, parent }) =>
-      summariesAsNames(await ports.jira.listWorkItemsReportedBy(parent.projectKey, me.accountId)),
+      (await ports.jira.listWorkItemsReportedBy(parent.projectKey, me.accountId)).map(
+        ({ id, summary }) => ({ id, name: summary, carries: summary }),
+      ),
     remove: (ports, id) => ports.jira.deleteWorkItem(id),
   },
 }
@@ -137,19 +175,24 @@ const bind = <P extends Prerequisite>(
 ): BoundKind | null => {
   if (parent === null) return null
   const made: Made<P> = { ports, me: plan.me, parent }
-  const find = async (object: SampleObject, taken: ReadonlySet<string>) => {
-    const name = nameOf(object, plan.me)
-    const candidates = await kind.candidates(made, name)
-    return candidates.find((found) => found.name === name && !taken.has(found.id))?.id
-  }
+  const named = async (name: string) =>
+    (await kind.candidates(made, name)).filter((found) => found.name === name)
   return {
     parentRef: kind.parentRef(parent),
-    find,
-    // A kept page from an earlier sample is reused: Confluence refuses a second page
-    // with the same title in one space.
-    create: async (object) =>
-      (kind.remove === 'kept' ? await find(object, new Set()) : undefined) ??
-      kind.create(made, nameOf(object, plan.me)),
+    nameHolders: async (object) =>
+      kind.namedOnce ? (await named(nameOf(object, plan.me))).map(({ id }) => id) : [],
+    // A copy someone makes carries the reference too, but under another name.
+    findMade: async (object, marker) => {
+      const name = nameOf(object, plan.me)
+      const reference = sampleReference(marker)
+      const found = [...(await named(name)), ...(await named(withReference(name, reference)))]
+      return found.filter(({ carries }) => carries.includes(reference)).map(({ id }) => id)
+    },
+    create: (object, marker, nameTaken) => {
+      const name = nameOf(object, plan.me)
+      const reference = sampleReference(marker)
+      return kind.create(made, nameTaken ? withReference(name, reference) : name, reference)
+    },
   }
 }
 

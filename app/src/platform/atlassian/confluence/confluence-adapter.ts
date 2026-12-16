@@ -152,9 +152,13 @@ export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
 
     findPages: async (spaceId, title) => {
       const body = (await get(
-        productPath`/wiki/api/v2/pages?space-id=${spaceId}&title=${title}&limit=${pageLimit}`,
-      )) as Results<ConfluencePage>
-      return (body.results ?? []).map(({ id, title: pageTitle }) => ({ id, title: pageTitle }))
+        productPath`/wiki/api/v2/pages?space-id=${spaceId}&title=${title}&body-format=storage&limit=${pageLimit}`,
+      )) as Results<PageAnswer>
+      return (body.results ?? []).map((page) => ({
+        id: page.id,
+        title: page.title,
+        storageBody: page.body?.storage?.value ?? '',
+      }))
     },
 
     createPage: async (page) => {

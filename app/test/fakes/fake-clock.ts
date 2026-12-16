@@ -13,6 +13,10 @@ export const fakeClock = (start = Date.parse('2026-12-11T09:00:00Z')): FakeClock
     advance: (ms) => {
       time += ms
     },
+    pause: (ms) => {
+      time += ms
+      return new Promise((resolve) => setTimeout(resolve, 0))
+    },
   }
   return clock
 }

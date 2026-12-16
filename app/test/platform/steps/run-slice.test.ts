@@ -161,4 +161,55 @@ describe('step runner, saving its place', () => {
       processed: 0,
     })
   })
+
+  test('a checkpoint is kept even when the slice then fails', async () => {
+    const run = deps()
+    const job: StepJob<Count> = {
+      ...counting(3),
+      slice: async (_cursor, _hasTime, checkpoint) => {
+        await checkpoint({ at: 2 })
+        throw new Error('lost')
+      },
+    }
+
+    await expect(runSlice(run, job)).rejects.toThrow('lost')
+
+    await expect(run.steps.read(key)).resolves.toMatchObject({ cursor: { at: 2 }, done: false })
+  })
+
+  test('a checkpoint that cannot be saved stops the slice', async () => {
+    const run = deps()
+    const job: StepJob<Count> = {
+      ...counting(3),
+      slice: async (cursor, _hasTime, checkpoint) => {
+        const later = run.clock.now() + leaseMs + 1
+        await run.steps.takeLease(key, { owner: 'b', now: later, until: later + leaseMs })
+        await checkpoint({ at: 2 })
+        return { cursor, done: 3, total: 3, finished: true }
+      },
+    }
+
+    await expect(runSlice(run, job)).resolves.toEqual({ state: 'failed', code: 'CONFLICT' })
+  })
+
+  test('a slice waiting on a product says when to ask again, and keeps its place', async () => {
+    const run = deps()
+    const job: StepJob<Count> = {
+      ...counting(3),
+      slice: () =>
+        Promise.resolve({
+          cursor: { at: 1 },
+          done: 1,
+          total: 3,
+          finished: false,
+          pauseSeconds: 15,
+        }),
+    }
+
+    await expect(runSlice(run, job)).resolves.toEqual({
+      state: 'paused',
+      until: new Date(run.clock.now() + 15_000).toISOString(),
+    })
+    await expect(run.steps.read(key)).resolves.toMatchObject({ cursor: { at: 1 } })
+  })
 })

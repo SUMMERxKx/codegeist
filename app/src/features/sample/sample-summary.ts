@@ -6,7 +6,7 @@ import type { SamplePorts } from './sample-ports'
 
 export type SampleCount = { type: SampleObjectType; count: number }
 
-export type RefusedCount = SampleCount & { name: string }
+export type NamedCount = SampleCount & { name: string }
 
 export type SampleSummary = {
   job: 'none' | 'make' | 'remove'
@@ -16,7 +16,8 @@ export type SampleSummary = {
   skipped: SkipReason[]
   kept: number
   notVisible: number
-  refused: RefusedCount[]
+  refused: NamedCount[]
+  unresolved: NamedCount[]
 }
 
 const objectTypes = [...new Set(sampleObjects.map(({ type }) => type))]
@@ -41,6 +42,9 @@ const countsOf = (records: SampleRecord[]): SampleCount[] =>
   objectTypes
     .map((type) => ({ type, count: records.filter((record) => record.objectType === type).length }))
     .filter(({ count }) => count > 0)
+
+const namedCountsOf = (records: SampleRecord[]): NamedCount[] =>
+  countsOf(records).map((count) => ({ ...count, name: firstNames[count.type] }))
 
 const named = (place: { name: string; key: string } | null) =>
   place && `${place.name} (${place.key})`
@@ -76,9 +80,7 @@ export const getSampleSummary = async (
     skipped: cursor?.job === 'make' ? cursor.plan.skipped : [],
     kept: closed.kept ?? 0,
     notVisible: closed.not_visible ?? 0,
-    refused: countsOf(made.filter(({ seq }) => refusedSeqs.includes(seq))).map((count) => ({
-      ...count,
-      name: firstNames[count.type],
-    })),
+    refused: namedCountsOf(made.filter(({ seq }) => refusedSeqs.includes(seq))),
+    unresolved: namedCountsOf(active.filter(({ status }) => status === 'unresolved')),
   }
 }

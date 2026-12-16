@@ -14,12 +14,14 @@ export type StoredSampleRecord = Omit<SampleRecord, 'status'> & {
 
 export type FakeSampleRecords = SampleRecordsPort & { state: { rows: StoredSampleRecord[] } }
 
+const isOpen = ({ status }: StoredSampleRecord) => status === 'creating' || status === 'created'
+
 const isActive = (row: StoredSampleRecord): row is StoredSampleRecord & SampleRecord =>
-  row.status === 'creating' || row.status === 'created'
+  isOpen(row) || row.status === 'unresolved'
 
 export const fakeSampleRecords = (items: FakeItems = fakeItems()): FakeSampleRecords => {
   const state = { rows: [] as StoredSampleRecord[] }
-  const active = (seq: number) => state.rows.find((row) => isActive(row) && row.seq === seq)
+  const active = (seq: number) => state.rows.find((row) => isOpen(row) && row.seq === seq)
   return {
     state,
     hasPlanRows: (handoverId, seenBy) =>
@@ -59,12 +61,13 @@ export const fakeSampleRecords = (items: FakeItems = fakeItems()): FakeSampleRec
         state.rows
           .filter(isActive)
           .sort((a, b) => a.seq - b.seq)
-          .map(({ seq, objectType, refId, parentRef, createdBy, status }) => ({
+          .map(({ seq, objectType, refId, parentRef, createdBy, status, marker }) => ({
             seq,
             objectType,
             refId,
             parentRef,
             createdBy,
+            marker,
             status,
           })),
       ),
@@ -82,10 +85,20 @@ export const fakeSampleRecords = (items: FakeItems = fakeItems()): FakeSampleRec
       if (row) Object.assign(row, { status, removedAt: at })
       return Promise.resolve()
     },
+    leaveUnresolved: (seq) => {
+      const row = active(seq)
+      if (row?.status === 'creating') row.status = 'unresolved'
+      return Promise.resolve()
+    },
+    closeUnresolved: (marker, status, at) => {
+      const row = state.rows.find((each) => each.status === 'unresolved' && each.marker === marker)
+      if (row) Object.assign(row, { status, removedAt: at })
+      return Promise.resolve()
+    },
     countClosedSince: (at) => {
       const counts: Partial<Record<ClosedStatus, number>> = {}
       for (const { status, removedAt } of state.rows) {
-        if (status === 'creating' || status === 'created') continue
+        if (status === 'creating' || status === 'created' || status === 'unresolved') continue
         if (removedAt === null || removedAt < at) continue
         counts[status] = (counts[status] ?? 0) + 1
       }

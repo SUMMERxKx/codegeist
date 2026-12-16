@@ -35,10 +35,9 @@ export const fakeStepStates = (): FakeStepStates => {
     },
     save: (key, owner, saved) => {
       const current = row(key)
-      if (current?.leaseOwner === owner) {
-        rows.set(idOf(key), { ...current, ...structuredClone(saved) })
-      }
-      return Promise.resolve()
+      const held = current?.leaseOwner === owner
+      if (held) rows.set(idOf(key), { ...current, ...structuredClone(saved) })
+      return Promise.resolve(held)
     },
     release: (key, owner) => {
       const current = row(key)

@@ -3,6 +3,7 @@ import type {
   LogEntry,
   LogSource,
   LogTally,
+  NewLogEntry,
 } from '../../src/platform/db/action-log-port'
 import { throughAiLimit } from '../../src/platform/db/action-log'
 import { failureQueue, type FailureQueue } from './failures'
@@ -17,23 +18,32 @@ const latestFirst = <Entry>(entries: Entry[]) => [...entries].reverse()
 
 export const fakeActionLog = (
   source: LogSource = { via: 'screen' },
-  state: { entries: LogEntry[] } = { entries: [] },
+  state: { entries: LogEntry[]; keys: Set<string> } = { entries: [], keys: new Set() },
 ): FakeActionLog => {
   const failures = failureQueue<keyof ActionLogPort>()
   const of = (handoverId: string) =>
     state.entries.filter((entry) => entry.handoverId === handoverId)
   const throughAi = (handoverId: string) => of(handoverId).filter(({ via }) => via === 'ai')
+  const write = (entry: NewLogEntry) => {
+    state.entries.push({
+      ...structuredClone(entry),
+      via: source.via,
+      detail: entry.detail ?? (source.via === 'ai' ? source.reason : null),
+    })
+  }
   return {
     state,
     from: (other) => fakeActionLog(other, state),
     failNext: failures.failNext,
     add: (entry) =>
       failures.answer('add', () => {
-        state.entries.push({
-          ...structuredClone(entry),
-          via: source.via,
-          detail: entry.detail ?? (source.via === 'ai' ? source.reason : null),
-        })
+        write(entry)
+      }),
+    addOnce: (key, entry) =>
+      failures.answer('addOnce', () => {
+        if (state.keys.has(key)) return
+        state.keys.add(key)
+        write(entry)
       }),
     list: (handoverId) => failures.answer('list', () => structuredClone(of(handoverId))),
     count: (handoverId) => failures.answer('count', () => of(handoverId).length),

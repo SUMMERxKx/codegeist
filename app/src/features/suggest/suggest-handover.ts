@@ -1,3 +1,4 @@
+import { holdPlanForSlice } from '../../platform/steps/hold-plan'
 import type { Handover } from '../../platform/db/handovers-port'
 import type { ItemCount, StoredItem } from '../../platform/db/items-port'
 import { itemPageSize } from '../../platform/db/items'
@@ -180,8 +181,9 @@ export const suggestHandover = async (
   ports: SuggestPorts,
   caller: Caller,
   { handoverId }: HandoverRef,
-): Promise<Step> => {
-  const handover = await handoverFor(ports.handovers, caller, handoverId)
-  if (handover.status !== 'preparing') throw new AppError('INVALID_INPUT')
-  return runSlice(ports, suggestJob(ports, handover, caller.role))
-}
+): Promise<Step> =>
+  holdPlanForSlice(ports, handoverId, async () => {
+    const handover = await handoverFor(ports.handovers, caller, handoverId)
+    if (handover.status !== 'preparing') throw new AppError('INVALID_INPUT')
+    return runSlice(ports, suggestJob(ports, handover, caller.role))
+  })

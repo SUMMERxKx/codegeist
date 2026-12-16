@@ -1,3 +1,4 @@
+import type { NewLogEntry } from './action-log-port'
 import type { ErrorCode } from '../../shared/errors'
 import type { Role } from '../../shared/role'
 
@@ -95,6 +96,8 @@ export type Outcome = {
   previousOwner: string | null
 }
 
+export type PendingLog = { key: string; entry: NewLogEntry & { itemId: string } }
+
 export type ItemsPort = {
   save: (handoverId: string, foundAs: FoundAs, items: ItemRow[]) => Promise<void>
   count: (handoverId: string, seenBy: Role) => Promise<ItemCount[]>
@@ -124,7 +127,14 @@ export type ItemsPort = {
     reason: ItemReason | null,
   ) => Promise<void>
   pending: (handoverId: string, itemType: ItemType, limit: number) => Promise<ChosenItem[]>
-  record: (handoverId: string, itemId: string, outcome: Outcome) => Promise<void>
+  record: (
+    handoverId: string,
+    itemId: string,
+    outcome: Outcome,
+    log: PendingLog,
+  ) => Promise<boolean>
+  pendingLogs: (handoverId: string) => Promise<PendingLog[]>
+  acknowledgeLog: (handoverId: string, itemId: string, key: string) => Promise<void>
   retryFailed: (handoverId: string) => Promise<number>
   forgetPreparerFinds: (handoverId: string) => Promise<number>
   tally: (handoverId: string, seenBy: Role) => Promise<ItemTally[]>

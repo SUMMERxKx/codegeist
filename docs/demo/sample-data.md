@@ -9,11 +9,13 @@ Get started's **Create sample** makes this, owned by the admin who presses it, a
 | Seq | Object | Where | Detail |
 |---|---|---|---|
 | 1 | Component "Sample Payments API" | The first software project the admin can create work items in | Lead is the admin |
-| 2 to 7 | 6 work items | Same project | Open, assigned to the admin, labelled `handover-sample` |
+| 2 to 7 | 6 work items | Same project | Open, assigned to the admin, labelled `handover-sample` and with their own reference |
 | 8 | Filter "Sample: team sprint filter" | Same project | `labels = "handover-sample"` in that project, shared with the project |
 | 9 | Dashboard "Sample: team dashboard" | Same project | Shared with the project |
 | 10, 11 | Pages "Sample: payments API runbook" and "Sample: team onboarding notes" | The space chosen under "Where handover pages go" | Owned by the admin |
-| 12 | Request "Offboarding: (the admin's name)" | The first service project | A request type that needs only a summary, preferring an offboarding one |
+| 12 | Request "Offboarding: (the admin's name) (reference)" | The first service project | A request type that needs only a summary, preferring an offboarding one |
+
+Each object carries its own reference, `handover-sample-` and 12 characters, so Handover can prove it made it ([ADR 0020](../adr/0020-sample-objects-carry-a-reference.md)). It is in the description, a label or the page body, and at the end of the request's summary.
 
 Anything whose place is missing is skipped, and Get started says why. **Remove sample** deletes the recorded objects newest first and leaves the two pages, which the admin deletes in Confluence. No board is made, so Handover needs no board scope, and no page is deleted, so it needs no page-delete scope.
 

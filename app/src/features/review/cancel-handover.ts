@@ -1,3 +1,4 @@
+import { holdPlan } from '../../platform/steps/hold-plan'
 import type { HandoverStatus } from '../../platform/db/handovers-port'
 import { holdSteps } from '../../platform/steps/hold-steps'
 import { AppError } from '../../shared/errors'
@@ -19,16 +20,17 @@ export const cancelHandover = async (
   ports: ApplyPorts,
   caller: Caller,
   { handoverId }: HandoverRef,
-): Promise<CancelAnswer> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
-  if (!cancellable.includes(handover.status)) throw new AppError('INVALID_INPUT')
-  const keys = [scanStepKey(handoverId), suggestStepKey(handoverId), previewStepKey(handoverId)]
-  const cancelled = await holdSteps(ports, keys, async () => {
-    if (!(await ports.handovers.close(handoverId, handover.status, 'cancelled'))) {
-      throw new AppError('CONFLICT')
-    }
+): Promise<CancelAnswer> =>
+  holdPlan(ports, handoverId, async () => {
+    const handover = await ports.handovers.get(handoverId)
+    if (!handover) throw new AppError('NOT_VISIBLE')
+    if (!cancellable.includes(handover.status)) throw new AppError('INVALID_INPUT')
+    const keys = [scanStepKey(handoverId), suggestStepKey(handoverId), previewStepKey(handoverId)]
+    const cancelled = await holdSteps(ports, keys, async () => {
+      if (!(await ports.handovers.close(handoverId, handover.status, 'cancelled'))) {
+        throw new AppError('CONFLICT')
+      }
+    })
+    if (cancelled) await logAction(ports, handoverId, caller.accountId, 'cancel')
+    return { cancelled }
   })
-  if (cancelled) await logAction(ports, handoverId, caller.accountId, 'cancel')
-  return { cancelled }
-}

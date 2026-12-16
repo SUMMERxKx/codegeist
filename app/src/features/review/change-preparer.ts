@@ -1,3 +1,4 @@
+import { holdPlan } from '../../platform/steps/hold-plan'
 import type { HandoverStatus } from '../../platform/db/handovers-port'
 import { holdSteps } from '../../platform/steps/hold-steps'
 import { AppError } from '../../shared/errors'
@@ -27,32 +28,33 @@ export const changePreparer = async (
   ports: ApplyPorts,
   caller: Caller,
   { handoverId, accountId }: PreparerChoice,
-): Promise<PreparerAnswer> => {
-  const handover = await ports.handovers.get(handoverId)
-  if (!handover) throw new AppError('NOT_VISIBLE')
-  if (!changeable.includes(handover.status)) throw new AppError('INVALID_INPUT')
-  if (accountId === handover.leaverAccountId) throw new AppError('OWN_HANDOVER')
-  if (accountId === handover.preparedBy) return { changed: true }
-  const person = await ports.jira.getUser(accountId)
-  if (person.accountType !== 'atlassian' || !person.active) throw new AppError('INVALID_INPUT')
-  const keys = [scanStepKey(handoverId), suggestStepKey(handoverId), previewStepKey(handoverId)]
-  const changed = await holdSteps(ports, keys, async () => {
-    if (!(await ports.handovers.setPreparer(handoverId, handover.status, accountId))) {
-      throw new AppError('CONFLICT')
-    }
-    await ports.items.forgetPreparerFinds(handoverId)
-  })
-  if (changed) {
-    await ports.actionLog.add({
-      handoverId,
-      itemId: null,
-      actor: caller.accountId,
-      action: 'change_preparer',
-      result: 'ok',
-      from: handover.preparedBy,
-      to: accountId,
-      detail: null,
+): Promise<PreparerAnswer> =>
+  holdPlan(ports, handoverId, async (plan) => {
+    const handover = await ports.handovers.get(handoverId)
+    if (!handover) throw new AppError('NOT_VISIBLE')
+    if (!changeable.includes(handover.status)) throw new AppError('INVALID_INPUT')
+    if (accountId === handover.leaverAccountId) throw new AppError('OWN_HANDOVER')
+    if (accountId === handover.preparedBy) return { changed: true }
+    const person = await ports.jira.getUser(accountId)
+    if (person.accountType !== 'atlassian' || !person.active) throw new AppError('INVALID_INPUT')
+    const keys = [scanStepKey(handoverId), suggestStepKey(handoverId), previewStepKey(handoverId)]
+    const changed = await holdSteps(ports, keys, async () => {
+      if (!(await ports.handovers.setPreparer(handoverId, handover.status, accountId))) {
+        throw new AppError('CONFLICT')
+      }
+      await plan.change(() => ports.items.forgetPreparerFinds(handoverId))
     })
-  }
-  return { changed }
-}
+    if (changed) {
+      await ports.actionLog.add({
+        handoverId,
+        itemId: null,
+        actor: caller.accountId,
+        action: 'change_preparer',
+        result: 'ok',
+        from: handover.preparedBy,
+        to: accountId,
+        detail: null,
+      })
+    }
+    return { changed }
+  })

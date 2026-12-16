@@ -25,7 +25,7 @@ const newPage = { spaceId: '98305', title: 'Sample: payments API runbook', stora
 const routes: Record<keyof ConfluencePort, string> = {
   readable: `GET ${productPath`/wiki/rest/api/search?cql=${'id IN ("200001", "999999")'}&limit=${100}`}`,
   listSpaces: 'GET /wiki/api/v2/spaces?limit=250',
-  findPages: `GET ${productPath`/wiki/api/v2/pages?space-id=${'98305'}&title=${recordedPageTitle}&limit=${5}`}`,
+  findPages: `GET ${productPath`/wiki/api/v2/pages?space-id=${'98305'}&title=${recordedPageTitle}&body-format=storage&limit=${5}`}`,
   createPage: 'POST /wiki/api/v2/pages',
   findContentOwnedBy: `GET ${productPath`/wiki/rest/api/search?cql=${`owner = "${me}" AND type IN (page, blogpost, whiteboard, database, embed, folder) ORDER BY id`}&limit=${50}`}`,
   listSpaceOwners: 'GET /wiki/api/v2/spaces?limit=250',
@@ -147,7 +147,7 @@ describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
     const { port } = await make()
 
     await expect(port.findPages('98305', recordedPageTitle)).resolves.toEqual([
-      { id: '200001', title: recordedPageTitle },
+      { id: '200001', title: recordedPageTitle, storageBody: '<p>How payments run.</p>' },
     ])
   })
 
@@ -321,7 +321,7 @@ describe('Confluence fake keeps state', () => {
     const page = await confluence.createPage(newPage)
 
     await expect(confluence.findPages('98305', newPage.title)).resolves.toEqual([
-      { id: page.id, title: page.title },
+      { id: page.id, title: page.title, storageBody: newPage.storageBody },
     ])
     expect(confluence.state.pages.find(({ id }) => id === page.id)?.owner).toBe(me)
   })

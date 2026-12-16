@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { samplePlan } from '../../../src/features/review/sample-plan'
 import type {
@@ -7,7 +8,12 @@ import type {
 } from '../../../src/platform/db/action-log-port'
 import type { HandoversPort, NewHandover } from '../../../src/platform/db/handovers-port'
 import { successorPageSize } from '../../../src/platform/db/items'
-import type { ItemRow, ItemsPort, SuccessorCount } from '../../../src/platform/db/items-port'
+import type {
+  ItemRow,
+  ItemsPort,
+  PendingLog,
+  SuccessorCount,
+} from '../../../src/platform/db/items-port'
 import type { SampleRecordsPort } from '../../../src/platform/db/sample-records-port'
 import type { SettingsPort } from '../../../src/platform/db/settings-port'
 import type { StepKey, StepStatesPort } from '../../../src/platform/db/step-states-port'
@@ -34,6 +40,7 @@ const begin = (seq: number, objectType: 'work_item' | 'page' = 'work_item') => (
   seq,
   objectType,
   parentRef: 'PAY',
+  marker: `marker-${String(seq)}`,
 })
 
 const leaver = (accountId: string): NewHandover => ({
@@ -83,6 +90,11 @@ const logged = (handoverId: string, entry: Partial<NewLogEntry>): NewLogEntry =>
   to: null,
   detail: null,
   ...entry,
+})
+
+const owed = (handoverId: string, itemId: string, key: string = randomUUID()): PendingLog => ({
+  key,
+  entry: { ...logged(handoverId, { action: 'move', result: 'applied' }), itemId },
 })
 
 // created_at counts milliseconds, so rows written within one share it and their order is open.
@@ -670,11 +682,16 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const { handoverId, itemIds, get } = await plannedItems(repositories, ['1', '2', '3'])
       const [first = '', second = '', third = ''] = itemIds
       await repositories.items.choose(handoverId, first, '712020:ana')
-      await repositories.items.record(handoverId, third, {
-        status: 'applied',
-        reason: null,
-        previousOwner: '712020:leaver',
-      })
+      await repositories.items.record(
+        handoverId,
+        third,
+        {
+          status: 'applied',
+          reason: null,
+          previousOwner: '712020:leaver',
+        },
+        owed(handoverId, third),
+      )
 
       await expect(
         repositories.items.chooseForAll(handoverId, '712020:sam', ['work_item'], true, 'admin'),
@@ -728,11 +745,16 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
         reason: 'NOT_VISIBLE',
       })
 
-      await repositories.items.record(handoverId, first, {
-        status: 'applied',
-        reason: null,
-        previousOwner: '712020:leaver',
-      })
+      await repositories.items.record(
+        handoverId,
+        first,
+        {
+          status: 'applied',
+          reason: null,
+          previousOwner: '712020:leaver',
+        },
+        owed(handoverId, first),
+      )
       await repositories.items.flag(handoverId, first, 'changed', null)
       await expect(get(first)).resolves.toMatchObject({ status: 'applied' })
     })
@@ -760,22 +782,59 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       const repositories = await make()
       const { handoverId, itemIds, get } = await plannedItems(repositories, ['1', '2'])
       const [first = '', second = ''] = itemIds
-      await repositories.items.record(handoverId, first, {
-        status: 'failed',
-        reason: 'REFUSED',
-        previousOwner: '712020:leaver',
-      })
-      await repositories.items.record(handoverId, second, {
-        status: 'applied',
-        reason: null,
-        previousOwner: '712020:leaver',
-      })
+      await repositories.items.record(
+        handoverId,
+        first,
+        {
+          status: 'failed',
+          reason: 'REFUSED',
+          previousOwner: '712020:leaver',
+        },
+        owed(handoverId, first),
+      )
+      await repositories.items.record(
+        handoverId,
+        second,
+        {
+          status: 'applied',
+          reason: null,
+          previousOwner: '712020:leaver',
+        },
+        owed(handoverId, second),
+      )
 
       await expect(get(first)).resolves.toMatchObject({ status: 'failed', reason: 'REFUSED' })
       await expect(repositories.items.retryFailed(handoverId)).resolves.toBe(1)
       await expect(get(first)).resolves.toMatchObject({ status: 'planned', reason: null })
       await expect(get(second)).resolves.toMatchObject({ status: 'applied' })
       await expect(repositories.items.retryFailed(handoverId)).resolves.toBe(0)
+    })
+
+    test('an outcome and the log entry it owes are stored together, once, until it is acknowledged', async () => {
+      const repositories = await make()
+      const { items } = repositories
+      const { handoverId, itemIds, get } = await plannedItems(repositories, ['1', '2'])
+      const [first = '', second = ''] = itemIds
+      const outcome = {
+        status: 'applied' as const,
+        reason: null,
+        previousOwner: '712020:leaver',
+      }
+      const log = owed(handoverId, first)
+
+      await expect(items.record(handoverId, first, outcome, log)).resolves.toBe(true)
+      await expect(
+        items.record(handoverId, first, { ...outcome, status: 'failed' }, owed(handoverId, first)),
+      ).resolves.toBe(false)
+
+      await expect(get(first)).resolves.toMatchObject({ status: 'applied' })
+      await expect(get(second)).resolves.toMatchObject({ status: 'planned' })
+      await expect(items.pendingLogs(handoverId)).resolves.toEqual([log])
+      await expect(items.pendingLogs('999')).resolves.toEqual([])
+      await items.acknowledgeLog(handoverId, first, 'another key')
+      await expect(items.pendingLogs(handoverId)).resolves.toEqual([log])
+      await items.acknowledgeLog(handoverId, first, log.key)
+      await expect(items.pendingLogs(handoverId)).resolves.toEqual([])
     })
 
     test('what a person inherited is every item moved to them, across handovers, and nothing still planned', async () => {
@@ -791,9 +850,15 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await items.choose(first.handoverId, planned, '712020:sam')
       await items.choose(first.handoverId, toSomeoneElse, '712020:ana')
       await items.choose(second.id, secondPage?.id ?? '', '712020:sam')
-      await items.record(first.handoverId, moved, applied)
-      await items.record(first.handoverId, toSomeoneElse, applied)
-      await items.record(second.id, secondPage?.id ?? '', applied)
+      await items.record(first.handoverId, moved, applied, owed(first.handoverId, moved))
+      await items.record(
+        first.handoverId,
+        toSomeoneElse,
+        applied,
+        owed(first.handoverId, toSomeoneElse),
+      )
+      const secondId = secondPage?.id ?? ''
+      await items.record(second.id, secondId, applied, owed(second.id, secondId))
 
       const inherited = await items.inheritedBy('712020:sam', 10)
 
@@ -987,11 +1052,16 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
       await repositories.items.flag(handoverId, a, 'not_visible', 'NOT_VISIBLE')
       await repositories.items.flag(handoverId, b, 'not_allowed', 'NOT_ALLOWED')
       await repositories.items.flag(handoverId, c, 'archived', null)
-      await repositories.items.record(handoverId, d, {
-        status: 'failed',
-        reason: 'REFUSED',
-        previousOwner: null,
-      })
+      await repositories.items.record(
+        handoverId,
+        d,
+        {
+          status: 'failed',
+          reason: 'REFUSED',
+          previousOwner: null,
+        },
+        owed(handoverId, d),
+      )
       await repositories.items.flag(handoverId, e, 'changed', null)
       await repositories.items.flag(handoverId, f, 'not_visible', 'NOT_VISIBLE')
       await repositories.items.include(handoverId, f, false)
@@ -1029,6 +1099,20 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
   })
 
   describe('action log', () => {
+    test('an entry added once is written once for its key, however often it is asked for', async () => {
+      const { handovers, actionLog } = await make()
+      const { handover } = await handovers.start(leaver('712020:leaver'))
+      const { key: first, entry } = owed(handover.id, '12')
+      const { key: second } = owed(handover.id, '12')
+
+      await actionLog.addOnce(first, entry)
+      await actionLog.addOnce(first, entry)
+      await expect(actionLog.list(handover.id)).resolves.toEqual([{ ...entry, via: 'screen' }])
+
+      await actionLog.addOnce(second, entry)
+      await expect(actionLog.count(handover.id)).resolves.toBe(2)
+    })
+
     test('entries list back for their handover only, and are counted', async () => {
       const { handovers, actionLog } = await make()
       const { handover } = await handovers.start(leaver('712020:leaver'))
@@ -1393,6 +1477,34 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
         { ...begin(2), refId: '10102', status: 'created' },
       ])
     })
+
+    test('an unresolved attempt stays active beside the next one, and closes by its marker', async () => {
+      const { sampleRecords } = await make()
+      await sampleRecords.begin(begin(8))
+      await sampleRecords.leaveUnresolved(8)
+      await sampleRecords.begin({ ...begin(8), marker: 'another' })
+      await sampleRecords.markCreated(8, '10200')
+      await sampleRecords.leaveUnresolved(8)
+
+      const statusesOf = async () =>
+        (await sampleRecords.listActive()).map(({ marker, status, refId }) => ({
+          marker,
+          status,
+          refId,
+        }))
+      const unresolved = { marker: 'marker-8', status: 'unresolved', refId: null }
+      const created = { marker: 'another', status: 'created', refId: '10200' }
+      expect(await statusesOf()).toEqual(expect.arrayContaining([unresolved, created]))
+      await expect(sampleRecords.countClosedSince(0)).resolves.toEqual({})
+
+      await sampleRecords.close(8, 'removed', at)
+      expect(await statusesOf()).toEqual([unresolved])
+      await sampleRecords.closeUnresolved('another', 'removed', at)
+      expect(await statusesOf()).toEqual([unresolved])
+      await sampleRecords.closeUnresolved('marker-8', 'removed', at)
+      expect(await statusesOf()).toEqual([])
+    })
+
     test('closed records are counted by how they closed, from a moment on', async () => {
       const { sampleRecords } = await make()
       for (const seq of [2, 3, 4, 10, 11]) await sampleRecords.begin(begin(seq))
@@ -1419,6 +1531,16 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
   })
 
   describe('step states', () => {
+    test('a save says whether it was kept, so nothing is done on the strength of a lost lease', async () => {
+      const { steps } = await make()
+      const place = { cursor: { n: 1 }, done: false, processed: 1 }
+      await steps.takeLease(key, lease('a'))
+
+      await expect(steps.save(key, 'a', place)).resolves.toBe(true)
+      await expect(steps.save(key, 'b', { ...place, processed: 2 })).resolves.toBe(false)
+      await expect(steps.read(key)).resolves.toEqual(place)
+    })
+
     test('a step never saved reads as missing, even while leased', async () => {
       const { steps } = await make()
 

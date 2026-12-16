@@ -1,8 +1,9 @@
-import { successorPageSize } from '../../src/platform/db/items'
+import { pendingLogLimit, successorPageSize } from '../../src/platform/db/items'
 import type {
   ItemCount,
   ItemRow,
   ItemsPort,
+  PendingLog,
   ItemTally,
   StoredItem,
   SuccessorCount,
@@ -12,6 +13,7 @@ import { failureQueue, type FailureQueue } from './failures'
 
 export type FakeItemRow = StoredItem & {
   handoverId: string
+  pendingLog?: PendingLog | null
   foundAs: string
   previousOwner: string | null
   attempts: number
@@ -218,18 +220,31 @@ export const fakeItems = (): FakeItems => {
           .slice(0, limit)
           .map((row) => ({ ...asItem(row), successor: row.successor as string })),
       ),
-    record: (handoverId, itemId, { status, reason, previousOwner }) =>
+    record: (handoverId, itemId, { status, reason, previousOwner }, log) =>
       failures.answer('record', () => {
         const row = one(handoverId, itemId)
-        if (!row) return
+        if (row?.status !== 'planned' || row.pendingLog != null) return false
         appliedAt += 1
         Object.assign(row, {
           status,
           reason,
+          pendingLog: structuredClone(log),
           previousOwner: previousOwner ?? row.previousOwner,
           attempts: row.attempts + 1,
           appliedAt: status === 'applied' ? appliedAt : row.appliedAt,
         })
+        return true
+      }),
+    pendingLogs: (handoverId) =>
+      failures.answer('pendingLogs', () =>
+        rowsOf(handoverId)
+          .flatMap((row) => (row.pendingLog ? [structuredClone(row.pendingLog)] : []))
+          .slice(0, pendingLogLimit),
+      ),
+    acknowledgeLog: (handoverId, itemId, key) =>
+      failures.answer('acknowledgeLog', () => {
+        const row = one(handoverId, itemId)
+        if (row?.pendingLog?.key === key) row.pendingLog = null
       }),
     retryFailed: (handoverId) =>
       failures.answer('retryFailed', () => {

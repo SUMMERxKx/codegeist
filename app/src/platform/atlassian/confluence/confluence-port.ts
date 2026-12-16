@@ -8,6 +8,8 @@ export type ConfluenceSpace = {
 
 export type ConfluencePage = { id: string; title: string }
 
+export type FoundPage = ConfluencePage & { storageBody: string }
+
 export type CreatedPage = ConfluencePage & { url: string | null }
 
 export type ContentType = 'page' | 'blogpost' | 'whiteboard' | 'database' | 'embed' | 'folder'
@@ -41,7 +43,7 @@ export type ConfluenceReadRef = { kind: 'content' | 'space'; id: string }
 export type ConfluencePort = {
   readable: (refs: ConfluenceReadRef[]) => Promise<string[]>
   listSpaces: (limit: number) => Promise<ConfluenceSpace[]>
-  findPages: (spaceId: string, title: string) => Promise<ConfluencePage[]>
+  findPages: (spaceId: string, title: string) => Promise<FoundPage[]>
   createPage: (page: NewPage) => Promise<CreatedPage>
   findContentOwnedBy: (
     accountId: string,
