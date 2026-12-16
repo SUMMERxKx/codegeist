@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run --project unit --coverage",
     "test:db": "vitest run --project db",
+    "test:e2e": "vitest run --project e2e",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {

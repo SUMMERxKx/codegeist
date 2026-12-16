@@ -253,6 +253,8 @@ export const fakeJira = (initial: JiraState): FakeJira => {
       ),
     deleteDashboard: (id) =>
       answer('deleteDashboard', () => {
+        // Gate B: Jira answers 400 when the dashboard now belongs to someone else.
+        if (found(state.dashboards, id).owner !== state.myself.accountId) refused()
         without(state.dashboards, id)
       }),
     createComponent: (component) =>

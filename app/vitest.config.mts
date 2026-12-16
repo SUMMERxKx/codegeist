@@ -9,7 +9,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['test/**/*.test.{ts,tsx}'],
-          exclude: ['test/**/*.db.test.ts'],
+          exclude: ['test/**/*.db.test.ts', 'test/**/*.e2e.test.ts'],
           setupFiles: ['test/screens/setup.ts'],
         },
       },
@@ -20,6 +20,16 @@ export default defineConfig({
           include: ['test/**/*.db.test.ts'],
           testTimeout: 30_000,
           hookTimeout: 30_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'e2e',
+          include: ['test/**/*.e2e.test.ts'],
+          testTimeout: 60_000,
+          hookTimeout: 30_000,
+          setupFiles: ['test/e2e/forge-runtime.ts'],
         },
       },
     ],

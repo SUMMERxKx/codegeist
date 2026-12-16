@@ -46,9 +46,8 @@ describe('the page link on the request', () => {
       { body: pageNoteText(1, url), public: false },
     ])
     expect(pageNoteText(1, url)).toContain(`HO-1 is in Confluence: ${url}`)
-    expect(noteLog(prepared.site)).toEqual([
-      { result: 'ok', detail: null, actor: approver.accountId },
-    ])
+    expect(noteLog(prepared.site)).toMatchObject([{ result: 'ok', actor: approver.accountId }])
+    expect(noteLog(prepared.site)[0]?.detail).toMatch(/^[a-f0-9]{64}$/)
   })
 
   test('updating the page again and again never adds a second comment', async () => {
@@ -83,6 +82,9 @@ describe('the page link on the request', () => {
       pageNoteText(1, first),
       pageNoteText(1, second),
     ])
+    const logged = noteLog(prepared.site)
+    expect(logged).toHaveLength(2)
+    expect(logged[0]?.detail).not.toBe(logged[1]?.detail)
   })
 
   test('a handover not started from a request writes the page and comments nowhere', async () => {
@@ -170,6 +172,9 @@ describe('the page link on the request', () => {
     expect(lastOf(await write(prepared))).toEqual({ state: 'done', done: 3, total: 3 })
 
     expect(commentsOn(prepared.site)).toHaveLength(2)
+    expect(noteLog(prepared.site)).toMatchObject([{ result: 'ok', actor: approver.accountId }])
+    await write(prepared)
+    expect(noteLog(prepared.site)).toHaveLength(1)
   })
 
   test('a slice out of time after writing the page adds the comment on the next one', async () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Handover } from '../../platform/db/handovers-port'
 import type { LogResult } from '../../platform/db/action-log-port'
 import { AppError, type ErrorCode } from '../../shared/errors'
@@ -20,7 +21,7 @@ const log = (
   handover: Handover,
   caller: Caller,
   result: LogResult,
-  detail: ErrorCode | null,
+  detail: string | null,
 ) =>
   ports.actionLog.add({
     handoverId: handover.id,
@@ -42,9 +43,16 @@ const addOnce = async (ports: NotePorts, handover: Handover, caller: Caller, pag
     return
   }
   const comments = await ports.jsm.listInternalComments(requestKey)
-  if (comments.some((body) => body.includes(pageUrl))) return
+  const pageFingerprint = createHash('sha256').update(pageUrl).digest('hex')
+  if (comments.some((body) => body.includes(pageUrl))) {
+    const latest = await ports.actionLog.latest(handover.id, 'request_note')
+    if (latest?.result !== 'ok' || latest.detail !== pageFingerprint) {
+      await log(ports, handover, caller, 'ok', pageFingerprint)
+    }
+    return
+  }
   await ports.jsm.addInternalComment(requestKey, pageNoteText(handover.number, pageUrl))
-  await log(ports, handover, caller, 'ok', null)
+  await log(ports, handover, caller, 'ok', pageFingerprint)
 }
 
 export const addPageNote = async (

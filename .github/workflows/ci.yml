@@ -28,7 +28,7 @@ jobs:
       - run: npm test
 
   database:
-    name: migrations on TiDB
+    name: migrations and end-to-end journeys on TiDB
     runs-on: ubuntu-latest
     services:
       tidb:
@@ -50,5 +50,8 @@ jobs:
       - name: Wait for TiDB
         run: timeout 90 bash -c 'until curl -sf http://127.0.0.1:10080/status; do sleep 2; done'
       - run: npm run test:db
+        env:
+          TIDB_URL: mysql://root@127.0.0.1:4000
+      - run: npm run test:e2e
         env:
           TIDB_URL: mysql://root@127.0.0.1:4000
