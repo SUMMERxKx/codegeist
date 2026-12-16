@@ -145,6 +145,14 @@ describe('Get started screen', () => {
 
     const doc = await renderScreen(<GetStarted />)
 
+    const row = ofType(doc(), 'Stack').find(
+      (candidate) =>
+        candidate.props['alignInline'] === 'start' &&
+        textOf(candidate).includes('It answered, but knows no team you are in.'),
+    )
+    expect(row?.props['alignInline']).toBe('start')
+    if (!row) throw new Error('No Teamwork Graph readiness row')
+    expect(ofType(row, 'Lozenge').map(textOf)).toEqual(['Check'])
     expect(textOf(doc())).toContain('It answered, but knows no team you are in.')
     expect(textOf(doc())).toContain('without shared teams.')
   })

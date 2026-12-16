@@ -80,6 +80,43 @@ const pay1 = 'PAY-1 Rotate'
 const runbook = 'Sample: payments API runbook'
 
 describe('reviewing the plan', () => {
+  test('the sample control makes one backend call, reports its counts and reloads the plan and rows', async () => {
+    const backend = openPlan({
+      getPlan: ok({ ...scannedPlan, hasSampleRows: true }),
+      includeSampleOnly: ok({ included: 12, excluded: 30, changed: 30 }),
+    })
+    const doc = await renderScreen(<HandoverApp />)
+    await press(withText(doc(), 'LoadingButton', 'Include sample rows only'))
+    expect(backend.calls('includeSampleOnly')).toEqual([
+      ['includeSampleOnly', { handoverId: handover.id }],
+    ])
+    expect(textOf(doc())).toContain(
+      '12 sample rows included, 30 other rows excluded. 30 rows changed.',
+    )
+    expect(backend.calls('getPlan')).toHaveLength(2)
+    expect(backend.calls('listItems').length).toBeGreaterThan(3)
+  })
+
+  test('the sample control shows a failed call and no success counts', async () => {
+    openPlan({
+      getPlan: ok({ ...scannedPlan, hasSampleRows: true }),
+      includeSampleOnly: refused('LOCKED'),
+    })
+    const doc = await renderScreen(<HandoverApp />)
+    await press(withText(doc(), 'LoadingButton', 'Include sample rows only'))
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('The sample selection was not completed')
+    expect(textOf(doc())).not.toContain('rows changed.')
+  })
+
+  test.each(['preparing', 'waiting', 'applying', 'done', 'cancelled'] as const)(
+    'the sample control is absent from %s without an editable sample selection',
+    async (status) => {
+      openPlan({ getPlan: ok(planIn(status, { hasSampleRows: status !== 'preparing' })) })
+      const doc = await renderScreen(<HandoverApp />)
+      expect(textOf(doc())).not.toContain('Include sample rows only')
+    },
+  )
+
   test('each row shows its successor by name and email, a note and an Include box', async () => {
     openPlan({})
 

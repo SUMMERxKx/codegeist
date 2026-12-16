@@ -106,6 +106,25 @@ describe('the summary', () => {
 })
 
 describe('who takes what', () => {
+  test('dashboard names resolve per reader, while filter and component names never enter page storage', () => {
+    const body = render({
+      checklist: [
+        item('dashboard', { url: `${site}/jira/dashboards/10` }),
+        item('filter', { url: '/issues/?filter=10' }),
+        item('component_lead', { url: '/browse/PAY', context: { projectKey: 'PAY' } }),
+      ],
+    })
+    expect(body).toContain(
+      `<a href="${site}/jira/dashboards/10" data-card-appearance="inline">${site}/jira/dashboards/10</a>`,
+    )
+    expect(body).toContain(`<a href="${site}/issues/?filter=10">Open saved filter 10 in Jira</a>`)
+    expect(body).toContain(`<a href="${site}/browse/PAY">Open component 10 in project PAY</a>`)
+    expect(body).not.toContain('Secret title')
+    expect(
+      render({ siteUrl: null, checklist: [item('dashboard', { url: '/jira/dashboards/10' })] }),
+    ).toContain('<a href="/jira/dashboards/10">Open dashboard 10 in Jira</a>')
+  })
+
   test('says nobody is chosen yet when nobody is', () => {
     expect(render()).toContain('<h2>Who takes what</h2><p>No successor has been chosen yet.</p>')
   })
@@ -132,8 +151,12 @@ describe('who takes what', () => {
     expect(body).toContain(
       `<li>Work item: <a href="${site}/browse/PAY-1" data-card-appearance="inline">${site}/browse/PAY-1</a> · moved</li>`,
     )
-    expect(body).toContain('filter 10</a> · left alone: someone else owns it now</li>')
-    expect(body).toContain('dashboard 10</a> · not moved: see Still needs a human</li>')
+    expect(body).toContain(
+      'Open saved filter 10 in Jira</a> · left alone: someone else owns it now</li>',
+    )
+    expect(body).toContain(
+      `${site}/jira/dashboards/10</a> · not moved: see Still needs a human</li>`,
+    )
     expect(body).toContain(
       '<p>And 100 items more, listed on this handover&#39;s plan in Handover.</p>',
     )
@@ -173,7 +196,7 @@ describe('who takes what', () => {
     })
 
     expect(body).toContain('<a href="https://other.example/browse/X">X</a>')
-    expect(body).toContain('<li>Component lead: component 10 in its project</li>')
+    expect(body).toContain('<li>Component lead: Open component 10 in project (see Jira)</li>')
   })
 
   test('Confluence content without a link is linked by its page id', () => {
@@ -205,7 +228,7 @@ describe('who takes what', () => {
     })
 
     expect(body).toContain('<br />Note: Use &lt;b&gt;this&lt;/b&gt; &amp; &quot;that&quot;</li>')
-    expect(body).toContain('<li>Dashboard: dashboard 10</li>')
+    expect(body).toContain('<li>Dashboard: Open dashboard 10 in Jira</li>')
   })
 })
 

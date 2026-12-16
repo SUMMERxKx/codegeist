@@ -40,11 +40,11 @@ const neutralText: Record<ItemType, (item: StoredItem) => string> = {
   project_lead: ({ context, refId }) => place(context, 'projectKey', refId),
   blocked_project: ({ context, refId }) => place(context, 'projectKey', refId),
   component_lead: ({ context, refId }) =>
-    `component ${refId} in ${place(context, 'projectKey', 'its project')}`,
+    `Open component ${refId} in project ${place(context, 'projectKey', '(see Jira)')}`,
   release_driver: ({ context, refId }) =>
     `release ${refId} in ${place(context, 'projectKey', 'its project')}`,
-  filter: ({ refId }) => `filter ${refId}`,
-  dashboard: ({ refId }) => `dashboard ${refId}`,
+  filter: ({ refId }) => `Open saved filter ${refId} in Jira`,
+  dashboard: ({ refId }) => `Open dashboard ${refId} in Jira`,
   page: ({ refId }) => `page ${refId}`,
   blogpost: ({ refId }) => `blog post ${refId}`,
   whiteboard: ({ refId }) => `whiteboard ${refId}`,
@@ -64,12 +64,12 @@ const confluenceContent: ReadonlySet<ItemType> = new Set<ItemType>([
   'smart_link',
 ])
 
-// A filter's or dashboard's name is not guarded by a link, so those are named by number only.
 const smartLinked: ReadonlySet<ItemType> = new Set<ItemType>([
   ...confluenceContent,
   'work_item',
   'approval',
   'request',
+  'dashboard',
 ])
 
 const pathOf = ({ url, itemType, refId }: StoredItem): string | null => {
@@ -83,8 +83,8 @@ const itemLink = (item: StoredItem, siteUrl: string | null): string => {
   const path = pathOf(item)
   const text = neutralText[item.itemType](item)
   if (path === null) return escaped(text)
-  if (siteUrl === null || /^https?:\/\//.test(path)) return plainLink(path, text)
-  const href = `${siteUrl}${path}`
+  const href = /^https?:\/\//.test(path) ? path : siteUrl === null ? null : `${siteUrl}${path}`
+  if (href === null) return plainLink(path, text)
   return smartLinked.has(item.itemType) ? smartLink(href) : plainLink(href, text)
 }
 

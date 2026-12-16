@@ -105,9 +105,15 @@ describe('writing the handover page', () => {
     expect(body).toContain(
       `<a href="${fakeSiteUrl}/browse/PAY-1" data-card-appearance="inline">${fakeSiteUrl}/browse/PAY-1</a>`,
     )
-    expect(body).toContain(`<a href="${fakeSiteUrl}/issues/?filter=10050">filter 10050</a>`)
-    expect(body).toContain(`<a href="${fakeSiteUrl}/jira/dashboards/10060">dashboard 10060</a>`)
-    expect(body).toContain(`<a href="${fakeSiteUrl}/browse/PAY">component 10001 in PAY</a>`)
+    expect(body).toContain(
+      `<a href="${fakeSiteUrl}/issues/?filter=10050">Open saved filter 10050 in Jira</a>`,
+    )
+    expect(body).toContain(
+      `<a href="${fakeSiteUrl}/jira/dashboards/10060" data-card-appearance="inline">${fakeSiteUrl}/jira/dashboards/10060</a>`,
+    )
+    expect(body).toContain(
+      `<a href="${fakeSiteUrl}/browse/PAY">Open component 10001 in project PAY</a>`,
+    )
   })
 
   test('after apply, the page says what moved, who approved it, and counts the log', async () => {
@@ -131,7 +137,9 @@ describe('writing the handover page', () => {
 
     await write(prepared)
 
-    const row = tasksIn(bodyOf(prepared.site)).find((task) => task.includes('dashboard 10060'))
+    const row = tasksIn(bodyOf(prepared.site)).find((task) =>
+      task.includes('/jira/dashboards/10060'),
+    )
     expect(row).toContain('Not moved: the admin applying could not see it.')
     expect(row).toContain('Change the owner from the Dashboards page.')
     expect(row).toContain(`For <ac:link>${mentionOf(ana)}</ac:link>.`)
@@ -382,7 +390,9 @@ describe('reading the page again', () => {
     await write(prepared)
 
     await expect(prepared.site.handovers.pageOf(prepared.ref.handoverId)).resolves.toEqual(saved)
-    expect(bodyOf(prepared.site)).toContain('<a href="/issues/?filter=10050">filter 10050</a>')
+    expect(bodyOf(prepared.site)).toContain(
+      '<a href="/issues/?filter=10050">Open saved filter 10050 in Jira</a>',
+    )
   })
 })
 

@@ -11,6 +11,7 @@ import {
   whoGetsWhatWords,
   wordsForError,
 } from '../ui/messages'
+import { SampleOnly } from './sample-only'
 import { DefaultSuccessor } from './default-successor'
 
 type Props = { plan: Plan; onChosen: () => void; onSubmitted: () => void }
@@ -33,6 +34,7 @@ export const ReviewSection = ({ plan, onChosen, onSubmitted }: Props) => {
 
   return (
     <Stack space="space.200">
+      {plan.hasSampleRows && <SampleOnly handoverId={plan.handover.id} onChosen={onChosen} />}
       <DefaultSuccessor plan={plan} onChosen={onChosen} />
       <Text>{reviewCountsWords(plan.review.states)}.</Text>
       <Text>Who gets what: {whoGetsWhatWords(plan.review.successors, plan.review.people)}</Text>

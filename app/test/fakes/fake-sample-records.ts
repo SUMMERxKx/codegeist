@@ -20,6 +20,20 @@ export const fakeSampleRecords = (): FakeSampleRecords => {
   const active = (seq: number) => state.rows.find((row) => isActive(row) && row.seq === seq)
   return {
     state,
+    known: (refs) =>
+      Promise.resolve(
+        refs.filter(
+          ({ objectType, refId }, index) =>
+            refs.findIndex((ref) => ref.objectType === objectType && ref.refId === refId) ===
+              index &&
+            state.rows.some(
+              (row) =>
+                row.objectType === objectType &&
+                row.refId === refId &&
+                ['created', 'kept', 'removed', 'not_visible'].includes(row.status),
+            ),
+        ),
+      ),
     listActive: () =>
       Promise.resolve(
         state.rows
