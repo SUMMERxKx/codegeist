@@ -117,6 +117,21 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
          WHERE id = CAST(? AS SIGNED) AND request_key IS NULL LIMIT 1`,
         [requestKey, id],
       )) > 0,
+    listOpen: async (preparedBy) => {
+      const rows = await sql.select(
+        `SELECT ${columns},
+        (SELECT COUNT(*) FROM item WHERE item.handover_id = handover.id) AS items
+        FROM handover WHERE (? IS NULL OR prepared_by = ?) AND status NOT IN (${closedStatuses})
+        ORDER BY updated_at DESC, id DESC LIMIT ${recentLimit + 1}`,
+        [preparedBy, preparedBy],
+      )
+      return {
+        handovers: rows
+          .slice(0, recentLimit)
+          .map((row) => ({ ...toHandover(row), items: Number(row['items']) })),
+        more: rows.length > recentLimit,
+      }
+    },
     listRecent: async (preparedBy) =>
       (
         await sql.select(

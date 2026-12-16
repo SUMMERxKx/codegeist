@@ -1,6 +1,6 @@
 # 0014 The Rovo agent: AI helps prepare, a person approves
 
-Status: accepted, 2026-12-12
+Status: accepted, 2026-12-12. [ADR 0017](0017-show-items-only-to-who-sees-them-now.md) adds a live check to the items its answers name.
 
 ## Context
 

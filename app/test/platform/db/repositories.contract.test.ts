@@ -14,7 +14,7 @@ describe('repository contract, in-memory fakes', () => {
     const actionLog = fakeActionLog()
     return Promise.resolve({
       settings: fakeSettings(),
-      sampleRecords: fakeSampleRecords(),
+      sampleRecords: fakeSampleRecords(items),
       steps: fakeStepStates(),
       handovers: fakeHandovers(items),
       items,

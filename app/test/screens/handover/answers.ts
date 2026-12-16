@@ -122,6 +122,7 @@ export const unscannedPlan: Plan = {
 }
 
 export const jiraItems: ItemsAnswer = {
+  hidden: 0,
   items: [
     {
       id: '11',
@@ -184,6 +185,7 @@ export const jiraItems: ItemsAnswer = {
 }
 
 export const jsmItems: ItemsAnswer = {
+  hidden: 0,
   items: [
     {
       id: '21',
@@ -206,6 +208,7 @@ export const jsmItems: ItemsAnswer = {
 }
 
 export const confluenceItems: ItemsAnswer = {
+  hidden: 0,
   items: [
     {
       id: '31',

@@ -1,3 +1,4 @@
+import { readableJira } from './readable-jira'
 import { AppError } from '../../../shared/errors'
 import { productPath, readJson, readNothing, type ProductHttp } from '../product-http'
 import type { Paged } from '../paged'
@@ -208,6 +209,7 @@ export const jiraAdapter = (http: ProductHttp): JiraPort => {
   }
 
   return {
+    readable: (refs, reach) => readableJira(http, refs, reach),
     hasGlobalPermission,
     hasPermissionOn,
     listUsers,

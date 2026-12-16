@@ -245,5 +245,29 @@
         "message": ""
       }
     }
+  },
+  "GET /wiki/rest/api/search?cql=id%20IN%20(%22200001%22%2C%20%22999999%22)&limit=100": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "content": {
+            "id": "200001"
+          }
+        }
+      ]
+    }
+  },
+  "GET /wiki/api/v2/spaces?ids=98305%2C999999&limit=250": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "id": "98305",
+          "key": "IT",
+          "name": "IT Operations"
+        }
+      ]
+    }
   }
 }

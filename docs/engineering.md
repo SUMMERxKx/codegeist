@@ -47,6 +47,7 @@ Example: every product answer goes through `errorForAnswer` in `platform/atlassi
 | Run long work | A `StepJob` run by `runSlice` in `platform/steps`, driven from the screen by `useSteps` ([ADR 0004](adr/0004-long-jobs-in-short-slices.md)) |
 | Change the schema | A new numbered step at the end of `platform/db/migrations.ts` |
 | Check who may call | The access check in `shared/pipeline.ts` |
+| Show a stored item's title, note, link or reasons | `visibleItems` in `features/handover`, as the person reading ([ADR 0017](adr/0017-show-items-only-to-who-sees-them-now.md)) |
 | Fail a call | One error type and one list of codes in `shared/errors.ts` |
 | Turn a code into words | `screens/ui/messages.ts` |
 | Call the backend from a screen | `callBackend` in `screens/ui/call-backend.ts` |

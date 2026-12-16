@@ -38,6 +38,7 @@ export type HandoversPort = {
   latestForLeaver: (leaverAccountId: string) => Promise<Handover | undefined>
   byNumber: (number: number) => Promise<Handover | undefined>
   linkRequest: (id: string, requestKey: string) => Promise<boolean>
+  listOpen: (preparedBy: string | null) => Promise<{ handovers: HandoverListing[]; more: boolean }>
   listRecent: (preparedBy: string | null) => Promise<HandoverListing[]>
   move: (id: string, from: HandoverStatus, to: HandoverStatus) => Promise<boolean>
   close: (id: string, from: HandoverStatus, to: ClosedStatus) => Promise<boolean>

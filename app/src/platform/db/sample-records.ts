@@ -1,9 +1,18 @@
 import type { ClosedStatus, SampleRecord, SampleRecordsPort } from './sample-records-port'
+import { sampleItemKinds } from './sample-item-kinds'
 import type { SqlPort, SqlRow } from './sql-port'
 import { sqlText } from './sql-text'
 import { sqlTime } from './sql-time'
 
 const activeLimit = 100
+
+const recordedStatuses = "'created', 'kept', 'removed', 'not_visible'"
+
+const kindRows = sampleItemKinds
+  .map(
+    ([objectType, itemType]) => `SELECT '${objectType}' AS object_type, '${itemType}' AS item_type`,
+  )
+  .join(' UNION ALL ')
 
 const toRecord = (row: SqlRow): SampleRecord => ({
   seq: Number(row['seq']),
@@ -15,12 +24,28 @@ const toRecord = (row: SqlRow): SampleRecord => ({
 })
 
 export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
+  // The hints keep the few sample records first, each finding its item by unique key. Left to
+  // itself, TiDB reads every item of the handover, even on a site that never made a sample.
+  hasPlanRows: async (handoverId, seenBy) =>
+    (
+      await sql.select(
+        `SELECT /*+ LEADING(sample, kind, item), INL_JOIN(item) */ 1 AS found
+         FROM sample_record AS sample
+         JOIN (${kindRows}) AS kind ON kind.object_type = sample.object_type
+         JOIN item ON item.handover_id = CAST(? AS SIGNED)
+           AND item.item_type = kind.item_type AND item.ref_id = sample.ref_id
+         WHERE sample.ref_id IS NOT NULL AND sample.status IN (${recordedStatuses})
+           AND (? = 'admin' OR item.found_as = 'preparer')
+         LIMIT 1`,
+        [handoverId, seenBy],
+      )
+    ).length > 0,
   known: async (refs) => {
     if (refs.length === 0) return []
     return (
       await sql.select(
         `SELECT DISTINCT object_type, ref_id FROM sample_record
-         WHERE status IN ('created', 'kept', 'removed', 'not_visible')
+         WHERE status IN (${recordedStatuses})
            AND (object_type, ref_id) IN (${refs.map(() => '(?, ?)').join(', ')})
          LIMIT ${refs.length}`,
         refs.flatMap(({ objectType, refId }) => [objectType, refId]),

@@ -14,13 +14,13 @@ import { applyProgress, type Progress } from '../apply/apply-progress'
 import { planMark } from '../apply/plan-mark'
 import { previewStepKey, readPreviewCursor } from '../apply/preview-cursor'
 import { readPageSpace } from '../settings/page-space'
-import { samplePlan } from '../review/sample-plan'
 import { isBeingPrepared } from './being-prepared'
 import { handoverFor } from './handover-for'
 import type { HandoverPorts } from './handover-ports'
 import type { HandoverRef } from './handover-ref'
 import { countStates, type StateCounts } from './item-state'
 import { labelPeople, type PeopleLabels } from './people-labels'
+import { visibleItems } from './visible-items'
 
 export type NotSearched = { collector: CollectorName; reason: SkipReason }
 
@@ -40,6 +40,7 @@ export type SuggestProgress = { finished: boolean; team: TeamSignal | null }
 export type AiChange = {
   action: LogAction
   title: string | null
+  hidden: boolean
   to: string | null
   by: string
   reason: string | null
@@ -124,7 +125,7 @@ const sentBackIn = async (
 }
 
 const titlesOf = async (
-  ports: Pick<HandoverPorts, 'items'>,
+  ports: Pick<HandoverPorts, 'items' | 'jira' | 'confluence'>,
   caller: Caller,
   handoverId: string,
   entries: LogEntry[],
@@ -133,11 +134,16 @@ const titlesOf = async (
   const items = await Promise.all(
     itemIds.map((itemId) => ports.items.get(handoverId, itemId, caller.role)),
   )
-  return new Map(items.flatMap((item) => (item ? [[item.id, item.title] as const] : [])))
+  const visible = await visibleItems(
+    ports,
+    caller.role,
+    items.flatMap((item) => item ?? []),
+  )
+  return new Map(visible.items.map(({ id, title }) => [id, title]))
 }
 
 const throughAiIn = async (
-  ports: Pick<HandoverPorts, 'items' | 'actionLog'>,
+  ports: Pick<HandoverPorts, 'items' | 'actionLog' | 'jira' | 'confluence'>,
   caller: Caller,
   handoverId: string,
 ): Promise<ThroughAi> => {
@@ -148,20 +154,25 @@ const throughAiIn = async (
   const titles = await titlesOf(ports, caller, handoverId, entries)
   return {
     count,
-    latest: entries.map(({ action, itemId, to, actor, detail }) => ({
-      action,
-      title: itemId === null ? null : (titles.get(itemId) ?? null),
-      to,
-      by: actor,
-      reason: detail,
-    })),
+    latest: entries.map(({ action, itemId, to, actor, detail }) => {
+      const title = itemId === null ? null : (titles.get(itemId) ?? null)
+      const hidden = itemId !== null && title === null
+      return { action, title, hidden, to, by: actor, reason: hidden ? null : detail }
+    }),
   }
 }
 
 export const getPlan = async (
   ports: Pick<
     HandoverPorts,
-    'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings' | 'sampleRecords'
+    | 'jira'
+    | 'confluence'
+    | 'handovers'
+    | 'items'
+    | 'steps'
+    | 'actionLog'
+    | 'settings'
+    | 'sampleRecords'
   >,
   caller: Caller,
   { handoverId }: HandoverRef,
@@ -207,7 +218,7 @@ export const getPlan = async (
     role: caller.role,
     hasSampleRows:
       isBeingPrepared(handover.status) &&
-      (await samplePlan(ports, handoverId, caller.role)).sampleIds.size > 0,
+      (await ports.sampleRecords.hasPlanRows(handoverId, caller.role)),
     hidden: everything === undefined ? 0 : totalOf(everything) - totalOf(counts),
     sentBack,
     scan: scanProgress(handover, scanned?.cursor),

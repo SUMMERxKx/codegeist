@@ -1,8 +1,10 @@
 import { jiraAdapter } from '../../src/platform/atlassian/jira/jira-adapter'
 import type {
+  FilterReach,
   GlobalPermission,
   JiraPort,
   JiraProject,
+  JiraReadRef,
   JiraUser,
   LedObject,
   Myself,
@@ -20,6 +22,7 @@ export type FakeWorkItem = WorkItem & {
   reporter: string
   assignee: string | null
   labels: string[]
+  hidden?: boolean
   open: boolean
   approvers: string[]
   commentAuthors: string[]
@@ -31,6 +34,7 @@ export type FakeProject = JiraProject & {
   lead: string | null
   blocksApps: boolean
   unassignable: string[]
+  hidden?: boolean
   archived?: boolean
 }
 
@@ -40,7 +44,10 @@ export type FakeShared = NamedObject & {
   private?: boolean
 }
 
-export type FakeComponent = NamedObject & { projectKey: string; lead: string | null }
+export type FakeComponent = NamedObject & {
+  projectKey: string
+  lead: string | null
+}
 
 export type FakeVersion = NamedObject & {
   projectKey: string
@@ -157,10 +164,36 @@ export const fakeJira = (initial: JiraState): FakeJira => {
     return { id, key: created.key, summary: created.summary }
   }
   const answer = failures.answer
+  const shared = (row: FakeShared) => !row.private || row.owner === state.myself.accountId
+  const openProject = (row: FakeProject) => !row.hidden
+  const shown = ({ kind, id, projectKey }: JiraReadRef, reach: FilterReach): boolean => {
+    const inProject = (rows: (FakeComponent | FakeVersion)[]) =>
+      state.projects.some((row) => row.key === projectKey && openProject(row)) &&
+      rows.some((row) => row.id === id && row.projectKey === projectKey)
+    const everyFilter = reach === 'all' && state.globalPermissions.includes('ADMINISTER')
+    switch (kind) {
+      case 'issue':
+        return state.workItems.some((row) => row.id === id && !row.hidden)
+      case 'project':
+        return state.projects.some((row) => row.id === id && openProject(row))
+      case 'component':
+        return inProject(state.components)
+      case 'version':
+        return inProject(state.versions)
+      case 'filter':
+        return state.filters.some((row) => row.id === id && (everyFilter || shared(row)))
+      case 'dashboard':
+        return state.dashboards.some((row) => row.id === id && shared(row))
+    }
+  }
 
   return {
     failNext: failures.failNext,
     state,
+    readable: (refs, reach) =>
+      failures.answer('readable', () =>
+        refs.filter((ref) => shown(ref, reach)).map(({ kind, id }) => `${kind}/${id}`),
+      ),
     bulk,
     addRequest: (projectKey, summary) =>
       addWorkItem(projectKey, {

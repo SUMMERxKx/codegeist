@@ -36,7 +36,10 @@ export type LivePage = {
   canEdit: boolean
 }
 
+export type ConfluenceReadRef = { kind: 'content' | 'space'; id: string }
+
 export type ConfluencePort = {
+  readable: (refs: ConfluenceReadRef[]) => Promise<string[]>
   listSpaces: (limit: number) => Promise<ConfluenceSpace[]>
   findPages: (spaceId: string, title: string) => Promise<ConfluencePage[]>
   createPage: (page: NewPage) => Promise<CreatedPage>

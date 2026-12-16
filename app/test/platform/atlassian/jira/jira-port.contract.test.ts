@@ -38,6 +38,7 @@ const newComponent = {
 }
 
 const routes: Record<keyof JiraPort, string> = {
+  readable: 'POST /rest/api/3/issue/bulkfetch',
   hasGlobalPermission: 'GET /rest/api/3/mypermissions?permissions=ADMINISTER',
   hasPermissionOn: 'GET /rest/api/3/mypermissions?issueKey=ITH-5&permissions=SERVICEDESK_AGENT',
   listUsers: 'GET /rest/api/3/users/search?startAt=0&maxResults=100',
@@ -91,6 +92,11 @@ const routes: Record<keyof JiraPort, string> = {
 }
 
 const call: Record<keyof JiraPort, (port: JiraPort) => Promise<unknown>> = {
+  readable: (port) =>
+    port.readable(
+      ['10020', '10021', '99999'].map((id) => ({ kind: 'issue', id })),
+      'all',
+    ),
   hasGlobalPermission: (port) => port.hasGlobalPermission('ADMINISTER'),
   hasPermissionOn: (port) => port.hasPermissionOn('ITH-5', 'SERVICEDESK_AGENT'),
   listUsers: (port) => port.listUsers(1000),
@@ -163,6 +169,33 @@ const subjects: [string, () => Promise<Subject>][] = [
 ]
 
 describe.each(subjects)('JiraPort contract, %s', (_, make) => {
+  test('leaves out work items the caller cannot see, and keeps the rest', async () => {
+    const { port } = await make()
+
+    await expect(call.readable(port)).resolves.toEqual(['issue/10020', 'issue/10021'])
+  })
+
+  test('says which projects, filters, dashboards, components and releases the caller sees', async () => {
+    const { port } = await make()
+    const seen = [
+      { kind: 'project' as const, id: '10000' },
+      { kind: 'filter' as const, id: '10050' },
+      { kind: 'dashboard' as const, id: '10060' },
+      { kind: 'component' as const, id: '10001', projectKey: 'PAY' },
+      { kind: 'version' as const, id: '10070', projectKey: 'PAY' },
+    ]
+
+    await expect(
+      port.readable([...seen, ...seen.map((ref) => ({ ...ref, id: '99999' }))], 'all'),
+    ).resolves.toEqual([
+      'project/10000',
+      'filter/10050',
+      'dashboard/10060',
+      'component/10001',
+      'version/10070',
+    ])
+  })
+
   test('the recorded admin holds Administer Jira', async () => {
     const { port } = await make()
 

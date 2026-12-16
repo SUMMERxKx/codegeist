@@ -54,7 +54,14 @@ const ownedWords = (name: string, number: number, scanFinished: boolean): string
 export const whoOwns = async (
   ports: Pick<
     HandoverPorts,
-    'jira' | 'handovers' | 'items' | 'steps' | 'actionLog' | 'settings' | 'sampleRecords'
+    | 'jira'
+    | 'handovers'
+    | 'items'
+    | 'steps'
+    | 'actionLog'
+    | 'settings'
+    | 'sampleRecords'
+    | 'confluence'
   >,
   caller: Caller,
   { person }: OwnerQuestion,

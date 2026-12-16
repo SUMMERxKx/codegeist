@@ -108,6 +108,36 @@ describe('a handover’s plan', () => {
     expect(textOf(doc())).toContain('PAY-1 Rotate the payments API signing key')
   })
 
+  test('rows the reader cannot see now are counted on every page, never named', async () => {
+    const { backend } = openPlan({ getPlan: ok(scannedPlan) })
+    const next = { itemType: 'work_item', id: '12' }
+    backend.answer('listItems', ok({ ...jiraItems, hidden: 1, next }))
+    const doc = await renderScreen(<HandoverApp />)
+    expect(textOf(doc())).toContain(
+      '1 item here is not shown, because Jira or Confluence does not show it to you now. It still counts in the plan.',
+    )
+
+    backend.answer('listItems', ok({ ...jiraItems, items: [], hidden: 2 }))
+    await press(withText(doc(), 'Button', 'Load more items'))
+
+    expect(textOf(doc())).toContain('3 items here are not shown')
+  })
+
+  test('a next page that fails to load keeps the rows already checked, and Try again asks for it', async () => {
+    const { backend } = openPlan({ getPlan: ok(scannedPlan) })
+    const next = { itemType: 'work_item', id: '12' }
+    backend.answer('listItems', ok({ ...jiraItems, next }))
+    const doc = await renderScreen(<HandoverApp />)
+    backend.answer('listItems', refused('PRODUCT_UNAVAILABLE'))
+    await press(withText(doc(), 'Button', 'Load more items'))
+
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('Handover could not list these items')
+    expect(textOf(doc())).toContain('PAY-1 Rotate the payments API signing key')
+    await press(withText(doc(), 'Button', 'Try again'))
+
+    expect(backend.calls('listItems').at(-1)?.[1]).toMatchObject({ afterId: '12' })
+  })
+
   test('an unfinished scan resumes by itself on opening, showing progress, then the plan', async () => {
     const { backend } = openPlan({ getPlan: ok(scannedPlan) })
     backend.answer('getPlan', ok(unscannedPlan))

@@ -10,6 +10,7 @@ import type { HandoverPorts } from './handover-ports'
 import { readHandoverRef, type HandoverRef } from './handover-ref'
 import { itemStateOf, type ItemState } from './item-state'
 import { labelPeople, type PeopleLabels } from './people-labels'
+import { visibleItems } from './visible-items'
 
 export type ItemsPage = HandoverRef & { product: Product; after: ItemPlace | null }
 
@@ -19,7 +20,12 @@ export type PlannedItem = StoredItem & {
   state: ItemState
 }
 
-export type ItemsAnswer = { items: PlannedItem[]; next: ItemPlace | null; people: PeopleLabels }
+export type ItemsAnswer = {
+  items: PlannedItem[]
+  next: ItemPlace | null
+  people: PeopleLabels
+  hidden: number
+}
 
 const isProduct = (value: unknown): value is Product =>
   (products as readonly unknown[]).includes(value)
@@ -49,25 +55,27 @@ export const readItemsPage = (payload: unknown): ItemsPage => ({
 })
 
 export const listItems = async (
-  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'suggestions'>,
+  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'suggestions' | 'confluence'>,
   caller: Caller,
   { handoverId, product, after }: ItemsPage,
 ): Promise<ItemsAnswer> => {
   await handoverFor(ports.handovers, caller, handoverId)
-  const items = await ports.items.list(handoverId, product, after, caller.role)
+  const stored = await ports.items.list(handoverId, product, after, caller.role)
+  const { items, hidden } = await visibleItems(ports, caller.role, stored)
   const suggested = await ports.suggestions.listFor(
     handoverId,
     items.filter(({ itemType }) => takesSuccessor[itemType]).map(({ id }) => id),
   )
-  const last = items.at(-1)
+  const last = stored.at(-1)
   return {
+    hidden,
     items: items.map((item) => ({
       ...item,
       takesSuccessor: takesSuccessor[item.itemType],
       suggestions: suggested[item.id] ?? [],
       state: itemStateOf(item),
     })),
-    next: last && items.length === itemPageSize ? { itemType: last.itemType, id: last.id } : null,
+    next: last && stored.length === itemPageSize ? { itemType: last.itemType, id: last.id } : null,
     people: await labelPeople(
       ports.jira,
       items.map(({ successor }) => successor),

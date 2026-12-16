@@ -22,12 +22,23 @@ const startedSite = async () => {
     source: 'admin_page',
     requestKey: null,
   })
-  return { site, handoverId: handover.id }
+  const inJira = (ids: string[]) => {
+    site.jira.state.filters.push(
+      ...ids.map((id) => ({
+        id,
+        name: `Filter ${id}`,
+        owner: siteAdmin.accountId,
+        projectId: null,
+      })),
+    )
+  }
+  return { site, handoverId: handover.id, inJira }
 }
 
 describe('listing a product’s items', () => {
   test('a short list comes in one page with nothing after it', async () => {
-    const { site, handoverId } = await startedSite()
+    const { site, handoverId, inJira } = await startedSite()
+    inJira(['1', '2'])
     await site.items.save(handoverId, 'admin', [filter('1'), filter('2')])
 
     const page = await listItems(site, siteAdmin, { handoverId, product: 'jira', after: null })
@@ -37,12 +48,10 @@ describe('listing a product’s items', () => {
   })
 
   test('a full page says where the next one starts, and the next page follows on', async () => {
-    const { site, handoverId } = await startedSite()
-    await site.items.save(
-      handoverId,
-      'admin',
-      Array.from({ length: itemPageSize + 3 }, (_, index) => filter(String(index))),
-    )
+    const { site, handoverId, inJira } = await startedSite()
+    const ids = Array.from({ length: itemPageSize + 3 }, (_, index) => String(index))
+    inJira(ids)
+    await site.items.save(handoverId, 'admin', ids.map(filter))
 
     const first = await listItems(site, siteAdmin, { handoverId, product: 'jira', after: null })
     const second = await listItems(site, siteAdmin, {
@@ -56,11 +65,31 @@ describe('listing a product’s items', () => {
     expect(second.next).toBeNull()
   })
 
+  test('a page whose last rows are hidden still says where the next page starts', async () => {
+    const { site, handoverId, inJira } = await startedSite()
+    const ids = Array.from({ length: itemPageSize + 3 }, (_, index) => String(index))
+    inJira([...ids.slice(0, 10), ...ids.slice(itemPageSize)])
+    await site.items.save(handoverId, 'admin', ids.map(filter))
+
+    const first = await listItems(site, siteAdmin, { handoverId, product: 'jira', after: null })
+    const second = await listItems(site, siteAdmin, {
+      handoverId,
+      product: 'jira',
+      after: first.next,
+    })
+
+    expect(first.items).toHaveLength(10)
+    expect(first.hidden).toBe(itemPageSize - 10)
+    expect(second.items.map(({ refId }) => refId)).toEqual(ids.slice(itemPageSize))
+  })
+
   test('each item comes with its suggestions, best first, and whether it takes a successor', async () => {
-    const { site, handoverId } = await startedSite()
+    const { site, handoverId, inJira } = await startedSite()
+    inJira(['1'])
+    const projectId = site.jira.state.projects[0]?.id ?? ''
     await site.items.save(handoverId, 'admin', [
       filter('1'),
-      { ...filter('2'), itemType: 'blocked_project', mode: 'manual' },
+      { ...filter(projectId), itemType: 'blocked_project', mode: 'manual' },
     ])
     const [first] = site.items.state.rows
     const reasons = [

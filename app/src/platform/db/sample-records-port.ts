@@ -19,6 +19,7 @@ export type NewSampleRecord = Pick<SampleRecord, 'seq' | 'objectType' | 'parentR
 export type SampleRef = { objectType: SampleObjectType; refId: string }
 
 export type SampleRecordsPort = {
+  hasPlanRows: (handoverId: string, seenBy: 'admin' | 'preparer') => Promise<boolean>
   known: (refs: SampleRef[]) => Promise<SampleRef[]>
   listActive: () => Promise<SampleRecord[]>
   begin: (record: NewSampleRecord) => Promise<void>
