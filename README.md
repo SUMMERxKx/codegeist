@@ -1,6 +1,6 @@
 # Handover
 
-An Atlassian Codegeist 2026 entry. When someone leaves a company, Handover finds everything they own across Jira, Confluence and Jira Service Management, suggests a successor for each item, and hands it all over in one reviewed batch.
+An Atlassian Codegeist 2026 entry. When someone leaves a company, Handover finds the work and ownership it can see across Jira, Confluence and Jira Service Management, suggests successors, hands over the supported items a Jira admin approves in one reviewed batch, and lists what still needs a person.
 
 ## Layout
 
@@ -11,6 +11,7 @@ An Atlassian Codegeist 2026 entry. When someone leaves a company, Handover finds
 - `docs/release-notes.md` what is deployed to production
 - `docs/privacy.md` what Handover keeps about people, and for how long
 - `docs/engineering.md` how code is written here: read this first
+- `docs/dependencies.md` open npm advisories, and whether they reach the shipped app
 - `docs/adr/` the reason behind each decision
 - `experiments/` throwaway tests, never shipped
 
