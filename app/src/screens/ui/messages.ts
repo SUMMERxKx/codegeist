@@ -612,6 +612,9 @@ export const planNotVisibleWords =
 export const hiddenItemsWords = (count: number): string =>
   `${itemsWords(count)} more ${count === 1 ? 'was' : 'were'} found by a Jira admin, and only an admin may see ${count === 1 ? 'it' : 'them'}. The approving admin chooses ${count === 1 ? 'its' : 'their'} successor.`
 
+export const rowsNotShownWords = (count: number): string =>
+  `${itemsWords(count)} here ${count === 1 ? 'is' : 'are'} not shown, because Jira or Confluence does not show ${count === 1 ? 'it' : 'them'} to you now. ${count === 1 ? 'It still counts' : 'They still count'} in the plan.`
+
 export const sentBackTitle = 'Sent back for changes'
 
 export const sentBackWords = (by: string, people: PeopleLabels): string =>
@@ -685,13 +688,16 @@ const aiVerbs: Record<AiChange['action'], string> = {
 }
 
 export const aiChangeWords = (
-  { action, title, to, by }: AiChange,
+  { action, title, hidden, to, by }: AiChange,
   people: PeopleLabels,
 ): string => {
-  const what = title === null ? '' : ` “${title}”`
+  const named = title === null ? '' : ` “${title}”`
+  const what = hidden ? ' an item Jira or Confluence does not show you' : named
   const whom = to === null || action === 'start' ? '' : `: ${shownWords(to, people)}`
   return `${nameWords(people[by])} ${aiVerbs[action]}${what}${whom}.`
 }
 
-export const aiReasonWords = (reason: string | null): string =>
-  reason === null ? 'No reason given.' : `Reason given: “${reason}”`
+export const aiReasonWords = ({ hidden, reason }: AiChange): string => {
+  if (hidden) return 'Its reason is not shown either.'
+  return reason === null ? 'No reason given.' : `Reason given: “${reason}”`
+}

@@ -231,7 +231,10 @@ describe('check 3: the role of the person chatting', () => {
   test('what someone inherited is open to anyone signed in, about themselves only', async () => {
     await expect(
       prepared.ask('handover-my-inheritance', {}, { accountId: tom, check: nobody }),
-    ).resolves.toEqual({ ok: true, value: { notice: fromPeople, items: [], more: false } })
+    ).resolves.toEqual({
+      ok: true,
+      value: { notice: fromPeople, items: [], more: false, hidden: 0 },
+    })
   })
 })
 
@@ -668,11 +671,19 @@ describe('submitting through AI, and what the approving admin sees', () => {
         {
           action: 'submit',
           title: null,
+          hidden: false,
           to: null,
           by: approver.accountId,
           reason: 'Everything has a successor now',
         },
-        { action: 'choose', title: filter.title, to: sam, by: approver.accountId, reason },
+        {
+          action: 'choose',
+          title: filter.title,
+          hidden: false,
+          to: sam,
+          by: approver.accountId,
+          reason,
+        },
       ],
     })
     expect(plan.people[sam]).toEqual({ name: 'Sam Okafor', email: 'sam@example.com' })
@@ -775,6 +786,7 @@ describe('reading through AI', () => {
     const answer = valueOf(await prepared.ask('handover-list-open'))
 
     expect(answer).toEqual({
+      more: false,
       notice: fromPeople,
       aiMayChange: true,
       handovers: [
@@ -978,7 +990,41 @@ describe('reading through AI', () => {
     })
   })
 
+  test('an older open handover is listed however many newer ones are finished, and more than fit is said', async () => {
+    const { site } = prepared
+    const started = async (leaver: string) =>
+      (
+        await site.handovers.start({
+          leaverAccountId: leaver,
+          leaverName: leaver,
+          startedBy: approver.accountId,
+          source: 'admin_page',
+          requestKey: null,
+        })
+      ).handover.id
+    for (let index = 0; index < 50; index++) {
+      await site.handovers.close(await started(`finished-${String(index)}`), 'scanning', 'done')
+    }
+    type Open = { handovers: { handover: string }[]; more: boolean; notice: string }
+    const listed = async () => valueOf(await prepared.ask('handover-list-open')) as Open
+
+    const few = await listed()
+    expect(few.handovers.map(({ handover }) => handover)).toEqual([ho])
+    expect(few).toMatchObject({ more: false, notice: fromPeople })
+
+    for (let index = 0; index < 50; index++) await started(`open-${String(index)}`)
+    const many = await listed()
+    expect(many.handovers).toHaveLength(50)
+    expect(many.more).toBe(true)
+    expect(many.notice).toContain('There are more open handovers than fit here.')
+  })
+
   test('a long list comes a page at a time, each page after the last', async () => {
+    const source = prepared.site.jira.state.workItems[0]
+    if (!source) throw new Error('No source work item')
+    prepared.site.jira.state.workItems.push(
+      ...Array.from({ length: 120 }, (_, index) => ({ ...source, id: String(50_000 + index) })),
+    )
     await prepared.site.items.save(
       prepared.ref.handoverId,
       'admin',

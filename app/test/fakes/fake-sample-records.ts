@@ -1,3 +1,5 @@
+import { sampleItemKinds } from '../../src/platform/db/sample-item-kinds'
+import { fakeItems, type FakeItems } from './fake-items'
 import type {
   ClosedStatus,
   SampleRecord,
@@ -15,11 +17,29 @@ export type FakeSampleRecords = SampleRecordsPort & { state: { rows: StoredSampl
 const isActive = (row: StoredSampleRecord): row is StoredSampleRecord & SampleRecord =>
   row.status === 'creating' || row.status === 'created'
 
-export const fakeSampleRecords = (): FakeSampleRecords => {
+export const fakeSampleRecords = (items: FakeItems = fakeItems()): FakeSampleRecords => {
   const state = { rows: [] as StoredSampleRecord[] }
   const active = (seq: number) => state.rows.find((row) => isActive(row) && row.seq === seq)
   return {
     state,
+    hasPlanRows: (handoverId, seenBy) =>
+      Promise.resolve(
+        state.rows.some(
+          (record) =>
+            record.refId !== null &&
+            ['created', 'kept', 'removed', 'not_visible'].includes(record.status) &&
+            items.state.rows.some(
+              (item) =>
+                item.handoverId === handoverId &&
+                (seenBy === 'admin' || item.foundAs === 'preparer') &&
+                item.refId === record.refId &&
+                sampleItemKinds.some(
+                  ([objectType, itemType]) =>
+                    objectType === record.objectType && itemType === item.itemType,
+                ),
+            ),
+        ),
+      ),
     known: (refs) =>
       Promise.resolve(
         refs.filter(

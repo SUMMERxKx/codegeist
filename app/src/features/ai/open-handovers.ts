@@ -1,7 +1,7 @@
+import { recentLimit } from '../../platform/db/handovers'
 import type { HandoverStatus } from '../../platform/db/handovers-port'
 import type { Caller } from '../../shared/pipeline'
 import type { HandoverPorts } from '../handover/handover-ports'
-import { listHandovers } from '../handover/list-handovers'
 import { labelPeople } from '../handover/people-labels'
 import { readAiWrites } from '../settings/ai-writes'
 import { aiLabel } from './ai-handover'
@@ -17,26 +17,34 @@ export type AiHandover = {
 
 // aiMayChange lets the agent say a change is not allowed before Rovo asks the person to confirm
 // one: a GET action runs without a confirmation card.
-export type OpenHandovers = { notice: string; aiMayChange: boolean; handovers: AiHandover[] }
+export type OpenHandovers = {
+  notice: string
+  aiMayChange: boolean
+  handovers: AiHandover[]
+  more: boolean
+}
 
-const isOpen = (status: HandoverStatus) => status !== 'done' && status !== 'cancelled'
+const moreOpenWords = `There are more open handovers than fit here. These are the ${recentLimit} changed most recently.`
 
 export const openHandovers = async (
   ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'settings'>,
   caller: Caller,
 ): Promise<OpenHandovers> => {
   const [listed, { allowed }] = await Promise.all([
-    listHandovers(ports, caller),
+    ports.handovers.listOpen(caller.role === 'admin' ? null : caller.accountId),
     readAiWrites(ports.settings),
   ])
-  const handovers = listed.handovers.filter(({ status }) => isOpen(status))
-  const { people } = listed
+  const { handovers } = listed
+  const people = await labelPeople(
+    ports.jira,
+    handovers.map(({ preparedBy }) => preparedBy),
+  )
   const leavers = await labelPeople(
     ports.jira,
     handovers.map(({ leaverAccountId }) => leaverAccountId),
   )
   return {
-    notice: fromPeople,
+    notice: listed.more ? `${fromPeople} ${moreOpenWords}` : fromPeople,
     aiMayChange: allowed,
     handovers: handovers.map((handover) => ({
       handover: aiLabel(handover.number),
@@ -45,5 +53,6 @@ export const openHandovers = async (
       items: handover.items,
       preparedBy: people[handover.preparedBy]?.name ?? '',
     })),
+    more: listed.more,
   }
 }

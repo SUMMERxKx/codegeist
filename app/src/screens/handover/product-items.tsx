@@ -10,6 +10,7 @@ import {
   noSuccessorWords,
   notSuggestedYetWords,
   productWords,
+  rowsNotShownWords,
   wordsForError,
 } from '../ui/messages'
 import { NoteCell, StatusCell, SuccessorCell, type Editing, type Item } from './item-cells'
@@ -65,6 +66,7 @@ export const ProductItems = ({
   onEdited,
 }: Props) => {
   const [items, setItems] = useState<Item[]>([])
+  const [hidden, setHidden] = useState(0)
   const [people, setPeople] = useState<ItemsAnswer['people']>({})
   const [next, setNext] = useState<ItemsAnswer['next']>(null)
   const [loading, setLoading] = useState(false)
@@ -80,7 +82,15 @@ export const ProductItems = ({
         (answer) => {
           setLoading(false)
           setFailed(answer.ok ? undefined : answer.code)
-          if (!answer.ok) return
+          if (!answer.ok) {
+            if (after === null) {
+              setItems([])
+              setHidden(0)
+              setNext(null)
+            }
+            return
+          }
+          setHidden((count) => (after === null ? 0 : count) + answer.value.hidden)
           setItems([...kept, ...answer.value.items])
           setPeople((known) => ({ ...(after ? known : {}), ...answer.value.people }))
           setNext(answer.value.next)
@@ -166,6 +176,7 @@ export const ProductItems = ({
 
   return (
     <Stack space="space.100">
+      {hidden > 0 && <Text>{rowsNotShownWords(hidden)}</Text>}
       {failed && (
         <SectionMessage appearance="error" title="Handover could not list these items">
           <Text>{wordsForError(failed)}</Text>

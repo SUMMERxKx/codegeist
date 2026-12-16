@@ -89,7 +89,7 @@ modules:
       name: List open handovers
       function: ai-list-open
       actionVerb: GET
-      description: Lists the open handovers the person chatting may see, with each leaver, status, item count and preparer. Jira admins see all, preparers see the ones they prepare. Its aiMayChange says whether AI may change handovers; check it before offering any change.
+      description: Lists the open handovers the person chatting may see, with each leaver, status, item count and preparer. Jira admins see all, preparers see the ones they prepare. Its aiMayChange says whether AI may change handovers; check it before offering any change. When more is true, say that more open handovers exist than it lists.
       inputs: {}
     - key: handover-summary
       name: What a leaver owns
@@ -106,7 +106,7 @@ modules:
       name: Handover items
       function: ai-items
       actionVerb: GET
-      description: Lists a handover's items for one product, up to 100 at a time, with each item's state, successor and suggested successors.
+      description: Lists a handover's items for one product, up to 100 at a time, with each item's state, successor and suggested successors. hidden counts items on this page that Jira or Confluence does not show the person now; when it is above 0, say how many, and never guess what they are.
       inputs:
         handover:
           title: Handover
@@ -127,7 +127,7 @@ modules:
       name: What I inherited
       function: ai-my-inheritance
       actionVerb: GET
-      description: Lists the items handovers have moved to the person chatting, newest first, with whom each came from. Use for "What did I inherit?".
+      description: Lists the items handovers have moved to the person chatting, newest first, with whom each came from. hidden counts items that Jira or Confluence does not show the person now; when it is above 0, say how many. Use for "What did I inherit?".
       inputs: {}
     - key: handover-start
       name: Start a handover

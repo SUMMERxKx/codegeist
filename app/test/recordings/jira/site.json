@@ -709,5 +709,76 @@
         }
       }
     }
+  },
+  "POST /rest/api/3/issue/bulkfetch": {
+    "status": 200,
+    "body": {
+      "issueErrors": [],
+      "issues": [
+        {
+          "id": "10020",
+          "key": "PAY-1"
+        },
+        {
+          "id": "10021",
+          "key": "PAY-2"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/project/search?id=10000&id=99999&startAt=0&maxResults=100": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "values": [
+        {
+          "id": "10000"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/filter/search?id=10050&id=99999&overrideSharePermissions=true&startAt=0&maxResults=100": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "values": [
+        {
+          "id": "10050"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/dashboard/search?orderBy=name&startAt=0&maxResults=100": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "values": [
+        {
+          "id": "10060"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/project/PAY/component?componentSource=jira&startAt=0&maxResults=100": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "values": [
+        {
+          "id": "10001"
+        }
+      ]
+    }
+  },
+  "GET /rest/api/3/project/PAY/version?orderBy=sequence&startAt=0&maxResults=100": {
+    "status": 200,
+    "body": {
+      "isLast": true,
+      "values": [
+        {
+          "id": "10070"
+        }
+      ]
+    }
   }
 }

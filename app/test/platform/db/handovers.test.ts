@@ -22,6 +22,16 @@ const row = {
 }
 
 describe('handovers in handover', () => {
+  test('open handovers are listed up to fifty, for one preparer or all, saying whether there are more', async () => {
+    const sql = scriptedSql()
+    sql.answer(Array.from({ length: 51 }, () => ({ ...row, items: '2' })))
+    const answer = await handoversIn(sql).listOpen('712020:preparer')
+    expect(answer.handovers).toHaveLength(50)
+    expect(answer.handovers[0]?.items).toBe(2)
+    expect(answer.more).toBe(true)
+    expect(sql.selects).toEqual([['712020:preparer', '712020:preparer']])
+  })
+
   test('rows are read with ids as text, numbers as numbers and a missing name as none', async () => {
     const sql = scriptedSql()
     sql.answer([row])

@@ -63,7 +63,7 @@ const ThroughAi = ({ plan }: { plan: Plan }) => {
     <SectionMessage appearance="discovery" title={throughAiTitle(count)}>
       {latest.map((change, index) => (
         <Text key={`${String(index)} ${change.action}`}>
-          {`${aiChangeWords(change, plan.review.people)} ${aiReasonWords(change.reason)}`}
+          {`${aiChangeWords(change, plan.review.people)} ${aiReasonWords(change)}`}
         </Text>
       ))}
       {count > latest.length && <Text>{throughAiMoreWords(count, latest.length)}</Text>}

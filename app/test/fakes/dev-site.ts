@@ -41,7 +41,7 @@ export const devSite = async () => {
     graph: fakeGraph(await graphStateFrom(graphSite, siteAdmin.accountId)),
     schema: fakeSchema(),
     settings: fakeSettings(),
-    sampleRecords: fakeSampleRecords(),
+    sampleRecords: fakeSampleRecords(items),
     steps: fakeStepStates(),
     handovers: fakeHandovers(items),
     items,

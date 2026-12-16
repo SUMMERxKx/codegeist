@@ -3,6 +3,18 @@ import { sampleRecordsIn } from '../../../src/platform/db/sample-records'
 import { scriptedSql } from './scripted-sql'
 
 describe('sample records in sample_record', () => {
+  test('asking whether a plan holds sample rows binds the handover and the reader’s role', async () => {
+    const sql = scriptedSql()
+    sql.answer([], [{ found: 1 }])
+    const sample = sampleRecordsIn(sql)
+    await expect(sample.hasPlanRows('9', 'admin')).resolves.toBe(false)
+    await expect(sample.hasPlanRows('9', 'preparer')).resolves.toBe(true)
+    expect(sql.selects).toEqual([
+      ['9', 'admin'],
+      ['9', 'preparer'],
+    ])
+  })
+
   test('known sample refs bind object types and ids, read ids as text and skip an empty lookup', async () => {
     const sql = scriptedSql()
     const records = sampleRecordsIn(sql)

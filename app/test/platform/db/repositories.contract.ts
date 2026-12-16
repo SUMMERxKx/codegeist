@@ -115,6 +115,27 @@ const savedItems = async ({ handovers, items }: Repositories, refIds: string[]) 
 
 export const repositoryContract = (make: () => Promise<Repositories>): void => {
   describe('handovers', () => {
+    test('newer finished handovers never hide an older open one, and more open ones than fit is said', async () => {
+      const { handovers } = await make()
+      const old = (await handovers.start(leaver('old-open'))).handover
+      for (let i = 0; i < 50; i++) {
+        const next = (await handovers.start(leaver(`closed-${i}`))).handover
+        await handovers.close(next.id, 'scanning', i % 2 === 0 ? 'done' : 'cancelled')
+      }
+      await expect(handovers.listOpen(null)).resolves.toMatchObject({
+        handovers: [{ id: old.id }],
+        more: false,
+      })
+      await expect(handovers.listOpen('other-preparer')).resolves.toEqual({
+        handovers: [],
+        more: false,
+      })
+      for (let i = 0; i < 50; i++) await handovers.start(leaver(`open-${i}`))
+      const listed = await handovers.listOpen(me)
+      expect(listed.handovers).toHaveLength(50)
+      expect(listed.more).toBe(true)
+    })
+
     test('starting a handover opens it as scanning, numbered from one', async () => {
       const { handovers } = await make()
 
@@ -1260,6 +1281,24 @@ export const repositoryContract = (make: () => Promise<Repositories>): void => {
   })
 
   describe('sample records', () => {
+    test('a plan holds sample rows when a recorded kind and id match one the reader’s role may list, kept pages included', async () => {
+      const { sampleRecords, handovers, items } = await make()
+      const { handover } = await handovers.start(leaver('sample-leaver'))
+      await expect(sampleRecords.hasPlanRows(handover.id, 'admin')).resolves.toBe(false)
+      await sampleRecords.begin(begin(10, 'page'))
+      await expect(sampleRecords.hasPlanRows(handover.id, 'admin')).resolves.toBe(false)
+      await sampleRecords.markCreated(10, '42')
+      await sampleRecords.close(10, 'kept', at)
+      await items.save(handover.id, 'admin', [workItem('42')])
+      await expect(sampleRecords.hasPlanRows(handover.id, 'admin')).resolves.toBe(false)
+      await items.save(handover.id, 'admin', [page('42')])
+      await expect(sampleRecords.hasPlanRows(handover.id, 'admin')).resolves.toBe(true)
+      await expect(sampleRecords.hasPlanRows(handover.id, 'preparer')).resolves.toBe(false)
+      await items.save(handover.id, 'preparer', [page('42')])
+      await expect(sampleRecords.hasPlanRows(handover.id, 'preparer')).resolves.toBe(true)
+      await expect(sampleRecords.hasPlanRows('999', 'admin')).resolves.toBe(false)
+    })
+
     test('recorded refs survive removal, kept pages and another sample; kind and id both match', async () => {
       const { sampleRecords } = await make()
       await sampleRecords.begin(begin(2))

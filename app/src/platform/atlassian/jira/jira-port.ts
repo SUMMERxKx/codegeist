@@ -59,7 +59,14 @@ export type Assignees = Record<string, string | null>
 
 export type BulkTask = { state: 'running' | 'finished'; refused: string[] }
 
+export type JiraReadRef = {
+  kind: 'issue' | 'project' | 'component' | 'version' | 'filter' | 'dashboard'
+  id: string
+  projectKey?: string
+}
+
 export type JiraPort = {
+  readable: (refs: JiraReadRef[], reach: FilterReach) => Promise<string[]>
   hasGlobalPermission: (permission: GlobalPermission) => Promise<boolean>
   hasPermissionOn: (issueKey: string, permission: WorkItemPermission) => Promise<boolean>
   listUsers: (max: number) => Promise<JiraUser[]>

@@ -416,11 +416,12 @@ describe('approving the plan', () => {
 
   test('changes made through AI are counted and listed for the approver, each with its reason', async () => {
     const throughAi = {
-      count: 3,
+      count: 4,
       latest: [
         {
           action: 'submit' as const,
           title: null,
+          hidden: false,
           to: null,
           by: sam,
           reason: 'Everything has a successor now',
@@ -428,9 +429,18 @@ describe('approving the plan', () => {
         {
           action: 'choose' as const,
           title: 'PAY-1 Rotate keys',
+          hidden: false,
           to: ana,
           by: sam,
           reason: 'Ana runs payments now',
+        },
+        {
+          action: 'note' as const,
+          title: null,
+          hidden: true,
+          to: null,
+          by: sam,
+          reason: null,
         },
       ],
     }
@@ -445,15 +455,16 @@ describe('approving the plan', () => {
 
     const doc = await renderScreen(<HandoverApp />)
 
-    expect(titlesOf(doc(), 'SectionMessage')).toContain('3 changes made through AI')
+    expect(titlesOf(doc(), 'SectionMessage')).toContain('4 changes made through AI')
     // Each change and its reason are one line, so a reason never reads as the next change's.
     const message = ofType(doc(), 'SectionMessage').find(
-      (node) => node.props['title'] === '3 changes made through AI',
+      (node) => node.props['title'] === '4 changes made through AI',
     )
     expect(message && ofType(message, 'Text').map(textOf)).toEqual([
       'Sam Okafor submitted the plan. Reason given: “Everything has a successor now”',
       'Sam Okafor chose a successor for “PAY-1 Rotate keys”: Ana Silva. Reason given: “Ana runs payments now”',
-      'Showing the latest 2 of 3.',
+      'Sam Okafor wrote a note on an item Jira or Confluence does not show you. Its reason is not shown either.',
+      'Showing the latest 3 of 4.',
     ])
     expect(message && textOf(message)).not.toContain(ana)
   })

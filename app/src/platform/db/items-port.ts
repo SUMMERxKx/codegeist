@@ -25,7 +25,8 @@ export type ItemType =
   | 'blocked_space'
 
 // Who found a row. A preparer sees only rows found as a preparer: what an admin found may be
-// hidden from them in Jira or Confluence, so they get its count, never its title.
+// hidden from them in Jira or Confluence, so they get its count, never its title. It records who
+// found the row and never proves they can still see it: visibleItems asks that on every read.
 export type FoundAs = Role
 
 export type ItemContext = Record<string, string | number | null>

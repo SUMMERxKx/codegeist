@@ -2,6 +2,7 @@ import type { ItemType, Product, Refusal, StoredItem } from '../../platform/db/i
 import { AppError } from '../../shared/errors'
 import type { Caller } from '../../shared/pipeline'
 import type { ApplyPorts } from '../apply/apply-ports'
+import { visibleItems } from '../handover/visible-items'
 import { editItem } from '../review/edit-item'
 import { longestNote, type Edit } from '../review/item-edit'
 import { takesSuccessor } from '../suggest/takes-successor'
@@ -112,8 +113,10 @@ const matchItems = async (
         : Promise.resolve(undefined),
     ),
   )
-  const matches = asked.map((line, index) => {
-    const found = [...titled.filter(({ title }) => title === line), ...[byId[index] ?? []].flat()]
+  const stored = [...titled, ...byId.flatMap((item) => item ?? [])]
+  const { items: visible } = await visibleItems(ports, caller.role, stored)
+  const matches = asked.map((line) => {
+    const found = visible.filter(({ id, title }) => title === line || id === line)
     return { asked: line, items: [...new Map(found.map((item) => [item.id, item])).values()] }
   })
   const missing = matches.filter(({ items }) => items.length === 0).map(({ asked: line }) => line)

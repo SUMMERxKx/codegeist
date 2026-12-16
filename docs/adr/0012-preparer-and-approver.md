@@ -1,6 +1,6 @@
 # 0012 Preparers and approvers: a Jira global permission, checked on every call
 
-Status: accepted, 2026-12-12
+Status: accepted, 2026-12-12. [ADR 0017](0017-show-items-only-to-who-sees-them-now.md) adds a live check to what a preparer sees.
 
 ## Context
 

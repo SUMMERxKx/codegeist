@@ -20,10 +20,15 @@ export type FakePage = ConfluencePage & {
   version?: number
   canEdit?: boolean
   body?: string
+  hidden?: boolean
   properties?: Record<string, unknown>
 }
 
-export type FakeSpace = ConfluenceSpace & { owner: string | null; blocksApps: boolean }
+export type FakeSpace = ConfluenceSpace & {
+  owner: string | null
+  blocksApps: boolean
+  hidden?: boolean
+}
 
 export type ConfluenceState = { spaces: FakeSpace[]; pages: FakePage[]; me: string }
 
@@ -51,6 +56,21 @@ export const fakeConfluence = (initial: ConfluenceState): FakeConfluence => {
   return {
     failNext: failures.failNext,
     state,
+    readable: (refs) =>
+      failures.answer('readable', () =>
+        refs
+          .filter(({ kind, id }) =>
+            kind === 'space'
+              ? state.spaces.some((row) => row.id === id && !row.hidden)
+              : state.pages.some(
+                  (row) =>
+                    row.id === id &&
+                    !row.hidden &&
+                    state.spaces.some((space) => space.id === row.spaceId && !space.hidden),
+                ),
+          )
+          .map(({ kind, id }) => `${kind}/${id}`),
+      ),
     listSpaces: (limit) =>
       failures.answer('listSpaces', () => state.spaces.slice(0, limit).map(asSpace)),
     findPages: (spaceId, title) =>

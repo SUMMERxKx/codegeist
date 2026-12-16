@@ -1,3 +1,4 @@
+import type { ConfluencePort } from '../../platform/atlassian/confluence/confluence-port'
 import type { JiraPort } from '../../platform/atlassian/jira/jira-port'
 import type { JsmPort } from '../../platform/atlassian/jsm/jsm-port'
 import type { ActionLogPort } from '../../platform/db/action-log-port'
@@ -9,6 +10,7 @@ import type { StepStatesPort } from '../../platform/db/step-states-port'
 import type { SuggestionsPort } from '../../platform/db/suggestions-port'
 
 export type HandoverPorts = {
+  confluence: ConfluencePort
   sampleRecords: SampleRecordsPort
   jira: JiraPort
   jsm: JsmPort

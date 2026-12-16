@@ -23,6 +23,7 @@ const handoverProperty = { handoverId: '7205759403792794000' }
 const newPage = { spaceId: '98305', title: 'Sample: payments API runbook', storageBody: '<p>x</p>' }
 
 const routes: Record<keyof ConfluencePort, string> = {
+  readable: `GET ${productPath`/wiki/rest/api/search?cql=${'id IN ("200001", "999999")'}&limit=${100}`}`,
   listSpaces: 'GET /wiki/api/v2/spaces?limit=250',
   findPages: `GET ${productPath`/wiki/api/v2/pages?space-id=${'98305'}&title=${recordedPageTitle}&limit=${5}`}`,
   createPage: 'POST /wiki/api/v2/pages',
@@ -38,6 +39,7 @@ const routes: Record<keyof ConfluencePort, string> = {
 }
 
 const call: Record<keyof ConfluencePort, (port: ConfluencePort) => Promise<unknown>> = {
+  readable: (port) => port.readable(['200001', '999999'].map((id) => ({ kind: 'content', id }))),
   listSpaces: (port) => port.listSpaces(250),
   findPages: (port) => port.findPages('98305', recordedPageTitle),
   createPage: (port) => port.createPage(newPage),
@@ -77,6 +79,15 @@ const subjects: [string, () => Promise<Subject>][] = [
 ]
 
 describe.each(subjects)('ConfluencePort contract, %s', (_, make) => {
+  test('says which content and spaces the caller sees, and leaves out the rest', async () => {
+    const { port } = await make()
+
+    await expect(call.readable(port)).resolves.toEqual(['content/200001'])
+    await expect(
+      port.readable(['98305', '999999'].map((id) => ({ kind: 'space', id }))),
+    ).resolves.toEqual(['space/98305'])
+  })
+
   test('finds what a person owns, of the kinds Handover knows, with its space and link', async () => {
     const { port } = await make()
 

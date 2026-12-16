@@ -30,6 +30,7 @@ export type AiItems = {
   aiMayChange: boolean
   handover: string
   items: AiItem[]
+  hidden: number
   next: string | null
 }
 
@@ -44,7 +45,10 @@ export const readAiItemsPage = (payload: unknown): AiItemsPage => {
 }
 
 export const aiItems = async (
-  ports: Pick<HandoverPorts, 'jira' | 'handovers' | 'items' | 'suggestions' | 'settings'>,
+  ports: Pick<
+    HandoverPorts,
+    'jira' | 'handovers' | 'items' | 'suggestions' | 'settings' | 'confluence'
+  >,
   caller: Caller,
   { number, ...place }: AiItemsPage,
 ): Promise<AiItems> => {
@@ -59,6 +63,7 @@ export const aiItems = async (
   )
   const people = { ...answer.people, ...suggested }
   return {
+    hidden: answer.hidden,
     notice: fromPeople,
     aiMayChange: allowed,
     handover: aiLabel(handover.number),

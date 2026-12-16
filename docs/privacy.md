@@ -25,7 +25,7 @@ Everything above is stored in the app's Forge SQL database, which Atlassian host
 
 Handover also writes to your own Atlassian products when you ask it to: the Confluence handover page, and an internal comment with that page's link on a Jira Service Management request. Those live in your Confluence and Jira like any other page or comment, under your site's own permissions and retention.
 
-When someone uses Handover through Rovo chat, Handover answers Rovo, Atlassian's AI, with what that person may see: names and email addresses of people, item titles and links, and notes. Rovo handles the conversation under Atlassian's own terms. Handover acts as that person and never sends this anywhere else.
+When someone uses Handover through Rovo chat, Handover answers Rovo, Atlassian's AI, with names and email addresses of people, and the titles, links and notes of items that person can see in Jira or Confluence at that moment. Items they cannot see are only counted. Rovo handles the conversation under Atlassian's own terms. Handover acts as that person and never sends this anywhere else.
 
 Handover's app logs, which Atlassian keeps for the developer, hold route and operation names, outcomes, counts, error codes and kinds, and the ids and keys of items in failed calls. They never hold names, email addresses, titles or content.
 
@@ -39,7 +39,7 @@ When a site admin uninstalls Handover, Atlassian removes the app's Forge-hosted 
 
 ## Who can see it
 
-Inside your site, Jira admins can open every handover. People with Handover's Prepare handovers permission see only handovers they prepare, and only items their own Jira access shows them. Handover's developer cannot see your data: only the app's logs described above.
+Inside your site, Jira admins can open every handover. People with Handover's Prepare handovers permission see only handovers they prepare. Each time anyone, admin or not, opens a list of items or asks about them in a chat, Handover checks with Jira and Confluence, as that person, which items they can see now. It shows the title, link, note and suggestion reasons only of those, and counts the rest. If it cannot check, it says so and shows none. Someone who loses access to an item in Jira or Confluence therefore stops seeing it in Handover too. The handover page in Confluence is seen by whoever can open that page: it holds links and notes, not item titles. Handover's developer cannot see your data: only the app's logs described above.
 
 ## Contact
 

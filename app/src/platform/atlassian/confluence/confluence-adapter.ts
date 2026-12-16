@@ -1,3 +1,4 @@
+import { readableConfluence } from './readable-confluence'
 import { productPath, readJson, type ProductHttp } from '../product-http'
 import type { Paged } from '../paged'
 import type {
@@ -141,6 +142,7 @@ export const confluenceAdapter = (http: ProductHttp): ConfluencePort => {
   }
 
   return {
+    readable: (refs) => readableConfluence(http, refs),
     listSpaces: async (limit: number) => {
       const body = (await get(
         productPath`/wiki/api/v2/spaces?limit=${limit}`,

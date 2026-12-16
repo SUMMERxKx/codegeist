@@ -93,6 +93,20 @@ export const fakeHandovers = (items: FakeItems): FakeHandovers => {
       }
       return Promise.resolve(row !== undefined)
     },
+    listOpen: (preparedBy) => {
+      const rows = state.rows
+        .filter(
+          (row) => !closed(row.status) && (preparedBy === null || row.preparedBy === preparedBy),
+        )
+        .sort((a, b) => b.touched - a.touched)
+      return Promise.resolve({
+        handovers: rows.slice(0, 50).map((row) => ({
+          ...asHandover(row),
+          items: items.state.rows.filter(({ handoverId }) => handoverId === row.id).length,
+        })),
+        more: rows.length > 50,
+      })
+    },
     listRecent: (preparedBy) =>
       Promise.resolve(
         state.rows
