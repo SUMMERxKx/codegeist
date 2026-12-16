@@ -52,3 +52,6 @@ jobs:
       - run: npm run test:db
         env:
           TIDB_URL: mysql://root@127.0.0.1:4000
+      - run: npm run test:e2e
+        env:
+          TIDB_URL: mysql://root@127.0.0.1:4000

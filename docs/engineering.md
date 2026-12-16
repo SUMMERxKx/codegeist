@@ -128,12 +128,15 @@ CI only lets code through when every test passes, so a test is the only proof a 
 | Forge glue | The code that touches Forge (`product-ports-as-user.ts`, `schema.ts`) calls Forge the right way and passes Forge's consent error on untouched | `test/platform/...` | Mocked `@forge/*` modules |
 | Migration | Every step applies cleanly to an empty database and changes nothing when run again, through Forge's own migration runner. Database change 1 refuses a second open handover for one leaver | `test/platform/db/*.db.test.ts` | TiDB 8.5, the engine behind Forge SQL |
 | Repository | Each repository and its in-memory fake keep the same contract: one suite, `repositories.contract.ts`, runs on the fakes in `npm test` and on the real repositories in `npm run test:db`. A unit test per repository checks how it binds values and reads rows. Both run statements the way Forge SQL does, as server-side prepared statements, where `LIMIT` and `OFFSET` take only literals, so a bound `LIMIT ?` fails in tests as it fails on the site | `test/platform/db/` | The fakes, and TiDB 8.5 |
+| End to end | Continuous judge, preparer, assistant and interruption journeys through the real Forge resolver and AI entry functions, both route tables, permissions, features, step runner and repositories. Assertions check product ownership, SQL outcomes and audit records | `test/e2e/*.e2e.test.ts` | One stateful `devSite()` per journey and real TiDB migrations through the Forge migration entry and runner |
 | Screen | What a screen shows for each answer the backend can give, and what its buttons do | `test/screens/<screen>/<screen>.test.tsx` | Forge's real UI Kit renderer and real `invoke`, through a stand-in bridge |
 | Manifest | Scopes match [docs/scopes.md](scopes.md), and every handler, function and resource the manifest names exists | `test/manifest.test.ts` | `manifest.yml` |
 
 Migration tests use a real TiDB because Forge SQL is TiDB, and it differs from MySQL where it matters. `AUTO_RANDOM` is TiDB syntax, and running TiDB's `INDEX IF NOT EXISTS` again adds a second index ([ADR 0003](adr/0003-schema-change-1-in-create-table.md)). A fake would hide both.
 
 Screen tests follow how `@forge/react` tests itself. The component renders through `ForgeReconciler`, and the test reads the document UI Kit would send to Jira. They prove what the screen says and does, not how Jira draws it.
+
+End-to-end tests replace only the four product ports and the clock. Their local Forge SQL transport sends every repository statement to TiDB as a server-side prepared statement, and the real Forge migration runner executes DDL. A fixed Forge invocation context supplies the app and environment identity; the real resolver reads the caller from the backend runtime principal. No feature, access check, repository, schema logic or route table is mocked. Each journey gets an empty database and one shared product site, kept through scan, approval, apply and subsequent reads. These tests do not prove Atlassian installation, consent, UI rendering, Rovo tool selection or live product permissions.
 
 ### Fixtures and fakes
 
@@ -148,6 +151,7 @@ Screen tests follow how `@forge/react` tests itself. The component renders throu
 
 - A test name is a sentence about behaviour: `a 404 means not visible to the caller, never gone`.
 - `*.test.ts(x)` runs in `npm test`. `*.contract.test.ts` marks a contract suite. `*.db.test.ts` needs TiDB and runs in `npm run test:db`.
+- `*.e2e.test.ts` also needs TiDB and runs separately in `npm run test:e2e`, after the database tests in CI.
 - No skipped tests, no placeholders, and no tests for code that does not exist yet.
 
 ### Coverage
@@ -162,7 +166,7 @@ The tests use `TIDB_URL`, which defaults to `mysql://root@127.0.0.1:4000`. Start
 docker run --rm -p 4000:4000 pingcap/tidb:v8.5.1
 ```
 
-Or, without Docker, use the standalone server from `https://tiup-mirrors.pingcap.com/tidb-v8.5.1-linux-amd64.tar.gz`: run `./tidb-server -store unistore -path ""`. Then run `npm run test:db`.
+Or, without Docker, use the standalone server from `https://tiup-mirrors.pingcap.com/tidb-v8.5.1-linux-amd64.tar.gz`: run `./tidb-server -store unistore -path ""`. Then run `npm run test:db` and `npm run test:e2e`. Both accept `TIDB_URL`; concurrent workers should use separate server ports. Each test database has a random name and is dropped after its journey.
 
 ## How the rules are kept
 
@@ -180,7 +184,7 @@ Or, without Docker, use the standalone server from `https://tiup-mirrors.pingcap
 | Scopes match docs/scopes.md | `test/manifest.test.ts` |
 | A decision change carries its ADR | Review |
 
-CI (`.github/workflows/ci.yml`) runs two jobs on every pull request: typecheck, lint, and tests with coverage, and in parallel the migration tests on a TiDB service container.
+CI (`.github/workflows/ci.yml`) runs two jobs on every pull request: typecheck, lint, and tests with coverage, and in parallel the migration, repository and end-to-end tests on a TiDB service container.
 
 ## Daily commands
 
@@ -190,6 +194,7 @@ Run from `app/`:
 |---|---|
 | `npm run check` | Typecheck, lint, and tests with coverage, the same as CI's first job |
 | `npm run test:db` | The migration tests, against TiDB (section 7) |
+| `npm run test:e2e` | Complete handover journeys, against TiDB and a shared fake product site (section 7) |
 | `npm run format` | Format every file with Prettier |
 | `npm test` | Run the tests once |
 | `forge deploy -e development` | Deploy to the development environment |

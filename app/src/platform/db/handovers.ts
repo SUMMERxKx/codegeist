@@ -137,7 +137,8 @@ export const handoversIn = (sql: SqlPort): HandoversPort => {
     close: async (id, from, to) =>
       (await sql.change(
         `UPDATE handover SET status = ?, open_leaver_account_id = NULL,
-           updated_at = CURRENT_TIMESTAMP(3), last_activity_at = CURRENT_TIMESTAMP(3)
+           closed_at = CURRENT_TIMESTAMP(3), updated_at = CURRENT_TIMESTAMP(3),
+           last_activity_at = CURRENT_TIMESTAMP(3)
          WHERE id = CAST(? AS SIGNED) AND status = ? LIMIT 1`,
         [to, id, from],
       )) > 0,
