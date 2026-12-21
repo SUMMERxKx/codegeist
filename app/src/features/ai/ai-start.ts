@@ -25,7 +25,7 @@ export const readAiStart = (payload: unknown): AiStart => ({
 })
 
 export const continueNext =
-  'Run handover-continue for this handover when the person asks to carry on, until the scan and suggestions are finished.'
+  'Call handover-continue for this handover yourself, again and again, until it says the plan is ready; it shows no card.'
 
 export const aiStart = async (
   ports: Pick<HandoverPorts, 'jira' | 'jsm' | 'handovers' | 'actionLog'>,
