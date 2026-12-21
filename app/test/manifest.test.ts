@@ -189,6 +189,19 @@ describe('manifest', () => {
       expect(prompt).toContain('Repeat its says sentence')
     })
 
+    // From the Mac live test on development 4.11.0 (2026-12-21, D14).
+    test('a person named in a change is checked before Rovo’s card, and nobody found means no card', () => {
+      const prompt = agent?.prompt ?? ''
+
+      expect(prompt).toContain(
+        'Before a change that names a person, as the leaver or as a successor, call handover-find-person',
+      )
+      expect(prompt).toContain(
+        'When it finds nobody, tell them so and do not call the change action',
+      )
+      expect(actions.get('handover-find-person')?.actionVerb).toBe('GET')
+    })
+
     test('a change is refused before Rovo’s card when AI may not change handovers', () => {
       expect(agent?.prompt).toContain('First check aiMayChange')
       expect(agent?.prompt).toContain('Do not call a change action')

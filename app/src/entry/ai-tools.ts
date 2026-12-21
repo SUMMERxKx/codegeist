@@ -1,4 +1,5 @@
 import { aiContinue } from '../features/ai/ai-continue'
+import { checkPerson, readPersonQuestion } from '../features/ai/check-person'
 import { aiErrorWords } from '../features/ai/ai-error-words'
 import { readAiHandover } from '../features/ai/ai-handover'
 import { aiItems, readAiItemsPage } from '../features/ai/ai-items'
@@ -31,6 +32,7 @@ export const aiToolInfo = {
   'handover-summary': { verb: 'GET', writes: false, inputs: ['person'] },
   'handover-items': { verb: 'GET', writes: false, inputs: ['handover', 'product', 'after'] },
   'handover-my-inheritance': { verb: 'GET', writes: false, inputs: [] },
+  'handover-find-person': { verb: 'GET', writes: false, inputs: ['person'] },
   'handover-start': { verb: 'CREATE', writes: true, inputs: ['leaver', 'reason'] },
   'handover-continue': { verb: 'TRIGGER', writes: true, inputs: ['handover'] },
   'handover-update-items': {
@@ -105,6 +107,14 @@ export const aiHandlers = (
       defineRoute({
         access: 'anyone',
         run: (person) => whatIInherited(portsFor(noReason), person),
+      }),
+    ),
+    'handover-find-person': handle(
+      'handover-find-person',
+      defineRoute({
+        access: 'preparer',
+        readInput: readPersonQuestion,
+        run: (_caller, question) => checkPerson(portsFor(noReason), question),
       }),
     ),
     'handover-start': handle(

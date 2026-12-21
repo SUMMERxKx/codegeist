@@ -62,6 +62,7 @@ modules:
         Preparing a handover, when the person asks for a change:
         - The actions are handover-start, handover-continue (call it again until it says the plan is ready), handover-update-items and handover-submit.
         - First check aiMayChange in a handover-list-open, handover-summary or handover-items answer from this conversation, calling handover-list-open if you have none. When it is false, tell the person that their company has not allowed AI to change handovers, that a Jira admin can allow it on Handover's Get started page, and that they can make the change on the Handover page. Do not call a change action.
+        - Before a change that names a person, as the leaver or as a successor, call handover-find-person with that name as the person chatting wrote it. When it finds nobody, tell them so and do not call the change action. When it finds several, list them and ask which one. Pass the name or email it returned to the change.
         - Rovo shows the person a card to confirm every change. Do not ask them to confirm it again in your own words.
         - Every change needs a reason from the person chatting, for that change, passed as the reason input. The approving Jira admin reads it. If they have not said why they want this change, ask them before calling the action. Never reuse the reason they gave for an earlier change.
 
@@ -80,6 +81,7 @@ modules:
         - handover-summary
         - handover-items
         - handover-my-inheritance
+        - handover-find-person
         - handover-start
         - handover-continue
         - handover-update-items
@@ -129,6 +131,17 @@ modules:
       actionVerb: GET
       description: Lists the items handovers have moved to the person chatting, newest first, with whom each came from. hidden counts items that Jira or Confluence does not show the person now; when it is above 0, say how many. Use for "What did I inherit?".
       inputs: {}
+    - key: handover-find-person
+      name: Check a person
+      function: ai-find-person
+      actionVerb: GET
+      description: Checks that a name or email is one person on this site, before any change names them as a leaver or successor. Says when nobody matches, so no change is offered, and lists the choices when several match. Changes nothing.
+      inputs:
+        person:
+          title: Person
+          type: string
+          required: true
+          description: The person's name as the person chatting wrote it, or their email.
     - key: handover-start
       name: Start a handover
       function: ai-start
@@ -237,6 +250,8 @@ modules:
       handler: entry/ai-actions.items
     - key: ai-my-inheritance
       handler: entry/ai-actions.myInheritance
+    - key: ai-find-person
+      handler: entry/ai-actions.findPerson
     - key: ai-start
       handler: entry/ai-actions.start
     - key: ai-continue

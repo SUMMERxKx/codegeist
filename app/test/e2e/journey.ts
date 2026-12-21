@@ -76,6 +76,7 @@ export const aiActions: Record<AiToolName, typeof actions.start> = {
   'handover-summary': actions.summary,
   'handover-items': actions.items,
   'handover-my-inheritance': actions.myInheritance,
+  'handover-find-person': actions.findPerson,
   'handover-start': actions.start,
   'handover-continue': actions.carryOn,
   'handover-update-items': actions.updateItems,
