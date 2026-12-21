@@ -89,13 +89,13 @@ modules:
       name: List open handovers
       function: ai-list-open
       actionVerb: GET
-      description: Lists the open handovers the person chatting may see, with each leaver, status, item count and preparer. Jira admins see all, preparers see the ones they prepare. Its aiMayChange says whether AI may change handovers; check it before offering any change. When more is true, say that more open handovers exist than it lists.
+      description: Lists open handovers the person chatting may see, with leaver, status, item count and preparer; Jira admins see all. aiMayChange says if AI may change handovers; check it before offering any change. If more is true, say more exist than listed.
       inputs: {}
     - key: handover-summary
       name: What a leaver owns
       function: ai-summary
       actionVerb: GET
-      description: Says what a person owns as found by their latest handover's scan, counted by kind, with who takes what. Up to 50 people are named; moreSuccessors counts the rest, who are on the Handover page. When they have no handover, says so; Handover has then not looked. Use for questions like "What does Priya Shah own?". It never starts anything.
+      description: Says what a person owns per their latest handover's scan, with who takes what. Names up to 50 people; moreSuccessors counts the rest, on the Handover page. No handover? Says so; Handover has not looked. For "What does Priya Shah own?". Starts nothing.
       inputs:
         person:
           title: Person
@@ -106,7 +106,7 @@ modules:
       name: Handover items
       function: ai-items
       actionVerb: GET
-      description: Lists a handover's items for one product, up to 100 at a time, with each item's state, successor and suggested successors. hidden counts items on this page that Jira or Confluence does not show the person now; when it is above 0, say how many, and never guess what they are.
+      description: Lists a handover's items for one product, up to 100 at a time, with state, successor and suggested successors. hidden counts this page's items Jira or Confluence does not show the person now; if above 0, say how many and never guess what they are.
       inputs:
         handover:
           title: Handover
