@@ -8,9 +8,21 @@ const activeLimit = 100
 
 const recordedStatuses = "'created', 'kept', 'removed', 'not_visible'"
 
-const kindRows = sampleItemKinds
+// One branch per kind joins only two tables, so INL_JOIN(item) leaves sample as the one outer side
+// and each recorded row finds its item by the whole unique key (handover_id, item_type, ref_id).
+// Left to itself, TiDB reads every item of the handover, even on a site that never made a sample.
+// Forge SQL refuses LEADING and every hint outside the list in test/platform/db/forge-sql-policy.ts.
+const planRowsQuery = sampleItemKinds
   .map(
-    ([objectType, itemType]) => `SELECT '${objectType}' AS object_type, '${itemType}' AS item_type`,
+    ([objectType, itemType]) =>
+      `(SELECT /*+ INL_JOIN(item) */ 1 AS found
+        FROM sample_record AS sample
+        JOIN item ON item.handover_id = CAST(? AS SIGNED)
+          AND item.item_type = '${itemType}' AND item.ref_id = sample.ref_id
+        WHERE sample.object_type = '${objectType}' AND sample.ref_id IS NOT NULL
+          AND sample.status IN (${recordedStatuses})
+          AND (? = 'admin' OR item.found_as = 'preparer')
+        LIMIT 1)`,
   )
   .join(' UNION ALL ')
 
@@ -25,20 +37,11 @@ const toRecord = (row: SqlRow): SampleRecord => ({
 })
 
 export const sampleRecordsIn = (sql: SqlPort): SampleRecordsPort => ({
-  // The hints keep the few sample records first, each finding its item by unique key. Left to
-  // itself, TiDB reads every item of the handover, even on a site that never made a sample.
   hasPlanRows: async (handoverId, seenBy) =>
     (
       await sql.select(
-        `SELECT /*+ LEADING(sample, kind, item), INL_JOIN(item) */ 1 AS found
-         FROM sample_record AS sample
-         JOIN (${kindRows}) AS kind ON kind.object_type = sample.object_type
-         JOIN item ON item.handover_id = CAST(? AS SIGNED)
-           AND item.item_type = kind.item_type AND item.ref_id = sample.ref_id
-         WHERE sample.ref_id IS NOT NULL AND sample.status IN (${recordedStatuses})
-           AND (? = 'admin' OR item.found_as = 'preparer')
-         LIMIT 1`,
-        [handoverId, seenBy],
+        `SELECT found FROM (${planRowsQuery}) AS plan_rows LIMIT 1`,
+        sampleItemKinds.flatMap(() => [handoverId, seenBy]),
       )
     ).length > 0,
   known: async (refs) => {

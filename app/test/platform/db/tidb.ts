@@ -3,6 +3,7 @@ import mysql, { type Connection, type ResultSetHeader } from 'mysql2/promise'
 
 type ExecuteValues = Parameters<Connection['execute']>[1]
 import type { SqlPort, SqlRow } from '../../../src/platform/db/sql-port'
+import { mustBeAllowedHints } from './forge-sql-policy'
 
 export const tidbUrl = process.env.TIDB_URL ?? 'mysql://root@127.0.0.1:4000'
 
@@ -21,9 +22,12 @@ export const forgeSqlClient = (connection: Connection): ForgeSqlClient => ({
   executeDDL: async (query) => ({ rows: rowsOf((await connection.query(query))[0]) }),
   prepare: (query) => ({
     bindParams: (...params) => ({
-      execute: async () => ({
-        rows: (await connection.execute(query, params as ExecuteValues))[0],
-      }),
+      execute: async () => {
+        mustBeAllowedHints(query)
+        return {
+          rows: (await connection.execute(query, params as ExecuteValues))[0],
+        }
+      },
     }),
   }),
 })
