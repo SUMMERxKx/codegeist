@@ -1,4 +1,5 @@
 import type { SqlPort, SqlRow, SqlValue } from '../../../src/platform/db/sql-port'
+import { mustBeAllowedHints } from './forge-sql-policy'
 
 export type ScriptedSql = SqlPort & {
   changes: SqlValue[][]
@@ -12,6 +13,7 @@ const boundPaging = /\b(?:LIMIT|OFFSET)\s+\?/i
 
 const preparedOnForge = (query: string): void => {
   if (boundPaging.test(query)) throw new Error(`Incorrect arguments to LIMIT: ${query}`)
+  mustBeAllowedHints(query)
 }
 
 export const scriptedSql = (): ScriptedSql => {

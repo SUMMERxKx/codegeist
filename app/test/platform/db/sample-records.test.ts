@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { sampleItemKinds } from '../../../src/platform/db/sample-item-kinds'
 import { sampleRecordsIn } from '../../../src/platform/db/sample-records'
 import { scriptedSql } from './scripted-sql'
 
@@ -10,8 +11,8 @@ describe('sample records in sample_record', () => {
     await expect(sample.hasPlanRows('9', 'admin')).resolves.toBe(false)
     await expect(sample.hasPlanRows('9', 'preparer')).resolves.toBe(true)
     expect(sql.selects).toEqual([
-      ['9', 'admin'],
-      ['9', 'preparer'],
+      Array.from({ length: sampleItemKinds.length }, () => ['9', 'admin']).flat(),
+      Array.from({ length: sampleItemKinds.length }, () => ['9', 'preparer']).flat(),
     ])
   })
 
