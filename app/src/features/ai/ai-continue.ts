@@ -22,7 +22,21 @@ export const continueBudgetMs = 10_000
 export const readyNext =
   'The plan is ready. The person can look at its items (handover-items), ask for changes (handover-update-items), and submit it for approval (handover-submit) when they say so.'
 
-export const againNext = 'Run handover-continue again for the same handover to carry on.'
+export const againNext =
+  'Not ready yet. Call handover-continue again yourself, now, for the same handover; it shows no card.'
+
+export const busyNext =
+  'Someone else is running this step, perhaps on the Handover page. Call handover-continue again in a moment; it shows no card.'
+
+export const stoppedNext =
+  'This step stopped and will not finish by being called again now. Tell the person what step says, and that they can carry on from the Handover page. Do not call handover-continue again in this answer.'
+
+// The agent calls continue by itself, so only a step that is still moving asks for another call.
+export const nextFor = (step: Step): string => {
+  if (step.state === 'running' || step.state === 'done') return againNext
+  if (step.state === 'busy') return busyNext
+  return stoppedNext
+}
 
 type Slice = { stage: ContinueStage; step: Step } | { status: HandoverStatus }
 
@@ -59,7 +73,7 @@ export const aiContinue = async (
       return { handover: label, ready: true, status: slice.status, next: readyNext }
     }
     if (!carriesOn(slice.step) || ports.clock.now() - started >= continueBudgetMs) {
-      return { handover: label, ready: false, ...slice, next: againNext }
+      return { handover: label, ready: false, ...slice, next: nextFor(slice.step) }
     }
   }
 }

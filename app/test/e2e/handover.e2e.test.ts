@@ -340,6 +340,10 @@ describe('one site and real TiDB, through Forge entry functions', () => {
     expect(assistantItems.items.some(({ kind }) => kind === 'work_item')).toBe(true)
     const all = await items(handoverId)
     const work = pick(all, 'work_item')
+    expect(await aiValue('handover-find-person', { person: 'sam@example.com' })).toMatchObject({
+      found: 'one',
+      person: { email: 'sam@example.com' },
+    })
     expect(
       await aiValue<AiItemsAnswer>('handover-update-items', {
         handover: 'HO-1',
@@ -376,6 +380,7 @@ describe('one site and real TiDB, through Forge entry functions', () => {
     }
     expect(Object.keys(aiActions).sort()).toEqual([
       'handover-continue',
+      'handover-find-person',
       'handover-items',
       'handover-list-open',
       'handover-my-inheritance',

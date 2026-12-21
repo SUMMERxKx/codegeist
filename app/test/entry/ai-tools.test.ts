@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { aiToolInfo, type AiToolName } from '../../src/entry/ai-tools'
+import { againNext, busyNext, nextFor, stoppedNext } from '../../src/features/ai/ai-continue'
 import { aiErrorWords } from '../../src/features/ai/ai-error-words'
-import { approvalNext } from '../../src/features/ai/ai-submit'
+import { approvalNext, notReadyNext } from '../../src/features/ai/ai-submit'
+import { nobodyNext, oneNext, severalNext } from '../../src/features/ai/check-person'
 import { noHandoverWords } from '../../src/features/ai/who-owns'
 import { fromPeople } from '../../src/features/ai/from-people'
 import { getPlan } from '../../src/features/handover/get-plan'
@@ -38,6 +40,7 @@ const reads: AiToolName[] = [
   'handover-summary',
   'handover-items',
   'handover-my-inheritance',
+  'handover-find-person',
 ]
 
 const writes: AiToolName[] = [
@@ -62,6 +65,7 @@ const payloadFor = (prepared: AiSite, tool: AiToolName): Record<string, unknown>
     'handover-summary': { person: 'Ines Garcia' },
     'handover-items': { handover: ho },
     'handover-my-inheritance': {},
+    'handover-find-person': { person: 'Sam Okafor' },
     'handover-start': { leaver: 'Ana Silva', reason },
     'handover-continue': { handover: ho },
     'handover-update-items': {
@@ -89,12 +93,17 @@ beforeEach(async () => {
 })
 
 describe('the AI tools Handover offers', () => {
-  test('are four that read and four that prepare, and none approves, sends back, applies, cancels, deletes or changes settings', () => {
+  test('are five that read and four that prepare, and none approves, sends back, applies, cancels, deletes or changes settings', () => {
     expect(Object.keys(aiToolInfo).sort()).toEqual([...reads, ...writes].sort())
     for (const name of reads) expect(aiToolInfo[name]).toMatchObject({ verb: 'GET', writes: false })
+    for (const name of writes) expect(aiToolInfo[name].writes).toBe(true)
+  })
+
+  // From the Mac live test on development 4.11.0 (2026-12-21, D12): six Continue cards and the
+  // plan was still not ready. Continue shows no card now; every real change still shows one.
+  test('only continue prepares without a card; starting, changing items and submitting each show one', () => {
     for (const name of writes) {
-      expect(aiToolInfo[name].verb).not.toBe('GET')
-      expect(aiToolInfo[name].writes).toBe(true)
+      expect(aiToolInfo[name].verb === 'GET', name).toBe(name === 'handover-continue')
     }
     for (const name of Object.keys(aiToolInfo)) {
       expect(name).not.toMatch(/approve|send|apply|cancel|delete|remove|setting|sample|retry/)
@@ -508,8 +517,39 @@ describe('continuing a handover through AI', () => {
     )
 
     await expect(fresh.ask('handover-continue', { handover }, asSam)).resolves.toMatchObject({
-      value: { ready: false, stage: 'scan', step: { state: 'busy' } },
+      value: { ready: false, stage: 'scan', step: { state: 'busy' }, next: busyNext },
     })
+  })
+
+  test('asks to be called again only while a step is still moving, so the agent never loops on a stopped one', () => {
+    expect(nextFor({ state: 'running', done: 1, total: 3 })).toBe(againNext)
+    expect(nextFor({ state: 'busy' })).toBe(busyNext)
+    expect(nextFor({ state: 'paused', until: '2026-12-21T07:00:00.000Z' })).toBe(stoppedNext)
+    expect(nextFor({ state: 'failed', code: 'PRODUCT_UNAVAILABLE' })).toBe(stoppedNext)
+    expect(stoppedNext).toContain('Do not call handover-continue again')
+  })
+
+  // Continue shows no card, so it must change no choice and nothing in Jira or Confluence.
+  test('carrying a plan to ready changes nothing in Jira or Confluence, chooses nothing and logs nothing', async () => {
+    const { fresh, handover } = await started()
+    const products = structuredClone({
+      jira: fresh.site.jira.state,
+      confluence: fresh.site.confluence.state,
+    })
+    const logged = structuredClone(fresh.site.actionLog.state.entries)
+
+    await expect(fresh.ask('handover-continue', { handover }, asSam)).resolves.toMatchObject({
+      value: { ready: true },
+    })
+    expect({ jira: fresh.site.jira.state, confluence: fresh.site.confluence.state }).toEqual(
+      products,
+    )
+    expect(fresh.site.actionLog.state.entries).toEqual(logged)
+    expect(fresh.site.items.state.rows.length).toBeGreaterThan(0)
+    for (const item of fresh.site.items.state.rows) {
+      expect(item.chosenBy, item.title).not.toBe('person')
+      expect(item.note, item.title).toBeNull()
+    }
   })
 
   test('a plan sent back with suggestions done is already ready', async () => {
@@ -653,6 +693,21 @@ describe('submitting through AI, and what the approving admin sees', () => {
     expect(prepared.site.actionLog.state.entries).toEqual([
       expect.objectContaining({ action: 'submit', via: 'ai', detail: reason }),
     ])
+  })
+
+  // From the Mac live test on development 4.11.0 (2026-12-21, D15).
+  test('a plan still being scanned or suggested is not sent, and the answer says to continue it first', async () => {
+    const started = await prepared.ask('handover-start', { leaver: 'Ana Silva', reason })
+    expect(started).toMatchObject({ ok: true, value: { started: true, handover: 'HO-2' } })
+    const before = snapshot(prepared)
+
+    await expect(
+      prepared.ask('handover-submit', { handover: 'HO-2', reason: 'Every item has a successor.' }),
+    ).resolves.toEqual({
+      ok: true,
+      value: { handover: 'HO-2', submitted: false, next: notReadyNext },
+    })
+    expect(snapshot(prepared)).toEqual(before)
   })
 
   test('the approval shows each change made through AI, newest first, with its reason, item and people', async () => {
@@ -955,6 +1010,44 @@ describe('reading through AI', () => {
         aiMayChange: true,
       },
     })
+  })
+
+  // From the Mac live test on development 4.11.0 (2026-12-21, D14): Rovo showed a card giving an
+  // item to Sam Okafor, who is not on that site, and only said so after the confirm.
+  test('a person is checked before any change names them: one, several, or nobody, and nothing changes', async () => {
+    prepared.site.jira.state.users.push({
+      accountId: '712020:aaaaaaaa-0000-4000-8000-000000000005',
+      accountType: 'atlassian',
+      active: true,
+      displayName: 'Sam Oliver',
+      email: null,
+    })
+    const before = snapshot(prepared)
+
+    await expect(prepared.ask('handover-find-person', { person: 'Sam Okafor' })).resolves.toEqual({
+      ok: true,
+      value: {
+        found: 'one',
+        person: { name: 'Sam Okafor', email: 'sam@example.com' },
+        next: oneNext,
+      },
+    })
+    await expect(prepared.ask('handover-find-person', { person: 'Sam' })).resolves.toEqual({
+      ok: true,
+      value: {
+        found: 'several',
+        people: [
+          { name: 'Sam Okafor', email: 'sam@example.com' },
+          { name: 'Sam Oliver', email: null },
+        ],
+        next: severalNext,
+      },
+    })
+    await expect(prepared.ask('handover-find-person', { person: 'Nobody Here' })).resolves.toEqual({
+      ok: true,
+      value: { found: 'none', asked: 'Nobody Here', next: nobodyNext },
+    })
+    expect(snapshot(prepared)).toEqual(before)
   })
 
   test('a preparer is not told about a handover someone else prepares', async () => {

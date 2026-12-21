@@ -189,6 +189,31 @@ describe('manifest', () => {
       expect(prompt).toContain('Repeat its says sentence')
     })
 
+    // From the Mac live test on development 4.11.0 (2026-12-21, D12).
+    test('the agent carries a plan to ready by itself, with no card, and every real change shows one', () => {
+      const prompt = agent?.prompt ?? ''
+
+      expect(actions.get('handover-continue')?.actionVerb).toBe('GET')
+      expect(prompt).toContain('call handover-continue yourself, again and again')
+      expect(prompt).toContain('It shows no card')
+      for (const key of ['handover-start', 'handover-update-items', 'handover-submit']) {
+        expect(actions.get(key)?.actionVerb, key).not.toBe('GET')
+      }
+    })
+
+    // From the Mac live test on development 4.11.0 (2026-12-21, D14).
+    test('a person named in a change is checked before Rovo’s card, and nobody found means no card', () => {
+      const prompt = agent?.prompt ?? ''
+
+      expect(prompt).toContain(
+        'Before a change that names a person, as the leaver or as a successor, call handover-find-person',
+      )
+      expect(prompt).toContain(
+        'When it finds nobody, tell them so and do not call the change action',
+      )
+      expect(actions.get('handover-find-person')?.actionVerb).toBe('GET')
+    })
+
     test('a change is refused before Rovo’s card when AI may not change handovers', () => {
       expect(agent?.prompt).toContain('First check aiMayChange')
       expect(agent?.prompt).toContain('Do not call a change action')
