@@ -2,7 +2,7 @@
 
 ## Inspiration
 
-[ENTRANT TO FILL IN: In my own words, what happened that made me want to build Handover, and why it mattered to me.]
+When I was working, I kept running into the same problem whenever someone left. Their work was still in their name, and transferring everything to the right people was slow and full of issues, so things got missed. I thought a tool that does this properly would be a really cool idea, so I built Handover.
 
 ## What it does
 
